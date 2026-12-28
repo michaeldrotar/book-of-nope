@@ -105,8 +105,6 @@ dialog h2{font-size:42px}
 #maps-link{margin-top:var(--rule)}#maps-link a{color:var(--blue)}
 
 [hidden]{display:none!important}
-/* The counting button keeps its place until the page knows what it says. */
-#counting[hidden]{display:inline-flex!important;visibility:hidden}
 
 @media(max-width:800px){
   body{font-size:25px}

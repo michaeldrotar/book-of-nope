@@ -9,15 +9,11 @@ const KEY = import.meta.env.VITE_POSTHOG_KEY;
 const SHOW = import.meta.env.DEV && !!import.meta.env.VITE_SHOW_EVENTS;
 const SAVES = 'margin-of-error:', OPT_OUT = `${SAVES}uncounted`, MOST_ERRORS = 5;
 
-// Without storage there is no way to know whether the player opted out, so they aren't counted.
-export function isOptedOut() {
+// Some players turned counting off with a button that was once on the privacy page. Without storage there is no way to know, so they aren't counted.
+function isOptedOut() {
   try { return localStorage.getItem(OPT_OUT) !== null; }
   catch { return true; }
 }
-export function setOptedOut(out) {
-  if (out) localStorage.setItem(OPT_OUT, '1'); else localStorage.removeItem(OPT_OUT);
-}
-export const asksForPrivacy = () => !!navigator.globalPrivacyControl || navigator.doNotTrack === '1';
 const counting = () => (SHOW || !!KEY && mayCount(location, navigator)) && !isOptedOut();
 
 async function connect() {
