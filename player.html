@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f7f0db">
+  <title>Player — Margin of Error</title>
+  <meta name="description" content="Levels that one player drew for Margin of Error, a hand-drawn trick platformer on notebook paper.">
+  <meta name="robots" content="noindex">
+  <link rel="icon" type="image/svg+xml" href="/assets/icon.svg">
+  <link rel="preload" as="font" type="font/woff2" href="/node_modules/@fontsource/caveat/files/caveat-latin-700-normal.woff2" crossorigin>
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Margin of Error">
+  <meta property="og:title" content="A player’s maps — Margin of Error">
+  <meta property="og:description" content="Play the levels they drew.">
+  <meta property="og:image" content="%SITE_URL%/og-image.png">
+  <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Tinted ink ghosts, splats and handwritten notes such as Ouch! from four attempts at a level on notebook paper, under the name Margin of Error.">
+  <meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+  <main class="maps">
+    <header class="site"><a class="brand" href="/">Margin of Error<span>.</span></a><nav id="site-nav" class="site-nav" aria-label="Site">%SITE_LINKS%</nav><div id="account" class="account"></div></header>
+    <h1 id="player" class="name"></h1>
+    <a id="player-replays" hidden>Watch public replays</a>
+    <p id="missing" class="missing" role="alert" hidden>That player isn’t here. The link may be cut short. <a href="/maps">See everyone’s maps</a></p>
+    <ul id="maps"></ul>
+    <p id="status" role="status">Loading…</p>
+    <button id="more" class="make" type="button" hidden>Show more</button>
+    <section id="their-owned" aria-labelledby="owned-heading" hidden>
+      <h2 id="owned-heading">Co-owned maps</h2>
+      <ul id="owned"></ul>
+      <p id="owned-status" role="status"></p>
+      <button id="more-owned" class="make" type="button" hidden>Show more</button>
+    </section>
+    <section id="their-credited" aria-labelledby="credited-heading" hidden>
+      <h2 id="credited-heading">Credited on</h2>
+      <ul id="credited"></ul>
+      <p id="credited-status" role="status"></p>
+      <button id="more-credited" class="make" type="button" hidden>Show more</button>
+    </section>
+    <section id="their-lists" aria-labelledby="lists-heading" hidden>
+      <h2 id="lists-heading">Lists</h2>
+      <ul id="lists"></ul>
+      <p id="lists-status" role="status"></p>
+      <button id="more-lists" class="make" type="button" hidden>Show more lists</button>
+    </section>
+  </main>
+  <script type="module" src="/src/maps.js"></script>
+</body></html>

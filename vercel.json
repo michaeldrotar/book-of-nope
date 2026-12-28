@@ -1,0 +1,16 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "cleanUrls": true,
+  "trailingSlash": false,
+  "redirects": [
+    { "source": "/:path((?!moved$|assets/|ingest/).*)", "has": [{ "type": "host", "value": "www.playmarginoferror.com" }], "destination": "/moved?to=/:path", "permanent": false }
+  ],
+  "rewrites": [
+    { "source": "/maps/:id", "destination": "/map" },
+    { "source": "/players/:name", "destination": "/player" },
+    { "source": "/lists/:address", "destination": "/list" },
+    { "source": "/editor/:id", "destination": "/map" },
+    { "source": "/replays/:id", "destination": "/replays" },
+    { "source": "/ingest/(.*)", "destination": "https://us.i.posthog.com/$1" }
+  ]
+}

@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.npm-cache/
+.pw-browsers/
+.test-tmp/
+test-results/
+playwright-report/
+.vercel
+.env*
+!.env.development

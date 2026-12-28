@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f1e8d6">
+  <title>Margin of Error — a hand-drawn trick platformer</title>
+  <meta name="description" content="A hand-drawn trick platformer on notebook paper. Dodge hidden traps as an ink blob, watch every failed attempt replay, then draw and share your own levels.">
+  <link rel="canonical" href="%SITE_URL%/">
+  <link rel="icon" type="image/svg+xml" href="/assets/icon.svg">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Margin of Error">
+  <meta property="og:title" content="Margin of Error — a hand-drawn trick platformer">
+  <meta property="og:description" content="Dodge hidden traps as an ink blob, watch every failed attempt replay, then draw and share your own levels.">
+  <meta property="og:url" content="%SITE_URL%/">
+  <meta property="og:image" content="%SITE_URL%/og-image.png">
+  <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Tinted ink ghosts, splats and handwritten notes such as Ouch! from four attempts at a level on notebook paper, under the name Margin of Error.">
+  <meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="inkmark" aria-hidden="true"><i></i><i></i></span><h1><a href="/">Margin of Error<span>.</span></a></h1><span id="map-maker" class="map-maker" hidden></span></div>
+    <nav id="site-nav" class="site-nav" popover aria-label="Site">%SITE_LINKS%</nav>
+    <div class="replay-actions"><button id="open" aria-haspopup="dialog">Open</button><button id="replays" aria-haspopup="dialog">Replays</button><button id="star-replay" class="replay-star" aria-label="Star replay" hidden></button><button id="share-replay" aria-haspopup="dialog" hidden>Share replay</button><button id="leaderboard" aria-haspopup="dialog" hidden>Leaderboard</button><button id="add-to-list" aria-haspopup="dialog" hidden>Add to list</button><button id="close-replay" hidden>Close replay</button><button id="play-replay-map" class="mode play-cta" hidden>▶ Play this map</button><a id="list-link" class="switch" hidden></a><a id="view-link" class="switch" hidden>View in editor</a></div>
+    <div id="account-actions" class="account-actions" hidden><button id="save" class="save" data-status="saved" disabled hidden>Saved</button><span id="beaten" class="beaten"></span><button id="share" class="mode play-cta" aria-haspopup="dialog" aria-describedby="beaten">Share</button></div>
+    <div id="account" class="account"></div>
+    <button id="site-menu" class="site-menu" type="button" popovertarget="site-nav" aria-label="Menu">☰<span> Menu</span></button>
+  </header>
+  <section id="view-banner" class="panel view-banner" aria-label="Shared map" hidden><p id="view-credit"></p><button id="add-to-pages" class="mode play-cta">Add to my pages</button></section>
+  <main class="workbench">
+    <aside id="tools" class="panel tools" aria-label="Editor tools">
+      <div class="panel-heading"><h2>Make a mark</h2></div>
+      <div class="tool-row" aria-label="Tools"><button data-tool="select" class="tool" aria-label="Select (V)"><span>⌖</span> Select <kbd>V</kbd></button><button data-tool="trigger" class="tool" aria-label="Trigger tool (T)"><span>ϟ</span> Trigger <kbd>T</kbd></button><button data-tool="erase" class="tool" aria-label="Erase (E)"><span>⌫</span> Erase <kbd>E</kbd></button></div>
+      <div class="divider"></div><h3>What to draw?</h3>
+      <div class="palette" id="palette" aria-label="Object palette"></div>
+      <div class="divider"></div>
+      <p class="hint" id="tool-hint">Hold and drag across the paper to draw a group of tiles.</p>
+      <p class="small">Shift or ⌘/Ctrl adds to selection.</p>
+    </aside>
+    <section class="page-area" aria-label="Page canvas">
+      <div class="page-toolbar"><div class="page-title">
+        <label><span class="tiny">Title</span><input id="title" aria-label="Page title" maxlength="100" autocomplete="off"></label>
+        <label><span class="tiny">Note</span><input id="page-note" aria-label="Page note" placeholder="A hint or a taunt…" autocomplete="off"></label>
+        <label><span class="tiny">Music</span><select id="song" aria-label="Page music"></select></label>
+      </div><div class="mode-group"><button id="edit-mode" class="mode">✎ Edit</button><button id="play-mode" class="mode play-cta">▶ Play test</button></div></div>
+      <div id="action-bar" class="action-bar">
+        <div><button id="undo" title="Undo (⌘/Ctrl+Z)">↶ Undo</button><button id="redo" title="Redo (⌘/Ctrl+Shift+Z)">↷ Redo</button></div>
+        <div><button id="rotate-tiles" class="tool" aria-label="Rotate (R)"><span>↻</span> Rotate <kbd>R</kbd></button><button id="group-items" class="tool" aria-label="Group or ungroup (G)"><span>▧</span> <b id="group-action">Group</b> <kbd>G</kbd></button></div>
+        <div><button id="copy-items" title="Copy selection (⌘/Ctrl+C)" aria-label="Copy selection">Copy</button><button id="paste-items" title="Paste selection (⌘/Ctrl+V)" aria-label="Paste selection">Paste</button></div>
+        <div class="layer-view" role="group" aria-label="Layer viewing mode"><span class="tiny">View</span><div class="view-buttons"><button data-layer-view="stack">Stack</button><button data-layer-view="light">Light table</button><button data-layer-view="solo">Solo</button></div></div>
+      </div>
+      <div class="stage"><div id="paper-wrap" class="paper-wrap" role="group" aria-label="Game screen">
+        <div class="paper-sheet">
+          <p id="page-heading" class="sr-only" hidden></p>
+          <canvas id="page" aria-label="Level canvas. Draw or select grid cells in editor; use arrows and space when playing."></canvas><canvas id="discarded-page" class="discarded-page" aria-hidden="true" hidden></canvas>
+          <section id="ending-actions" class="ending-actions" aria-label="Attempt replay" hidden>
+            <p id="replay-status" class="sr-only" role="status"></p>
+            <button id="skip-replay" type="button" aria-label="Skip to final sheet" aria-keyshortcuts="Space Enter"></button>
+            <button id="watch-replay" type="button" aria-label="Replay ending"></button>
+            <button id="retry-level" type="button" aria-label="Try again" aria-keyshortcuts="R"></button>
+            <button id="open-map" type="button" aria-label="To the map" aria-keyshortcuts="Space Enter Escape" hidden></button>
+            <button id="next-map" type="button" aria-label="Next map" aria-keyshortcuts="Space Enter" hidden></button>
+            <button id="open-list" type="button" aria-label="To the list" aria-keyshortcuts="Space Enter Escape" hidden></button>
+          </section>
+        </div>
+      </div></div>
+      <div id="page-footer" class="page-footer"><div id="message" role="status" aria-live="polite">Ready.</div><div id="play-stats" hidden><span id="coin-progress" aria-live="polite" hidden></span><span>Ink blots: <b id="deaths">0</b></span><button id="retry">↻ Retry</button></div><span id="live-status" role="status" hidden></span><div id="active-layer-label" class="small" hidden></div><div id="coords" class="small">32 × 18</div></div>
+      <div class="touch-controls" id="touch" hidden><div id="steer" class="steer"><div class="pad" role="group" aria-label="Move left or right"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg></i><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></i></div></div><button data-input="jump"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15l7-7 7 7"/></svg>Jump</button></div>
+      <p class="canvas-help" id="warnings"></p>
+    </section>
+    <aside id="layers-panel" class="panel layers" aria-label="Layers and selection">
+      <div id="editor-tabs" class="editor-tabs" role="tablist" aria-label="Notebook panels"><button id="pages-tab" role="tab" aria-controls="page-section" data-side-panel="pages">Pages</button><button id="layers-tab" role="tab" aria-controls="layer-section" data-side-panel="layers">Layers</button></div>
+      <section id="page-section" role="tabpanel" aria-labelledby="pages-tab" hidden>
+        <div class="panel-heading"><h2>Pages</h2><button id="add-page">＋ Add page</button></div>
+        <div id="page-list" class="page-list"></div>
+        <p class="small">Right-click a page to rename, duplicate or delete it.</p>
+        <div id="shared-pages" class="device-pages" hidden><h3>Shared with me</h3><ul id="shared-page-list"></ul></div>
+        <div id="trash" class="device-pages" hidden><h3>Trash</h3><p class="small">Restored drafts stay private until published again.</p><ul id="trash-list"></ul></div>
+        <div id="device-pages" class="device-pages" hidden><h3>Only on this device</h3><ul id="device-page-list"></ul></div>
+      </section>
+      <section id="layer-section" role="tabpanel" aria-labelledby="layers-tab">
+      <div class="layer-controls"><button id="add-layer" title="Add layer" aria-label="Add layer">＋ Add</button><button id="layer-up" title="Move layer up" aria-label="Move layer up">↑</button><button id="layer-down" title="Move layer down" aria-label="Move layer down">↓</button><button id="remove-layer" title="Delete layer" aria-label="Delete layer">−</button></div>
+      <div id="layer-list" class="layer-list"></div>
+      </section>
+      <div id="selection-panel">
+      <div class="divider"></div>
+      <div class="panel-heading"><h2>Selection</h2></div>
+      <div id="inspector" class="inspector"></div>
+      </div>
+    </aside>
+    <section id="cue-sheet" class="panel cue-sheet" aria-labelledby="cue-heading">
+      <div class="cue-columns"><h2 id="cue-heading">Cue sheet</h2><span>Moves</span><span>Speed, cells/s</span><div id="cue-axis" class="cue-axis" aria-hidden="true"></div></div>
+      <div id="cue-list" class="cue-list"></div>
+    </section>
+  </main>
+  <div id="context-menu" class="context-menu" role="menu" popover></div>
+  <dialog id="delete-page-dialog" class="panel map-code-dialog" aria-labelledby="delete-page-heading" aria-describedby="delete-page-help">
+    <h2 id="delete-page-heading">Delete page?</h2>
+    <p id="delete-page-help" class="small"></p>
+    <form method="dialog">
+      <button value="keep" autofocus>Keep page</button>
+      <button value="delete" class="delete-page-confirm">Delete page</button>
+    </form>
+  </dialog>
+  <dialog id="guest-pages-dialog" class="panel map-code-dialog" aria-labelledby="guest-pages-heading" aria-describedby="guest-pages-help">
+    <h2 id="guest-pages-heading">Bring your pages?</h2>
+    <p id="guest-pages-help" class="small"></p>
+    <form method="dialog">
+      <button value="keep">Not now</button>
+      <button id="add-guest-pages" value="add" class="mode play-cta" autofocus></button>
+    </form>
+  </dialog>
+  <dialog id="publish-dialog" class="panel map-code-dialog publish-dialog" aria-labelledby="publish-heading" aria-describedby="publish-help">
+    <h2 id="publish-heading"></h2>
+    <div id="private-share" class="share-file" hidden><p class="small" id="role-summary"></p><button type="button" id="share-players" aria-haspopup="dialog">Share with players</button></div>
+    <p id="publish-help" class="small"></p>
+    <div id="published-link" class="link-row" hidden><input id="map-link" aria-label="Map link" readonly><button type="button" id="copy-map-link">Copy link</button></div>
+    <ol id="publish-steps" class="publish-steps" hidden></ol>
+    <div id="maker" hidden>
+      <label class="field">Your player name<input id="maker-name" maxlength="24" autocomplete="off" aria-describedby="maker-hint"></label>
+      <p id="maker-hint" class="small">Public and searchable. Shown on your maps, lists and leaderboard times.</p>
+    </div>
+    <div id="restore-option" class="share-file" hidden><p class="small">Replace the draft for everyone. The public map stays as it is.</p><button type="button" id="restore-published">Restore last published version</button></div>
+    <div class="share-file"><p class="small">Or save it as a file to keep or send.</p><button type="button" id="save-file">Save .moe file</button></div>
+    <p id="publish-status" class="small" role="status"></p>
+    <form method="dialog">
+      <button type="submit">Close</button>
+      <button type="button" id="unpublish" hidden>Unpublish</button>
+      <button type="button" id="publish-page" class="mode play-cta" hidden></button>
+    </form>
+  </dialog>
+  <dialog id="access-dialog" class="panel map-code-dialog publish-dialog" aria-labelledby="access-heading">
+    <h2 id="access-heading"></h2>
+    <p class="small">People you add can open the latest draft in Pages, even before it’s published.</p>
+    <fieldset id="access-options" hidden>
+      <div class="link-row">
+        <input type="search" id="invite-name" aria-label="Find a player" placeholder="Find a player by name" maxlength="24" autocomplete="off">
+        <select id="invite-role" aria-label="New player role"></select>
+      </div>
+      <p class="small" id="role-help"></p>
+      <div id="invite-results" aria-live="polite"></div>
+      <h3>Who has access</h3>
+      <ul id="members"></ul>
+      <h3>Credits</h3>
+      <p class="small">Give anyone credit without granting access. Published maps appear on their profile.</p>
+      <input type="search" id="credit-name" aria-label="Find someone to credit" placeholder="Find someone to credit" maxlength="24" autocomplete="off">
+      <div id="credit-results" aria-live="polite"></div>
+      <ul id="credits"></ul>
+    </fieldset>
+    <p id="access-status" class="small" role="status"></p>
+    <form method="dialog"><button>Done</button></form>
+  </dialog>
+  <dialog id="open-dialog" class="panel map-code-dialog" aria-labelledby="open-heading" aria-describedby="open-help">
+    <h2 id="open-heading">Open</h2>
+    <p id="open-help" class="small">Paste a link to a map or a replay, or choose a file.</p>
+    <form id="open-link-form" class="link-row"><input id="open-link" aria-label="Map or replay link" placeholder="https://…" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" autofocus><button class="mode play-cta">Open link</button></form>
+    <details id="old-code">
+      <summary>Have an old code?</summary>
+      <form id="old-code-form">
+        <textarea id="old-code-text" aria-label="Map or replay code" placeholder="MOE:… or MOE-REPLAY:…" rows="4" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea>
+        <button>Open code</button>
+      </form>
+    </details>
+    <p id="open-status" class="small" role="status"></p>
+    <form method="dialog">
+      <button type="submit">Close</button>
+      <button type="button" id="choose-file">Choose file</button>
+    </form>
+    <input id="file" type="file" accept=".moe,.json,.moe-replay,application/octet-stream,application/json" hidden>
+  </dialog>
+  <dialog id="history-dialog" class="panel map-code-dialog" aria-labelledby="history-title" aria-describedby="history-help">
+    <form method="dialog"><h2 id="history-title">Replays</h2><button>Close</button></form>
+    <div class="history-filters" role="group" aria-label="Show replays">
+      <button data-scope="recent">Recent</button>
+      <button data-scope="starred">Starred</button>
+      <button data-scope="public">Public</button>
+      <button data-scope="received">Shared with me</button>
+      <button data-scope="sent">Sent</button>
+    </div>
+    <p id="history-help"></p>
+    <div class="history-search">
+      <input type="search" id="history-search" aria-label="Search by level" placeholder="Search by level" maxlength="100">
+      <input type="search" id="history-player" aria-label="Player name" placeholder="Player name" maxlength="24" hidden>
+      <select id="history-tries" aria-label="Attempts"><option value="">All attempts</option><option value="one">First try</option><option value="many">Multiple tries</option></select>
+    </div>
+    <p id="history-status" role="status"></p>
+    <button id="history-account" hidden></button>
+    <ol id="history-rows"></ol>
+    <button id="history-more" hidden>Show more</button>
+    <template id="history-row">
+      <li>
+        <button class="replay-star" aria-label="Star replay"></button>
+        <div><strong></strong><small></small></div>
+        <button class="watch">Watch</button>
+        <button class="send" aria-haspopup="dialog">Share</button>
+      </li>
+    </template>
+  </dialog>
+  <dialog id="send-dialog" class="panel map-code-dialog" aria-labelledby="send-title">
+    <h2 id="send-title">Share replay</h2>
+    <p id="send-help"></p>
+    <form id="replay-name" hidden>
+      <label>Your public player name<input id="replay-maker" maxlength="24" required autocomplete="off"></label>
+      <button class="mode play-cta">Save name</button>
+    </form>
+    <div id="replay-audience" hidden>
+      <form id="send-player">
+        <label>Share with a player<input id="recipient" placeholder="Player name" maxlength="24" autocomplete="off" required></label>
+        <button class="mode play-cta">Send</button>
+      </form>
+      <div class="share-file"><p>Let everyone find this replay in Public.</p><button id="publish-replay">Publish</button></div>
+    </div>
+    <p role="status" id="send-status"></p>
+    <form method="dialog">
+      <button type="button" id="share-by-link">Link or file</button>
+      <button type="button" id="send-sign-in" class="mode play-cta" hidden>Sign in</button>
+      <button>Close</button>
+    </form>
+  </dialog>
+  <dialog id="replay-dialog" class="panel map-code-dialog" aria-labelledby="replay-dialog-title" aria-describedby="replay-dialog-help">
+    <h2 id="replay-dialog-title">Share replay</h2>
+    <p id="replay-dialog-help" class="small"></p>
+    <textarea id="replay-link" aria-label="Replay link" rows="4" autofocus readonly></textarea>
+    <p id="replay-code-size" class="small" hidden></p>
+    <p id="replay-share-status" class="small" role="status"></p>
+    <form method="dialog">
+      <button type="submit">Close</button>
+      <button type="button" id="export-replay">Export replay</button>
+      <button type="button" id="copy-replay-link" class="mode play-cta">Copy link</button>
+    </form>
+  </dialog>
+  <script type="module" src="/src/main.js"></script>
+</body></html>

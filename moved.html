@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f7f0db">
+  <title>Margin of Error has moved</title>
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <link rel="icon" type="image/svg+xml" href="/assets/icon.svg">
+  <link rel="preload" as="font" type="font/woff2" href="/node_modules/@fontsource/caveat/files/caveat-latin-700-normal.woff2" crossorigin>
+</head>
+<body>
+  <main class="maps privacy moved">
+    <h1 class="name">Margin of Error has moved</h1>
+    <p id="status" role="status"></p>
+
+    <section id="by-hand" hidden>
+      <p>The game is now at <a id="new-address" href="https://marginoferror.stayputgames.com">marginoferror.stayputgames.com</a>.</p>
+      <button id="copy" class="make" type="button">Copy my things</button>
+      <p id="copy-help">Your maps, progress and replays are copied, and the new address opens. Paste them there.</p>
+      <textarea id="code" aria-label="Your maps and progress" readonly hidden></textarea>
+    </section>
+
+    <section id="ask" hidden>
+      <p>Bring your maps, progress and replays here from playmarginoferror.com?</p>
+      <button id="bring" class="make" type="button">Bring them</button>
+      <button id="skip" class="make" type="button">Skip</button>
+    </section>
+
+    <section id="paste-in" hidden>
+      <p>To bring your maps and progress here, <a id="old-address" href="https://www.playmarginoferror.com/moved">copy them at the old address</a>, then paste them.</p>
+      <button id="paste" class="make" type="button">Paste</button>
+      <label>Or paste into this box<textarea id="pasted" autocomplete="off" spellcheck="false"></textarea></label>
+      <p><a href="/">Play without them</a></p>
+    </section>
+  </main>
+  <script type="module" src="/src/moved-page.js"></script>
+</body></html>

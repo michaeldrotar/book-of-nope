@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f7f0db">
+  <title>List — Margin of Error</title>
+  <meta name="description" content="Levels picked to play one after another in Margin of Error, a hand-drawn trick platformer on notebook paper.">
+  <meta name="robots" content="noindex">
+  <link rel="icon" type="image/svg+xml" href="/assets/icon.svg">
+  <link rel="preload" as="font" type="font/woff2" href="/node_modules/@fontsource/caveat/files/caveat-latin-700-normal.woff2" crossorigin>
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Margin of Error">
+  <meta property="og:title" content="A list of maps — Margin of Error">
+  <meta property="og:description" content="Play them one after another.">
+  <meta property="og:image" content="%SITE_URL%/og-image.png">
+  <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Tinted ink ghosts, splats and handwritten notes such as Ouch! from four attempts at a level on notebook paper, under the name Margin of Error.">
+  <meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+  <main class="maps">
+    <header class="site"><a class="brand" href="/">Margin of Error<span>.</span></a><nav id="site-nav" class="site-nav" aria-label="Site">%SITE_LINKS%</nav><div id="account" class="account"></div></header>
+    <h1 id="name" class="name"></h1>
+    <p id="missing" class="missing" role="alert" hidden>That list isn’t here. It may be private or deleted, or the link may be cut short. <a href="/lists">See everyone’s lists</a></p>
+    <p id="missing-map" class="missing" role="alert" hidden>That map isn’t in the list right now. Pick another one.</p>
+    <div id="about" hidden>
+      <p id="note"></p>
+      <p id="credit">Picked by <a id="maker"></a></p>
+      <div class="actions"><a id="play" class="play" hidden>Play</a><button id="edit" class="make" type="button" hidden>Edit list</button><button id="publish" class="make" type="button" hidden>Publish</button></div>
+    </div>
+    <form id="details" class="details" hidden>
+      <label>Name<input id="new-name" maxlength="60" autocomplete="off" required></label>
+      <label>Note<input id="new-note" maxlength="200" autocomplete="off" placeholder="What ties these maps together?"></label>
+      <div class="actions"><button class="make">Done</button><button id="delete" class="make danger" type="button">Delete list</button></div>
+    </form>
+    <div id="own" class="own" hidden><p id="state"></p><p id="own-status" role="status"></p></div>
+    <section id="adding" class="details" hidden>
+      <label>Add maps<input id="search" type="search" autocomplete="off" placeholder="Search by title"></label>
+      <p id="found-status" role="status">Or choose “Add to list” on any map in <a href="/maps">the gallery</a>.</p>
+      <ul id="found"></ul>
+      <h2>In the list</h2>
+    </section>
+    <ul id="maps"></ul>
+    <p id="status" role="status">Loading…</p>
+    <button id="more" class="make" type="button" hidden>Show more</button>
+    <dialog id="delete-dialog" aria-labelledby="delete-heading">
+      <h2 id="delete-heading">Delete this list?</h2>
+      <p>Its link stops working. The maps in it stay where they are.</p>
+      <form method="dialog" class="actions"><button class="make" value="keep" autofocus>Keep list</button><button class="make danger" value="delete">Delete list</button></form>
+    </dialog>
+    <dialog id="publish-dialog" aria-labelledby="publish-heading">
+      <h2 id="publish-heading">Publish this list?</h2>
+      <p>Everyone can then see it and play it. Changes you make later show right away.</p>
+      <form id="publish-form" class="details">
+        <label id="maker-field">Your player name<input id="maker-name" maxlength="24" autocomplete="off" placeholder="Shown on your lists"></label>
+        <p id="publish-status" role="status"></p>
+        <div class="actions"><button id="not-yet" class="make" type="button">Not yet</button><button class="make">Publish</button></div>
+      </form>
+    </dialog>
+  </main>
+  <script type="module" src="/src/list.js"></script>
+</body></html>
