@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
+    "media": "node scripts/media.js",
     "test": "node --test test/*.test.js",
     "test:e2e": "playwright test"
   },
