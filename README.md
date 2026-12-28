@@ -94,6 +94,8 @@ Choose **View in editor** while playing a published map to see how it was made. 
 
 ### Run the site
 
+[stay-put-games](https://github.com/michaeldrotar/stay-put-games#publishing) publishes `main` to [marginoferror.stayputgames.com](https://marginoferror.stayputgames.com) every night.
+
 [Admin](http://127.0.0.1:4173/admin) is for the site’s owner. It shows how much everyone has saved, whether or not they have a name or anything published, and who is near a limit. Find a player there to block them, unpublish their maps and lists, or delete a replay. It gives the number and size of someone’s private pages, never their titles or drawings.
 
 - A blocked player can’t save, publish or upload. They can still play, and open, unpublish or delete what they have.
@@ -247,6 +249,10 @@ PLAYWRIGHT_BROWSERS_PATH=.pw-browsers npm run test:e2e
 ```
 
 The browser tests reuse the local development server on port 4173 when it is already running.
+
+## Demo video
+
+To record the demo video in `public/media` again, run `npm i --no-save playwright ffmpeg-static` and then `npm run media`. [scripts/media.js](scripts/media.js) says what happens in it.
 
 ## Copyright
 
