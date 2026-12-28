@@ -175,14 +175,23 @@ test('counting everyone fills in accounts from before there were counts', async 
   assert.deepEqual(await owner.query(admin.overview), before);
 });
 
-test('losing an account leaves remaining owners in charge and surfaces abandoned pages only to the site owner', async () => {
+test('deleting an account deletes what was private to it, and leaves shared and published maps', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   process.env.CLERK_JWT_ISSUER_DOMAIN = 'https://clerk.test';
   const { guest, owner, ada, ben, save, publish } = setUp();
   await publish(ada, 'shared', 'Ada');
   await publish(ada, 'public', 'Ada');
+  await save(ada, 'public', 'Not published yet');
   await save(ada, 'private', 'Private title');
-  await ben.mutation(maps.setName, { name: 'Ben' });
-  await ada.mutation(maps.share, { page: id('shared'), address: await ben.query(maps.myAddress), role: 'owner' });
+  await save(ada, 'trash'); await ada.mutation(maps.remove, { page: id('trash') });
+  await save(ada, 'team');
+  await publish(ben, 'ben1', 'Ben');
+  await ada.mutation(lists.create, { name: 'A list' });
+  const replay = await ada.action(replayUploads.upload, { data: (await recordStroll(strollLevel('One'))).buffer });
+  await ada.action(replayUploads.postTime, { data: (await recordStroll(strollLevel('ben1'))).buffer, page: id('ben1') });
+  const address = await ben.query(maps.myAddress);
+  await ada.mutation(maps.share, { page: id('shared'), address, role: 'owner' });
+  await ada.mutation(maps.share, { page: id('team'), address, role: 'editor' });
   const { Webhook } = await import('standardwebhooks');
   process.env.CLERK_WEBHOOK_SIGNING_SECRET = 'whsec_' + Buffer.from('development signing secret').toString('base64');
   const hook = new Webhook(process.env.CLERK_WEBHOOK_SIGNING_SECRET);
@@ -196,10 +205,20 @@ test('losing an account leaves remaining owners in charge and surfaces abandoned
   assert.equal((await guest.query(maps.shared, { page: id('shared') })).maker, 'Ben');
   assert.equal((await guest.query(maps.shared, { page: id('public') })).maker, '');
   const { abandoned, totals } = await owner.query(admin.overview);
-  assert.equal(totals.maps, 3);
-  assert.equal(abandoned.length, 2);
-  assert.deepEqual(abandoned.find(map => map.page === id('private')), { page: id('private'), trashed: false });
+  assert.deepEqual([totals.players, totals.maps, totals.lists, totals.replays], [1, 4, 0, 0]);
+  assert.deepEqual(abandoned.map(({ page }) => page).sort(), [id('public'), id('team')]);
   assert.equal(abandoned.find(map => map.page === id('public')).title, 'public');
+  assert.ok(await ben.query(maps.draft, { page: id('team') }), 'an editor keeps the page');
+  assert.equal(await guest.query(replays.shared, { replay }), null);
+  await refuses(ada.mutation(maps.save, { page: id('late'), data: packLevel(strollLevel('Late')).buffer, base: 0, beaten: false }), /was deleted/);
+  await guest.finishAllScheduledFunctions(() => t.mock.timers.tick(120_000));
+  await guest.run(async ctx => {
+    const all = async table => ctx.db.query(table).collect(), kept = new Set((await all('maps')).flatMap(({ draft, live }) => [draft, live?.body]));
+    assert.deepEqual((await all('players')).map(({ name }) => name), ['Ben']);
+    assert.deepEqual([await all('times'), await all('lists'), await all('replays')], [[], [], []]);
+    assert.deepEqual((await all('bodies')).filter(({ _id }) => !kept.has(_id)), [], 'no level is left without a map');
+    assert.doesNotMatch(JSON.stringify(await all('maps')), /Not published yet|Private title/);
+  });
   await owner.mutation(admin.takeDown, { kind: 'map', address: id('public') });
   assert.equal(await guest.query(maps.shared, { page: id('public') }), null);
 });

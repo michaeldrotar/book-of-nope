@@ -104,7 +104,7 @@ Choose **View in editor** while playing a published map to see how it was made. 
 
 An account holds up to 200 pages, 50 lists, 200 replays and 20 MB in all. It can make 120 changes a minute and 2,000 a day, check 10 replays a minute and 100 a day, and send 20 MB a day. [convex/usage.js](convex/usage.js) sets these limits and counts what each account holds. Anything that adds, replaces or removes something a player owns has to call `track` there. [convex/admin.js](convex/admin.js) answers the page.
 
-For account deletion, subscribe to [Clerk’s signed webhooks](https://clerk.com/docs/guides/development/webhooks/syncing) for `user.deleted` at the deployment’s Convex HTTP actions URL with the path `/clerk-events`. Set `CLERK_WEBHOOK_SIGNING_SECRET` in that deployment. When an account disappears, remaining owners keep control. Maps with no owners appear under **Abandoned maps** in [Admin](http://127.0.0.1:4173/admin). Public maps stay playable. Private drafts are identified only by page ID.
+For account deletion, subscribe to [Clerk’s signed webhooks](https://clerk.com/docs/guides/development/webhooks/syncing) for `user.deleted` at the deployment’s Convex HTTP actions URL with the path `/clerk-events`. Set `CLERK_WEBHOOK_SIGNING_SECRET` in that deployment. When an account is deleted, its private pages, lists, replays and times go with it. Remaining owners keep control of shared maps, editors and players keep pages that were shared with them, and public maps stay playable without their maker’s unpublished changes. Maps with no owners appear under **Abandoned maps** in [Admin](http://127.0.0.1:4173/admin), where private ones are identified only by page ID.
 
 ### Recover one map from a backup
 

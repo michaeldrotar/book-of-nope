@@ -6,7 +6,8 @@ import { addressFor } from '../src/addresses.js';
 import { canEdit, canShare } from '../src/roles.js';
 import { unpackLevel } from '../src/format.js';
 import { findByAddress, newKey } from './addresses.js';
-import { LIMITS, admit, recount, sharedSaveDelay, track, usageOf } from './usage.js';
+import { removeReplay } from './replays.js';
+import { LIMITS, admit, findUsage, recount, sharedSaveDelay, track, usageOf } from './usage.js';
 
 const MAX_DATA = 512 * 1024;
 const MAX_MAPS = LIMITS.maps;
@@ -202,15 +203,19 @@ export const purge = internalMutation({
   args: { id: v.id('maps'), trashedAt: v.number() },
   handler: async (ctx, { id, trashedAt }) => {
     const map = await ctx.db.get('maps', id);
-    if (map?.trashedAt !== trashedAt || Date.now() < trashedAt + RETENTION) return;
-    for (const grant of await grants(ctx, id).collect()) await ctx.db.delete('mapAccess', grant._id);
-    await ctx.db.delete('bodies', map.draft);
-    if (map.lastPublished) await ctx.db.delete('bodies', map.lastPublished.body);
-    await ctx.db.delete('maps', id);
-    await clearTimes(ctx, id);
-    if (map.owner) await track(ctx, map.owner, { maps: -1, bytes: -map.size - (map.lastPublished?.size ?? 0) });
+    if (map?.trashedAt === trashedAt && Date.now() >= trashedAt + RETENTION) await eraseMap(ctx, map);
   },
 });
+
+// Removes a map that isn't published, for good.
+async function eraseMap(ctx, map) {
+  for (const grant of await grants(ctx, map._id).collect()) await ctx.db.delete('mapAccess', grant._id);
+  await ctx.db.delete('bodies', map.draft);
+  if (map.lastPublished) await ctx.db.delete('bodies', map.lastPublished.body);
+  await ctx.db.delete('maps', map._id);
+  await clearTimes(ctx, map._id);
+  if (map.owner) await track(ctx, map.owner, { maps: -1, bytes: -map.size - (map.lastPublished?.size ?? 0) });
+}
 
 // A popular map can have more times than one mutation can remove.
 async function clearTimes(ctx, board) {
@@ -530,6 +535,21 @@ export const leave = mutation({
   },
 });
 
+// What happens to a map when its owner deletes their account. Other owners take over, and people it was shared with keep it.
+// A published map stays up, without the changes its owner hadn't published. Anything else was theirs alone, so it goes.
+async function leaveBehind(ctx, map) {
+  const shared = !map.trashedAt && (await grants(ctx, map._id).collect()).some(({ role }) => role);
+  if (!shared && !map.live) { await clearEditing(ctx, map._id); return eraseMap(ctx, map); }
+  if (!shared) {
+    const { title, body, print } = map.live, data = await bodyOf(ctx, body), size = data.byteLength;
+    await ctx.db.patch('bodies', map.draft, { data });
+    await ctx.db.patch('maps', map._id, { title, print, size, beaten: true, revision: map.revision + 1 });
+    await track(ctx, map.owner, { bytes: size - map.size });
+    map = await ctx.db.get('maps', map._id);
+  }
+  await handOver(ctx, map, true);
+}
+
 export const accountDeleted = internalMutation({
   args: { subject: v.string() },
   handler: async (ctx, { subject }) => {
@@ -543,9 +563,29 @@ export const accountDeleted = internalMutation({
       await updateAccess(ctx, map, player._id, { role: undefined, credited: undefined });
     }
     const maps = await ctx.db.query('maps').withIndex('by_owner', q => q.eq('owner', player._id)).take(10);
-    for (const map of maps) await handOver(ctx, map, true);
-    if (maps.length === 10 || entries.length === 100) await ctx.scheduler.runAfter(0, internal.maps.accountDeleted, { subject });
+    for (const map of maps) await leaveBehind(ctx, map);
+    const replays = await ctx.db.query('replays').withIndex('by_owner', q => q.eq('owner', player._id)).take(10);
+    for (const replay of replays) await removeReplay(ctx, replay);
+    const lists = await ctx.db.query('lists').withIndex('by_owner', q => q.eq('owner', player._id)).collect();
+    for (const { _id } of lists) await ctx.db.delete('lists', _id);
+    const times = await ctx.db.query('times').withIndex('by_player', q => q.eq('player', player._id)).take(100);
+    for (const { _id } of times) await ctx.db.delete('times', _id);
+    const shares = await ctx.db.query('replayShares').withIndex('by_recipient', q => q.eq('recipient', player._id)).take(100);
+    for (const { _id } of shares) await ctx.db.delete('replayShares', _id);
+    if (maps.length === 10 || replays.length === 10 || [entries, times, shares].some(({ length }) => length === 100)) {
+      await ctx.scheduler.runAfter(0, internal.maps.accountDeleted, { subject });
+      return;
+    }
+    const usage = await findUsage(ctx, player._id);
+    if (usage) await ctx.db.delete('usage', usage._id);
+    // Clerk's last pass works for another minute, and this row is what turns it away.
+    await ctx.scheduler.runAfter(120_000, internal.maps.forgetPlayer, { player: player._id });
   },
+});
+
+export const forgetPlayer = internalMutation({
+  args: { player: v.id('players') },
+  handler: async (ctx, { player }) => { if (await ctx.db.get('players', player)) await ctx.db.delete('players', player); },
 });
 
 // Listen only while drawing on a shared page. A crashed tab ages out without a polling loop.
