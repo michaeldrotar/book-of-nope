@@ -1,6 +1,4 @@
 // The owner's page at `/admin`, and one player at `/admin?player=<name or key>`. The server answers nobody else, so this file holds nothing private.
-import '@fontsource/caveat/latin-700.css';
-import './home.css';
 import './admin.css';
 import { api } from '../convex/_generated/api.js';
 import { cloudReady, errorText, listLink, mapLink } from './cloud.js';

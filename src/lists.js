@@ -1,6 +1,4 @@
 // Everyone's lists at `/lists`, and the player's own at `/lists?mine=1`, where they start new ones.
-import '@fontsource/caveat/latin-700.css';
-import './home.css';
 import { failed } from './analytics.js';
 import { listCard, showListing } from './cards.js';
 import { cloudReady, errorText, listLink } from './cloud.js';
