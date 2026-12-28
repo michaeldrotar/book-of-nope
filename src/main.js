@@ -1926,7 +1926,7 @@ function refreshSharing() {
   $('role-summary').textContent = shared ? `${roles[role]} · Shared draft` : 'Invite people or add credits without publishing the draft.';
   $('share-players').hidden = !owner;
   const steps = publishSteps(), ready = steps.every(({ done }) => done);
-  $('publish-help').textContent = !sharing ? 'Publish it to get a link. Everyone can then find it on the Maps page and play it.'
+  $('publish-help').textContent = !sharing ? 'Publish it to get a link. Everyone can find it on the Maps page, play it and see that you made it. We may feature it.'
     : current ? 'Everyone can find it on the Maps page. Changes you make stay private until you publish them.'
     : 'People are playing the version you published before your changes.';
   if (!owner) $('publish-help').textContent = 'Only owners can share or publish this map.';
