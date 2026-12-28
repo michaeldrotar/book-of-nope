@@ -1,6 +1,4 @@
-import '@fontsource/caveat/latin-700.css';
 import './tear.css';
-import './home.css';
 import demoFile from './demo.moe-replay?url';
 import { drawBrushIcon } from './draw.js';
 import { TYPES } from './level.js';

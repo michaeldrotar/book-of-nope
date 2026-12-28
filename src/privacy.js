@@ -1,6 +1,4 @@
 // The privacy page, with a switch for counting.
-import '@fontsource/caveat/latin-700.css';
-import './home.css';
 import { asksForPrivacy, isOptedOut, setOptedOut } from './analytics.js';
 import { showSite } from './site.js';
 

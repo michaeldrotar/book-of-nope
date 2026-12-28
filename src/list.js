@@ -1,6 +1,4 @@
 // One list at `/lists/<key>-<name>`. Its maker can also change it here, with `list-editor.js`.
-import '@fontsource/caveat/latin-700.css';
-import './home.css';
 import { keyIn } from './addresses.js';
 import { failed } from './analytics.js';
 import { mapCard, showListing } from './cards.js';

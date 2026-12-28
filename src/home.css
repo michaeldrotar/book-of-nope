@@ -1,12 +1,14 @@
 /* The homepage is one long sheet of ruled paper. Text sits on the rules, so every height is a multiple of --rule. */
-:root{--paper:#f7f0db;--ink:#1e1923;--soft:#4c5a6b;--blue:#345f87;--red:#ad5147;--rule:34px;--margin:clamp(18px,7.5vw,112px);--gutter:clamp(16px,3vw,44px);--hand:"Caveat","Bradley Hand","Segoe Print","Marker Felt","Comic Sans MS",cursive}
+:root{--paper:#f7f0db;--ink:#1e1923;--soft:#4c5a6b;--blue:#345f87;--red:#ad5147;--rule:34px;--margin:clamp(18px,7.5vw,112px);--gutter:clamp(16px,3vw,44px);--hand:"Caveat","Caveat stand-in","Bradley Hand","Segoe Print","Marker Felt","Comic Sans MS",cursive}
+/* What shows until Caveat arrives, made as wide and as tall as it is, so that nothing moves. */
+@font-face{font-family:"Caveat stand-in";font-weight:100 900;src:local("Arial"),local("Roboto");size-adjust:76.5%;ascent-override:125.5%;descent-override:39.2%;line-gap-override:0%}
 *{box-sizing:border-box}
 html{background:var(--paper)}
 body{margin:0;min-height:100vh;color:var(--ink);font:700 27px/var(--rule) var(--hand);-webkit-text-size-adjust:100%;
   background:
     linear-gradient(90deg,transparent calc(var(--margin) - 1px),#d3908799 calc(var(--margin) - 1px) calc(var(--margin) + .6px),transparent calc(var(--margin) + .6px)),
     radial-gradient(circle at calc(var(--margin) * .36) 50%,#d9ceb4 9px,transparent 10px) 0 0/100% calc(var(--rule) * 14),
-    repeating-linear-gradient(transparent 0 calc(var(--rule) - 1px),#8fa9be57 calc(var(--rule) - 1px) var(--rule)),
+    repeating-linear-gradient(transparent 0 calc(var(--rule) - 1px),#8fa9be57 calc(var(--rule) - 1px) var(--rule)) 0 32px,
     var(--paper)}
 main{max-width:calc(1120px + var(--margin) + 2 * var(--gutter));margin:0 auto 0 0;padding:0 max(var(--gutter),env(safe-area-inset-right)) calc(var(--rule) * 3) calc(var(--margin) + var(--gutter))}
 h1,h2,p,ul,figure{margin:0;padding:0}
@@ -18,7 +20,8 @@ section{padding-top:calc(var(--rule) * 4)}
 canvas{display:block;width:100%}
 .sheet{position:relative;overflow:hidden;background:var(--paper);border:1px solid #968875;border-radius:2px 1px 4px 2px;box-shadow:3px 4px 0 #c6baa3}
 
-.account{display:flex;align-items:center;min-height:var(--rule);min-width:28px}
+/* As wide as the sign-in button, which arrives a little later. */
+.account{display:flex;align-items:center;justify-content:flex-end;min-height:var(--rule);min-width:78px}
 .account .sign-in{padding:0 6px;border:0;background:none;color:var(--blue);font:inherit;font-size:27px;white-space:nowrap;cursor:pointer}
 .account .sign-in:hover{text-decoration:underline 2px;text-underline-offset:4px}
 .account .sign-in:disabled{color:var(--soft);cursor:default;text-decoration:none}
@@ -102,6 +105,8 @@ dialog h2{font-size:42px}
 #maps-link{margin-top:var(--rule)}#maps-link a{color:var(--blue)}
 
 [hidden]{display:none!important}
+/* The counting button keeps its place until the page knows what it says. */
+#counting[hidden]{display:inline-flex!important;visibility:hidden}
 
 @media(max-width:800px){
   body{font-size:25px}

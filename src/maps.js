@@ -1,6 +1,4 @@
 // The gallery at `/maps`, and one player's maps and lists at `/players/<key>-<name>`.
-import '@fontsource/caveat/latin-700.css';
-import './home.css';
 import { showAddToList } from './add-to-list.js';
 import { failed } from './analytics.js';
 import { addTool, listCard, mapCard, showListing } from './cards.js';

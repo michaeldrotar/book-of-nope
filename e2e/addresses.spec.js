@@ -54,7 +54,7 @@ test('the homepage leads to the game and the editor', async ({ page }) => {
 
 test('nested addresses load scripts and styles', async ({ page }) => {
   const loaded = {};
-  page.on('response', response => { loaded[response.request().resourceType()] = response.headers()['content-type']; });
+  page.on('response', response => { if (response.url().startsWith(site)) loaded[response.request().resourceType()] = response.headers()['content-type']; });
   await page.goto(`${site}/maps/some-map`);
   expect(loaded).toMatchObject({ script: expect.stringContaining('javascript'), stylesheet: expect.stringContaining('css') });
 });
