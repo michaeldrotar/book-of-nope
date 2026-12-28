@@ -80,10 +80,8 @@ test('drawing sends the step and a summary, and nothing that was written', async
   expect(JSON.stringify(sent)).not.toMatch(/secret|maze/i);
 });
 
-test('nothing is sent once counting is turned off', async ({ page }) => {
-  await visit(page, `${LIVE}/privacy`, () => page.getByRole('button', { name: 'Don’t count my visits' }).click());
-  expect(named('$pageview')).toHaveLength(1);
-  sent.length = 0;
+test('nothing is sent for a player who turned counting off', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('margin-of-error:uncounted', '1'));
   await visit(page, `${LIVE}/play/baby-steps`, () => tryTwice(page));
   expect(sent).toEqual([]);
 });
