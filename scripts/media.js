@@ -52,6 +52,8 @@ async function film(browser, url) {
   await page.waitForSelector('#palette button')
   await page.waitForTimeout(2500)
   const cdp = await page.context().newCDPSession(page)
+  // Taking pictures here would otherwise put the page back to normal size, and the pencil lines would blur.
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 1240, deviceScaleFactor: 2, mobile: false })
   const ev = (code) => page.evaluate(code)
   const tick = (ms = 1000 / FPS) => ev(`tick(${ms})`)
 
