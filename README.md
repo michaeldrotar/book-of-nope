@@ -38,7 +38,7 @@ The pictures on the homepage are the game itself, playing a recorded replay. To 
 
 ## Accounts and publishing
 
-You can play and draw without an account. A guest’s pages stay on their device. Every page of the site has the same navigation links and a **Sign in** button, for Google or an email code. Signing in from the editor offers to move those pages to the account. Any that you leave are listed under **Only on this device** in **Pages**, where **Add to account** moves one at a time. Every change is kept on the device right away. It goes to the account within a minute, or sooner when you choose **Save**, leave the window or close it, and then shows up on every device that is signed in.
+You can play and draw without an account. A guest’s pages stay on their device. Every page of the site has the same navigation links and a way to sign in to a [Stay Put Games account](https://github.com/michaeldrotar/stay-put-games#keep-saves-in-an-account). It’s in the strip at the top, or beside the links where the game fills the screen. Signing in from the editor offers to move those pages to the account. Any that you leave are listed under **Only on this device** in **Pages**, where **Add to account** moves one at a time. Every change is kept on the device right away. It goes to the account within a minute, or sooner when you choose **Save**, leave the window or close it, and then shows up on every device that is signed in.
 
 Pages start private. Choose a public player name to publish a page in the [gallery](http://127.0.0.1:4173/maps) and get a short link. **Share** shows what a page still needs before you can **Publish** it, with a button for the next step: sign in, save it to your account, then beat it in **Play test**. Next to **Share**, the editor shows whether the page is beaten, published, or has changes that aren’t published yet. A change that could affect that means beating it again, and undoing back to a version you beat makes it beaten again. Titles, notes, names, layers and groups don't count.
 
@@ -123,7 +123,7 @@ Choose **Open** in the [editor](http://127.0.0.1:4173/editor) to import the reco
 1. Run `npx convex dev` and keep it running. It adds the database's address to `.env.local`.
 2. Run `npx convex env set CLERK_JWT_ISSUER_DOMAIN https://usable-bengal-4902.clerk.accounts.dev` so the database accepts sign-ins from Clerk's development copy.
 
-[.env.development](.env.development) holds Clerk's publishable key, which is public. Running the site and the account tests needs no secret key. To sign in as a test player, use any address like `name+clerk_test@example.com` with the code `424242`.
+The studio's [session.js](https://www.stayputgames.com/account/session.js) loads Clerk, and uses its development copy on `localhost` and `127.0.0.1`. Running the site and the account tests needs no secret key. To sign in as a test player, use any address like `name+clerk_test@example.com` with the code `424242`.
 
 Clerk's session token needs the claim `"aud": "convex"`. In Clerk's development copy, **Challenge suspicious sign-ups** stays off under [Protections](https://dashboard.clerk.com/~/protect/protections), because it blocks the account tests.
 

@@ -14,7 +14,7 @@ const accounts = new Map();
 test.afterEach(async ({ browser }) => {
   for (const [email, storageState] of accounts) {
     const context = await browser.newContext({ storageState }), page = await context.newPage();
-    await page.goto('/');
+    await page.goto('/play');
     await page.waitForFunction(() => window.Clerk?.loaded);
     if (await page.evaluate(() => !window.Clerk.user)) await signIn(page, email);
     // Signing in can reload the page, so this waits for whichever one has the player.
@@ -28,9 +28,11 @@ test.use({ actionTimeout: 8_000 });
 const CODE = '424242';
 
 const title = page => page.getByRole('textbox', { name: 'Page title' });
+// A link in the strip at the top, or a button where the game fills the screen.
+const signInButton = page => page.getByRole('link', { name: 'Sign in' }).or(page.getByRole('button', { name: 'Sign in' }));
 const dialog = (page, name) => page.getByRole('dialog', { name });
 
-async function signIn(page, email, button = page.getByRole('button', { name: 'Sign in' })) {
+async function signIn(page, email, button = signInButton(page)) {
   accounts.set(email);
   await button.click();
   await page.locator('.cl-modalContent input[name=identifier]').fill(email);
@@ -40,6 +42,12 @@ async function signIn(page, email, button = page.getByRole('button', { name: 'Si
   // Clerk opens the page again once the player is in.
   const reopened = page.waitForEvent('load', { timeout: 20_000 });
   await page.locator('.cl-modalContent input[autocomplete=one-time-code]').first().pressSequentially(CODE);
+  // A new account agrees to the terms first.
+  const agree = page.locator('.cl-modalContent input[type=checkbox]');
+  if (await Promise.race([reopened.then(() => false), agree.waitFor({ timeout: 20_000 }).then(() => true, () => false)])) {
+    await agree.check();
+    await page.locator('.cl-modalContent .cl-formButtonPrimary').click();
+  }
   await reopened;
   await page.waitForFunction(() => window.Clerk?.user);
   accounts.set(email, await page.context().storageState());
@@ -100,8 +108,8 @@ test('a guest follows the steps to publish a page and replaces it with a new ver
   await expect(playfield).toHaveAccessibleDescription(name);
   const own = await page.context().newPage();
   await own.goto('/maps');
-  await own.getByRole('button', { name: /user (menu|button)/i }).click();
-  await own.getByText('Your player page').click();
+  await own.getByRole('button', { name: 'Account' }).click();
+  await own.getByRole('link', { name: 'Your player page' }).click();
   await expect(own.getByRole('heading', { name: `Maker ${id}` })).toBeVisible();
   await own.getByRole('link', { name, exact: true }).click();
   await expect(own.getByLabel('Level playfield')).toHaveAccessibleDescription(name);
@@ -214,12 +222,21 @@ test('guest pages stay on the device until they are added to the account', async
   await expect(page.locator('#device-page-list li')).toHaveText([new RegExp(`Second ${id}`)]);
 
   // Every page of the site knows who is signed in.
-  for (const address of ['/', '/maps', '/play']) {
-    await page.goto(address);
-    await expect(page.locator('#account').getByRole('button', { name: /user (menu|button)/i })).toBeVisible({ timeout: 15_000 });
-  }
-  await page.evaluate(() => { window.Clerk.signOut(); });
-  await expect(page.getByRole('button', { name: 'Sign in' })).toBeEnabled({ timeout: 15_000 });
+  await page.goto('/play');
+  await expect(page.getByRole('button', { name: /user (menu|button)/i })).toBeVisible({ timeout: 15_000 });
+  await page.goto('/maps');
+  await page.getByRole('button', { name: 'Account' }).click();
+  await page.getByRole('button', { name: 'Set player name' }).click();
+  const settings = dialog(page, 'Your public name');
+  await settings.getByRole('textbox').fill(`Leaver ${id}`);
+  await settings.getByRole('button', { name: 'Save name' }).click();
+  await expect(settings).toBeHidden();
+  await page.getByRole('button', { name: 'Account' }).click();
+  await page.getByRole('link', { name: 'Your player page' }).click();
+  await expect(page.getByRole('heading', { name: `Leaver ${id}` })).toBeVisible();
+  await page.getByRole('button', { name: 'Account' }).click();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(signInButton(page)).toBeVisible({ timeout: 15_000 });
 
   // The page that was added is in the account only.
   await page.goto('/editor');
