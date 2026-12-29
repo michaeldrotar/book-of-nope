@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f7f0db">
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f3ebdc">
   <title>Admin — Margin of Error</title>
   <meta name="robots" content="noindex">
   <link rel="icon" type="image/svg+xml" href="/assets/icon.svg">
@@ -11,58 +11,64 @@
 </head>
 <body>
   %STUDIO_HEADER%
-  <main class="maps admin">
-    <header class="site"><a class="brand" href="/">Margin of Error<span>.</span></a><nav id="site-nav" class="site-nav" aria-label="Site">%SITE_LINKS%</nav></header>
+  %HEADER%
+  <main class="admin">
     <p><a id="back" href="/admin" hidden>← All players</a></p>
-    <h1 id="heading" class="name">Admin</h1>
+    <h1 id="heading">Admin</h1>
     <p id="status" role="status">Loading…</p>
 
     <div id="site" hidden>
       <dl id="totals"></dl>
+      <section aria-labelledby="game-heading">
+        <h2 id="game-heading">Main game</h2>
+        <p id="game-about"></p>
+        <div class="actions"><button id="set-up" class="primary" type="button" hidden>Bring the main game into your account</button></div>
+        <ul id="game" class="cards game-maps"></ul>
+        <form id="add-to-game" class="inline-form form game-maps" hidden><select id="game-others" aria-label="One of your published levels"></select><button>Add to the game</button></form>
+      </section>
       <section aria-labelledby="saving-heading">
         <h2 id="saving-heading">Saving</h2>
         <p id="saving"></p>
-        <div class="actions"><button id="pause" class="make" type="button"></button></div>
+        <div class="actions"><button id="pause" type="button"></button></div>
       </section>
       <section id="abandoned" aria-labelledby="abandoned-heading" hidden>
-        <h2 id="abandoned-heading">Abandoned maps</h2>
-        <p>These maps have no remaining owner. Private drafts are identified by page ID.</p>
+        <h2 id="abandoned-heading">Abandoned levels</h2>
+        <p>These levels have no remaining owner. Private drafts show only their ID.</p>
         <ul id="abandoned-maps" class="rows"></ul>
       </section>
       <section aria-labelledby="players-heading">
         <h2 id="players-heading">Players</h2>
-        <form id="find" class="details" action="/admin">
-          <label for="find-name">Find by name or link</label>
-          <div class="actions"><input id="find-name" name="player" autocomplete="off" required><button class="make">Find</button></div>
+        <form id="find" action="/admin">
+          <div class="inline-form"><input id="find-name" name="player" aria-label="Find by name or link" placeholder="Name or link" autocomplete="off" required><button>Find</button></div>
         </form>
-        <div class="tools" id="sorts" role="group" aria-label="Show">
+        <div class="tabs" id="sorts" role="group" aria-label="Show">
           <button type="button" value="fullest" aria-pressed="true">Nearest a limit</button>
           <button type="button" value="newest" aria-pressed="false">Newest</button>
           <button type="button" value="blocked" aria-pressed="false">Blocked</button>
         </div>
         <ul id="players" class="rows"></ul>
         <p id="players-status" role="status"></p>
-        <button id="more" class="make" type="button" hidden>Show more</button>
+        <button id="more" type="button" hidden>Show more</button>
       </section>
     </div>
 
     <div id="player" hidden>
       <p id="about"></p>
-      <div class="actions"><button id="block" class="make danger" type="button">Block</button><button id="unblock" class="make" type="button">Unblock</button><button id="hide" class="make danger" type="button">Unpublish everything</button></div>
+      <div class="actions"><button id="block" class="danger" type="button">Block</button><button id="unblock" type="button">Unblock</button><button id="hide" class="danger" type="button">Unpublish everything</button></div>
       <dl id="usage"></dl>
-      <section aria-labelledby="maps-heading"><h2 id="maps-heading">Maps</h2><p id="private-maps"></p><ul id="maps" class="rows"></ul></section>
+      <section aria-labelledby="maps-heading"><h2 id="maps-heading">Levels</h2><p id="private-maps"></p><ul id="maps" class="rows"></ul></section>
       <section aria-labelledby="lists-heading"><h2 id="lists-heading">Lists</h2><p id="private-lists"></p><ul id="lists" class="rows"></ul></section>
       <section aria-labelledby="replays-heading"><h2 id="replays-heading">Replays</h2><p id="no-replays"></p><ul id="replays" class="rows"></ul></section>
     </div>
-
-    <dialog id="confirm" aria-labelledby="confirm-heading">
-      <h2 id="confirm-heading"></h2>
-      <p id="confirm-text"></p>
-      <form method="dialog">
-        <label id="hide-choice"><input id="hide-too" type="checkbox"> Unpublish their maps and lists too</label>
-        <div class="actions"><button class="make" value="" autofocus>Cancel</button><button id="confirm-yes" class="make danger" value="yes"></button></div>
-      </form>
-    </dialog>
   </main>
+  <dialog id="confirm" aria-labelledby="confirm-heading">
+    <h2 id="confirm-heading"></h2>
+    <p id="confirm-text"></p>
+    <form method="dialog">
+      <label id="hide-choice"><input id="hide-too" type="checkbox"> Unpublish their levels and lists too</label>
+      <div class="actions"><button value="" autofocus>Cancel</button><button id="confirm-yes" class="danger primary" value="yes"></button></div>
+    </form>
+  </dialog>
+  %FOOTER%
   <script type="module" src="/src/admin.js"></script>
 </body></html>

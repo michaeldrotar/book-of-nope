@@ -1,0 +1,107 @@
+/* What every page shares: colors, paper, the header and footer, buttons, fields, menus and dialogs. Pages are ruled paper, and the game and the editor lie on a desk. */
+:root{
+  --paper:#f7f0db;--desk:#eee5d6;--bar:#f3ebdc;--surface:#fbf5e6;--field:#fffaf0;--well:#e9dfcb;--ink:#29232a;--muted:#5d544c;--line:#d5c9b4;--line-strong:#968875;
+  --blue:#345f87;--blue-wash:#dce5e9;--red:#a94a40;--red-wash:#f3ddd3;--green:#2f6b4c;
+  --radius:7px 4px 8px 5px;--wobble:14px 9px 16px 8px/10px 15px 9px 14px;--edge:clamp(16px,3vw,32px);--drop:3px 4px 0 #c6baa3;--shadow:2px 3px 0 #c4b9a4,0 12px 28px #29232a26;
+  --sans:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;--hand:"Caveat","Caveat stand-in","Bradley Hand","Segoe Print","Marker Felt","Comic Sans MS",cursive;
+  /* Pages are written by hand. The editor sets these to small print. */
+  --text:700 25px/1.3 var(--hand);--control:700 23px/1.1 var(--hand);--entry:700 24px/1.2 var(--hand);--note:21px;
+  /* How much of the top the Stay Put Games strip takes. */
+  --strip:32px;
+  /* Ruled paper, with its margin line and punched holes. */
+  --rule:34px;--margin:clamp(18px,7.5vw,112px);
+  --ruled:linear-gradient(90deg,transparent calc(var(--margin) - 1px),#d3908799 calc(var(--margin) - 1px) calc(var(--margin) + .6px),transparent calc(var(--margin) + .6px)),
+    radial-gradient(circle at calc(var(--margin)*.36) 50%,#d9ceb4 9px,transparent 10px) 0 0/100% calc(var(--rule)*14),
+    repeating-linear-gradient(transparent 0 calc(var(--rule) - 1px),#8fa9be57 calc(var(--rule) - 1px) var(--rule)) 0 var(--strip),var(--paper);
+}
+/* What shows until Caveat arrives, made as wide and as tall as it is, so that nothing moves. */
+@font-face{font-family:"Caveat stand-in";font-weight:100 900;src:local("Arial"),local("Roboto");size-adjust:76.5%;ascent-override:125.5%;descent-override:39.2%;line-gap-override:0%}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;background:var(--paper)}
+body{margin:0;background:var(--desk);color:var(--ink);font:var(--text)}
+[hidden]{display:none!important}
+a{color:var(--blue);text-decoration-thickness:.07em;text-underline-offset:.16em}
+.sr-only{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+:where(a,button,input,select,textarea,summary,[tabindex]):focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+
+/* Buttons, and links that look like them. */
+:where(button),.button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:42px;margin:0;padding:0 14px;border:1.5px solid var(--line-strong);border-radius:var(--wobble);background:var(--surface);color:var(--ink);font:var(--control);text-align:center;text-decoration:none;white-space:nowrap;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+:where(button):hover,.button:hover{background:var(--well)}
+:where(button):disabled{opacity:.45;cursor:default}
+:is(button,.button).primary{border-color:#37343a;background:#37343a;color:var(--paper);box-shadow:var(--drop)}
+:is(button,.button).primary:hover:not(:disabled){background:#1e1923}
+:is(button,.button).primary:active:not(:disabled){transform:translate(1px,2px);box-shadow:2px 2px 0 #c6baa3}
+:is(button,.button).danger{color:var(--red)}
+button.danger.primary{border-color:var(--red);background:var(--red);color:#fff7e7}
+button.danger.primary:hover:not(:disabled){background:#8f3c33}
+:is(button,.button).quiet{border-color:transparent;background:transparent}
+:is(button,.button).quiet:hover:not(:disabled){background:var(--well)}
+.icon{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
+
+/* Fields. */
+:where(input:not([type=checkbox],[type=range]),select,textarea){width:100%;min-width:0;min-height:42px;padding:6px 11px;border:1px solid var(--line-strong);border-radius:5px 4px 6px 3px;background:var(--field);color:var(--ink);font:var(--entry)}
+:where(input,textarea)::placeholder{color:#7a6f63;opacity:1}
+:where(input[type=checkbox]){width:18px;height:18px;margin:0;accent-color:var(--blue)}
+:where(input[type=range]){accent-color:var(--ink)}
+.field{display:block;font-weight:600}
+.field>:is(input,select){display:block;margin-top:6px}
+
+/* The header, the same on every page. */
+.site-header{position:relative;z-index:5;display:flex;align-items:center;gap:8px;min-height:58px;padding:0 max(var(--edge),env(safe-area-inset-right)) 0 max(var(--edge),env(safe-area-inset-left));border-bottom:1px solid var(--line-strong);background:var(--bar);font:700 24px/1 var(--hand)}
+.brand{display:flex;align-items:center;gap:9px;margin-right:18px;color:var(--ink);font:700 31px/1 var(--hand);letter-spacing:-.025em;text-decoration:none;white-space:nowrap}
+.brand img{flex:none}.brand i{color:var(--red);font-style:normal}
+.site-nav a{border-radius:var(--radius);color:var(--blue);font:inherit;text-decoration:none;white-space:nowrap}
+.site-nav a:hover{background:var(--well)}
+.site-nav [aria-current]{color:var(--ink)}
+.site-nav+.site-menu{margin-left:auto}
+.site-menu{width:44px;height:44px;padding:0;border:0;background:none}
+.site-menu svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+@media(min-width:760px) and (min-height:501px){
+  .site-nav{position:static;display:flex;gap:2px;margin:0;padding:0;border:0;background:none;color:inherit;overflow:visible}
+  .site-nav a{position:relative;padding:10px 12px}
+  .site-nav [aria-current]::after{content:"";position:absolute;right:10px;bottom:4px;left:10px;height:2.5px;border-radius:60% 40% 50% 50%;background:var(--red);rotate:-.8deg}
+  .site-menu{display:none}
+}
+@media(max-width:759px),(max-height:500px){
+  .site-header{min-height:54px;gap:4px;padding-right:max(8px,env(safe-area-inset-right))}
+  .brand{margin-right:0;font-size:28px}.brand img{width:26px;height:26px}
+  .site-nav:popover-open{position:fixed;inset:calc(58px + var(--strip)) 8px auto auto;display:grid;min-width:200px;margin:0;padding:6px;border:1px solid var(--line-strong);border-radius:var(--radius);background:var(--surface);box-shadow:var(--shadow)}
+  .site-nav a{padding:13px 12px;font-size:26px}
+  .site-nav [aria-current]{background:var(--well)}
+}
+@media(max-height:500px){.site-nav a{padding:10px 12px}}
+
+/* The ink blob that stands for a player, in a tint of their own. */
+.avatar{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:9%;flex:none;width:32px;height:32px;border-radius:46% 54% 44% 56%/56% 50% 50% 44%;background:var(--ink);rotate:-5deg}
+.avatar::before,.avatar::after{content:"";width:22%;height:27%;border-radius:50%;background:radial-gradient(circle at 62% 60%,#231e29 0 34%,var(--paper) 40%)}
+.avatar[style]{background:oklch(.42 .085 var(--hue))}
+.avatar.large{width:76px;height:76px}
+.avatar.small{width:22px;height:22px}
+
+/* Menus that open from a button. */
+.menu{position:fixed;inset:auto;min-width:220px;max-width:min(340px,calc(100vw - 16px));margin:0;padding:6px;border:1px solid var(--line-strong);border-radius:var(--radius);background:var(--surface);color:var(--ink);font:700 22px/1.15 var(--hand);box-shadow:var(--shadow)}
+.menu:popover-open{display:grid;gap:1px;max-height:calc(100dvh - 16px);overflow:auto}
+.menu :is(a,button){display:flex;align-items:center;justify-content:flex-start;gap:10px;min-height:40px;padding:0 10px;border:0;border-radius:var(--radius);background:transparent;color:var(--ink);font:inherit;text-align:left;text-decoration:none}
+.menu :is(a,button):is(:hover,:focus-visible):not(:disabled){background:var(--well)}
+.menu :is(a,button):focus-visible{outline-offset:-2px}
+.menu .danger{color:var(--red)}
+.menu hr{width:100%;margin:5px 0;border:0;border-top:1px solid var(--line)}
+.menu header{padding:6px 10px 8px;font-size:25px;overflow-wrap:anywhere}
+.menu header small{display:block;color:var(--muted);font-size:20px}
+@media(pointer:coarse){.menu :is(a,button){min-height:46px}}
+
+/* Dialogs. */
+dialog{width:min(500px,calc(100% - 24px));max-height:calc(100dvh - 24px);padding:22px 24px;border:1px solid var(--line-strong);border-radius:var(--radius);background:var(--paper);color:var(--ink);font:var(--text);box-shadow:var(--shadow);overflow-wrap:anywhere}
+dialog::backdrop{background:#29232a80}
+dialog h2{margin:0 0 6px;font:700 36px/1.05 var(--hand);letter-spacing:-.02em}
+dialog h3{margin:18px 0 6px;font:700 25px/1.1 var(--hand)}
+dialog p{margin:0 0 10px;color:var(--muted)}
+dialog [role=status]{min-height:1.5em;margin:10px 0 0;font-size:var(--note)}
+dialog .actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px 10px;margin-top:16px}
+.link-row{display:flex;gap:8px;margin-top:12px}.link-row :is(button,select){flex:none;width:auto}
+
+.site-footer{display:flex;flex-wrap:wrap;gap:4px 24px;margin:calc(var(--rule)*2) 0 0;padding:var(--rule) var(--edge) calc(var(--rule) + env(safe-area-inset-bottom)) calc(var(--margin) + var(--edge));color:var(--muted);font:700 23px/var(--rule) var(--hand)}
+.site-footer span{margin-right:12px}.site-footer a{color:var(--blue)}
+
+/* A short note at the bottom of the screen after something was done. */
+.toast{position:fixed;inset:auto auto 24px 50%;translate:-50% 0;margin:0;padding:10px 18px 12px;border:0;border-radius:var(--wobble);background:var(--ink);color:var(--paper);font:700 23px/1.1 var(--hand);box-shadow:var(--drop)}

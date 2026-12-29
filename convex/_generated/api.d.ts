@@ -10,12 +10,15 @@
 
 import type * as addresses from "../addresses.js";
 import type * as admin from "../admin.js";
+import type * as game from "../game.js";
 import type * as http from "../http.js";
+import type * as levels from "../levels.js";
 import type * as lists from "../lists.js";
 import type * as maps from "../maps.js";
 import type * as replayShares from "../replayShares.js";
 import type * as replayUploads from "../replayUploads.js";
 import type * as replays from "../replays.js";
+import type * as siteOwner from "../siteOwner.js";
 import type * as usage from "../usage.js";
 
 import type {
@@ -27,12 +30,15 @@ import type {
 declare const fullApi: ApiFromModules<{
   addresses: typeof addresses;
   admin: typeof admin;
+  game: typeof game;
   http: typeof http;
+  levels: typeof levels;
   lists: typeof lists;
   maps: typeof maps;
   replayShares: typeof replayShares;
   replayUploads: typeof replayUploads;
   replays: typeof replays;
+  siteOwner: typeof siteOwner;
   usage: typeof usage;
 }>;
 

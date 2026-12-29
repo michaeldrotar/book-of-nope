@@ -1,9 +1,9 @@
 import { paginationOptsValidator } from 'convex/server';
-import { starterAt } from '../src/routes.js';
-import { starterLevel } from '../src/starters.js';
+import { isBuiltIn, starterLevel } from '../src/starters.js';
 import { v } from 'convex/values';
 import { internalMutation, query } from './_generated/server.js';
 import { bodyOf, currentPlayer, fail, findMap, fingerprint, playerAddress, requirePlayer } from './maps.js';
+import { findLevel, isSetUp } from './levels.js';
 import { LIMITS, admit, requireRoom, track } from './usage.js';
 import { gameplayText, unpackLevel } from '../src/format.js';
 
@@ -87,15 +87,13 @@ export const beginTime = internalMutation({
 });
 
 async function boardFor(ctx, page) {
-  if (page.startsWith('starter:')) {
-    const id = page.slice(8);
-    if (starterAt({ pathname: `/play/${id}` }) !== id) fail('That level isn’t here.');
-    return { board: page, gameplay: await gameplayPrint(starterLevel(id)) };
-  }
-  const map = await findMap(ctx, page);
-  if (!map?.live) fail('This map isn’t published.');
+  const id = page.startsWith('starter:') && page.slice(8), map = id ? await findLevel(ctx, id) : await findMap(ctx, page);
+  // Until the owner brings the main game into their account, its maps are the ones that come with the site.
+  if (id && !map && isBuiltIn(id) && !await isSetUp(ctx)) return { board: page, gameplay: await gameplayPrint(starterLevel(id)) };
+  if (!map?.live) fail(id ? 'That level isn’t in the main game.' : 'This level isn’t published.');
   const level = unpackLevel(new Uint8Array(await bodyOf(ctx, map.live.body)));
-  return { board: map._id, gameplay: await gameplayPrint(level) };
+  // A map of the main game has one board, wherever it is played.
+  return { board: map.level ? `starter:${map.level}` : map._id, gameplay: await gameplayPrint(level) };
 }
 
 export const recordTime = internalMutation({

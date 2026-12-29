@@ -14,17 +14,17 @@ test.beforeAll(async ({}, testInfo) => {
 test.afterAll(() => server?.close());
 
 const playfield = page => page.getByLabel('Level playfield');
-const map = page => page.getByRole('main', { name: 'Level map' });
-const title = page => page.getByRole('textbox', { name: 'Page title' });
+const map = page => page.getByRole('main', { name: 'Main game' });
+const OWN = /\/editor\/[A-Za-z0-9]{10}$/;
+const title = page => page.getByRole('textbox', { name: 'Level title' });
 async function siteLink(page, name) {
-  await page.getByRole('button', { name: 'Menu' }).click();
-  await page.getByRole('link', { name }).click();
+  await page.getByRole('navigation', { name: 'Site' }).getByRole('link', { name, exact: true }).click();
 }
 
 test('the game and the editor open from their own addresses, links and reloads', async ({ page }) => {
   await page.goto(`${site}/editor`);
   await title(page).fill('My route'); await title(page).press('Tab');
-  await siteLink(page, 'Level map');
+  await siteLink(page, 'Play');
   for (const visit of [() => {}, () => page.reload()]) {
     await visit();
     await expect(page).toHaveURL(`${site}/play`);
@@ -34,12 +34,11 @@ test('the game and the editor open from their own addresses, links and reloads',
   await page.goto(`${site}/play/mind-the-margin`);
   await expect(playfield(page)).toHaveAccessibleDescription(/Mind the margin/);
   await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', /\/play\/mind-the-margin$/);
-  await siteLink(page, 'Level editor');
+  await siteLink(page, 'Create');
   for (const visit of [() => {}, () => page.reload()]) {
     await visit();
-    await expect(page).toHaveURL(`${site}/editor`);
+    await expect(page).toHaveURL(OWN);
     await expect(title(page)).toHaveValue('My route');
-    await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', /\/editor$/);
   }
 });
 
@@ -49,13 +48,13 @@ test('the homepage leads to the game and the editor', async ({ page }) => {
   await expect(page).toHaveURL(`${site}/play`);
   await page.goBack();
   await page.getByRole('link', { name: 'Make a level' }).first().click();
-  await expect(page).toHaveURL(`${site}/editor`);
+  await expect(page).toHaveURL(OWN);
 });
 
 test('nested addresses load scripts and styles', async ({ page }) => {
   const loaded = {};
   page.on('response', response => { if (response.url().startsWith(site)) loaded[response.request().resourceType()] = response.headers()['content-type']; });
-  await page.goto(`${site}/maps/some-map`);
+  await page.goto(`${site}/levels/some-map`);
   expect(loaded).toMatchObject({ script: expect.stringContaining('javascript'), stylesheet: expect.stringContaining('css') });
 });
 
@@ -73,7 +72,7 @@ test('new and old replay links start the replay, and its map can be played', asy
     await expect(page).toHaveURL(link);
     await expect(playfield(page)).toHaveAccessibleDescription(level.name);
   }
-  const status = page.locator('#replay-status'), play = page.getByRole('button', { name: 'Play this map' });
+  const status = page.locator('#replay-status'), play = page.getByRole('button', { name: 'Play this level' });
   await expect(status).toHaveText(/^First try! 1 run replayed/);
   await expect(page.getByRole('button', { name: 'Close replay' })).toBeHidden();
   await play.click();
@@ -85,6 +84,6 @@ test('new and old replay links start the replay, and its map can be played', asy
 
 test('a link that names the example opens it in the editor', async ({ page }) => {
   await page.goto(`${site}/?example=1`);
-  await expect(page).toHaveURL(`${site}/editor`);
+  await expect(page).toHaveURL(OWN);
   await expect(title(page)).toHaveValue('Mind the margin');
 });

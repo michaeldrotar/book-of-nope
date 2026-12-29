@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, devices } from '@playwright/test';
 import { packLevel } from '../src/format.js';
 import { screenful, standIn } from './stand-in.js';
 import { strollLevel } from './stroll.js';
@@ -24,42 +24,55 @@ async function win(page, title, next) {
 
 test('a guest plays through a list, and the browser remembers how far they got', async ({ page }) => {
   await page.goto(`${site()}/lists`);
-  await expect(page.locator('#lists li')).toContainText('3 maps');
+  await expect(page.locator('#lists li')).toContainText('3 levels');
   await page.getByRole('link', { name: 'Short walks' }).click();
-  await expect(cards(page)).toHaveText(['OneOwned by Ada', 'TwoOwned by Ada', 'ThreeOwned by Ada']);
+  await expect(cards(page)).toHaveText(['Oneby Ada', 'Twoby Ada', 'Threeby Ada']);
   await expect(page.getByText('Bring a coat.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Edit list' })).toBeHidden();
-  await page.getByRole('link', { name: 'Play', exact: true }).click();
-  await win(page, 'One', 'Next map');
+  await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeHidden();
+  await page.getByRole('main').getByRole('link', { name: 'Play', exact: true }).click();
+  await win(page, 'One', 'Next level');
   await page.keyboard.press('Enter');
   await expect(page).toHaveTitle(/^Two/);
   await page.keyboard.press('Escape');
   await expect(page).toHaveURL(`${site()}/lists/${ADDRESS}`);
-  await expect(page.getByRole('img', { name: 'Finished' })).toHaveCount(1);
+  await expect(page.getByText('✓ Beaten')).toHaveCount(1);
   await expect(page.getByRole('link', { name: 'Carry on' })).toHaveAttribute('href', /DDDDDDD-two/);
 
   // Any map can be picked, and the last one leads back to the list.
   await cards(page).getByRole('link', { name: 'Three' }).click();
   await win(page, 'Three', 'To the list');
   await page.getByRole('button', { name: 'To the list' }).click();
-  await expect(page.getByRole('img', { name: 'Finished' })).toHaveCount(2);
-  await expect(page.getByRole('link', { name: 'Play', exact: true })).toHaveAttribute('href', /CCCCCCC-one/);
+  await expect(page.getByText('✓ Beaten')).toHaveCount(2);
+  await expect(page.getByRole('main').getByRole('link', { name: 'Play', exact: true })).toHaveAttribute('href', /CCCCCCC-one/);
 });
 
 test('links to things that are gone lead somewhere useful', async ({ page }) => {
-  await page.goto(`${site()}/maps/HHHHHHH-gone?list=${ADDRESS}`);
-  await expect(page.getByRole('alert')).toContainText('That map isn’t in the list right now');
+  await page.goto(`${site()}/levels/HHHHHHH-gone?list=${ADDRESS}`);
+  await expect(page.getByRole('alert')).toContainText('That level isn’t in the list right now');
   await expect(cards(page)).toHaveCount(3);
   await page.goto(`${site()}/lists/JJJJJJJ-gone`);
   await expect(page.getByRole('alert')).toContainText('That list isn’t here');
 });
 
+test.describe('a narrow phone', () => {
+  const { defaultBrowserType, ...phone } = devices['Galaxy S8'];
+  test.use(phone);
+
+  test('every button fits after a win', async ({ page }) => {
+    await page.goto(`${site()}/levels/CCCCCCC-one`);
+    await win(page, 'One', 'More levels');
+    for (const name of ['Star replay', 'Share replay', 'Leaderboard', 'Share', 'More for this level', 'Sound']) await expect(page.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
+  });
+});
+
 test('a guest who adds a map to a list is asked to sign in', async ({ page }) => {
-  await page.goto(`${site()}/maps/CCCCCCC-one`);
+  await page.goto(`${site()}/levels/CCCCCCC-one`);
   const dialog = page.getByRole('dialog', { name: 'Add to list' });
+  await page.getByRole('button', { name: 'More for this level' }).click();
   await page.getByRole('button', { name: 'Add to list' }).click();
   await expect(dialog).toContainText('“One”');
-  await page.goto(`${site()}/maps`);
-  await page.getByRole('button', { name: 'Add Two to a list' }).click();
+  await page.goto(`${site()}/levels`);
+  await page.getByRole('button', { name: 'More for Two' }).click();
+  await page.getByRole('button', { name: 'Add to list' }).click();
   await expect(dialog).toContainText('“Two”');
 });

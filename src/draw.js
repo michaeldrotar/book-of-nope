@@ -528,8 +528,9 @@ const ENDING_WORDS = {
   'watch-replay': layoutHandwriting('Replay'),
   'skip-replay': layoutHandwriting('Skip'),
   'retry-level': layoutHandwriting('Try again'),
-  'open-map': layoutHandwriting('To the map'),
-  'next-map': layoutHandwriting('Next map'),
+  'open-map': layoutHandwriting('Carry on'),
+  'open-maps': layoutHandwriting('More levels'),
+  'next-map': layoutHandwriting('Next level'),
   'open-list': layoutHandwriting('To the list'),
 };
 

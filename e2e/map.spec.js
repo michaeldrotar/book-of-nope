@@ -10,6 +10,9 @@ const finished = (page, done, at = done.at(-1)) => page.addInitScript(([key, val
   if (!localStorage.getItem(key)) localStorage.setItem(key, value);
 }, [PROGRESS, JSON.stringify({ done, at })]);
 
+// The maps that come with the site are played here, whatever the local database has.
+test.beforeEach(({ context }) => context.route('**/api/query', route => route.abort()));
+
 async function playRun(page, inputs) {
   let down = [];
   for (const [pressed, ticks] of inputs) {
@@ -23,7 +26,7 @@ async function playRun(page, inputs) {
   for (const key of down) await page.keyboard.up(key);
 }
 
-test('finishing a level opens the way to the next, and the browser remembers', async ({ page }) => {
+test('finishing a map opens the way to the next, and the browser remembers', async ({ page }) => {
   const errors = []; page.on('pageerror', error => errors.push(error.message));
   const now = new Date('2026-01-01T12:00:00Z');
   await page.clock.install({ time: now });
@@ -41,7 +44,7 @@ test('finishing a level opens the way to the next, and the browser remembers', a
   await playRun(page, runs['baby-steps']);
   await expect(page.getByRole('region', { name: 'Attempt replay' })).toContainText('Page complete in one try');
   await page.clock.runFor(8000);
-  await expect(page.getByRole('button', { name: 'To the map' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Carry on' })).toBeVisible();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL('/play');
   await expect(stop(page, 'Level 1, Baby steps, done')).toBeAttached();
@@ -76,15 +79,15 @@ test('Escape leaves a level for the map', async ({ page }) => {
   await expect(page).toHaveURL('/play');
 });
 
-test('beating the map of a shared replay does not finish the level it was opened from', async ({ page, baseURL }) => {
-  await page.goto('/play/baby-steps');
-  await page.getByRole('button', { name: 'Open', exact: true }).click();
-  await page.getByRole('textbox', { name: 'Map or replay link' }).fill(replayLink(await recordStroll(strollLevel('A shared run')), baseURL));
+test('beating the map of a shared replay does not finish a map of the main game', async ({ page, baseURL }) => {
+  await page.goto('/replays');
+  await page.getByRole('button', { name: 'Open a link or file' }).click();
+  await page.getByRole('textbox', { name: 'Level or replay link' }).fill(replayLink(await recordStroll(strollLevel('A shared run')), baseURL));
   await page.getByRole('button', { name: 'Open link' }).click();
-  await page.getByRole('button', { name: 'Play this map' }).click();
+  await page.getByRole('button', { name: 'Play this level' }).click();
   await page.keyboard.down('ArrowRight');
   await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'To the map' })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Carry on' })).toBeHidden();
   await page.goto('/play');
   await expect(page.getByText('0 of 10 done')).toBeVisible();
 });

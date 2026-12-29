@@ -17,7 +17,7 @@ test('an address keeps its kind of page and loses the rest', () => {
   const pages = [
     ['/play/baby-steps', '/play/baby-steps', 'level'],
     ['/players/Ada%20L?x=1', '/players/:id', 'player'],
-    ['/maps/abcdefgh12', '/maps/:id', 'map'],
+    ['/levels/abcdefgh12', '/levels/:id', 'map'],
     ['/lists/7WHD2XQ-ada', '/lists/:id', 'list'],
     ['/editor/abcdefgh12', '/editor/:id', 'view'],
     ['/replays/abcdefgh12', '/replays/:id', 'replay'],

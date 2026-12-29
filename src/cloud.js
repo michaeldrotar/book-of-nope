@@ -38,7 +38,7 @@ export function openPage({ page, isDone, continueCursor }, open = openMap) {
 }
 
 // `list` is the address of the list that the map is played in, if any.
-export const mapLink = (address, list) => new URL(`/maps/${address}${list ? `?list=${list}` : ''}`, location.href).href;
+export const mapLink = (address, list) => new URL(`/levels/${address}${list ? `?list=${list}` : ''}`, location.href).href;
 export const listLink = address => new URL(`/lists/${address}`, location.href).href;
 export const viewLink = address => new URL(`/editor/${address}`, location.href).href;
 export const playerLink = address => new URL(`/players/${address}`, location.href).href;
@@ -59,8 +59,8 @@ export function showMapPeople(place, { owners, maker, makerAddress, credits }) {
       place.append(link);
     });
   }
-  show('Owned by ', owners ?? (maker && [{ name: maker, address: makerAddress }]));
-  show('Credits · ', credits);
+  show('by ', owners ?? (maker && [{ name: maker, address: makerAddress }]));
+  show('credits ', credits);
 }
 
 export async function loadAppearances(name, kind, cursor = null) {

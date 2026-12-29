@@ -89,7 +89,13 @@ export function createSync({ api, notebook, onStatus = () => {}, onPace = () => 
   async function send(only) {
     if (unsent()) onStatus('saving');
     for (const id of only ? [] : [...notebook.removed]) {
-      await api.remove(id);
+      try { await api.remove(id); }
+      catch (error) {
+        // A refusal would only repeat, and the map comes back with the next list.
+        if (error.data === undefined || error.data.later) throw error;
+        notebook.removed.delete(id); again = true;
+        continue;
+      }
       notebook.removed.delete(id);
       remote = remote.filter(({ page }) => page !== id);
     }

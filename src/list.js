@@ -5,6 +5,7 @@ import { mapCard, showListing } from './cards.js';
 import { cloudReady, listLink, mapLink, playerLink } from './cloud.js';
 import { loadList, openMyLists } from './list-data.js';
 import { openListEditor } from './list-editor.js';
+import { shareLink } from './menu.js';
 import { readProgress, saveProgress } from './progress.js';
 import { listAt } from './routes.js';
 import { followUser, openSession } from './session.js';
@@ -24,14 +25,14 @@ if (key && params.has('missing')) {
 
 function showAbout() {
   $('name').textContent = list.name;
-  $('note').textContent = list.note; $('note').hidden = !list.note;
+  $('note').textContent = list.note ?? ''; $('note').hidden = !list.note;
   $('credit').hidden = !list.maker;
   if (list.maker) { $('maker').textContent = list.maker; $('maker').href = playerLink(list.makerAddress); }
   document.title = `${list.name} — Margin of Error`;
   history.replaceState(null, '', listLink(list.address));
 }
 function showPlay() {
-  const first = cards.firstElementChild?.dataset.address, start = progress.at ?? first;
+  const first = cards.querySelector('[data-address]')?.dataset.address, start = progress.at ?? first;
   $('play').hidden = !first;
   $('play').textContent = progress.at ? 'Carry on' : 'Play';
   if (first) $('play').href = mapLink(start, list.address);
@@ -44,12 +45,8 @@ async function load(cursor) {
   return found;
 }
 function card(map) {
-  const item = mapCard(map, list.address);
+  const item = mapCard(map, { list: list.address, finished: progress.done.has(map.page) });
   Object.assign(item.dataset, { page: map.page, address: map.address, title: map.title });
-  if (progress.done.has(map.page)) {
-    const tick = Object.assign(document.createElement('span'), { className: 'tick', textContent: '✓', role: 'img', ariaLabel: 'Finished' });
-    item.querySelector('strong').prepend(tick, ' ');
-  }
   return item;
 }
 
@@ -62,6 +59,8 @@ async function open() {
     shown: () => { showPlay(); editor?.refresh(); },
   });
   $('about').hidden = !list;
+  $('share-list').hidden = !list?.maker;
+  $('share-list').addEventListener('click', () => shareLink(listLink(list.address), list.name));
   let player;
   followUser(await openSession(), async user => {
     // Signing in or out changes what a private list shows.

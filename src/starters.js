@@ -18,5 +18,6 @@ const LEVELS = {
 };
 
 export const starterLevel = id => fromWire(LEVELS[id]);
+export const isBuiltIn = id => Object.hasOwn(LEVELS, id);
 // The example page. It uses every kind of tile.
 export const sampleLevel = () => starterLevel('mind-the-margin');

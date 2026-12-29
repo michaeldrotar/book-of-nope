@@ -1,21 +1,23 @@
 // The owner's page at `/admin`, and one player at `/admin?player=<name or key>`. The server answers nobody else, so this file holds nothing private.
 import './admin.css';
 import { api } from '../convex/_generated/api.js';
-import { cloudReady, errorText, listLink, mapLink } from './cloud.js';
+import { addTool, card } from './cards.js';
+import { cloudReady, errorText, listLink, mapLink, openMap } from './cloud.js';
 import { followUser, openAs, openSession, signIn } from './session.js';
 import { showSite } from './site.js';
+import { sortByDragging } from './sorting.js';
 
 const $ = id => document.getElementById(id);
 const status = $('status');
 // Convex's free plan holds this much in all.
 const DATABASE = 500 * 1024 * 1024;
-const COUNTED = { maps: 'Maps', lists: 'Lists', replays: 'Replays', bytes: 'Storage' };
+const COUNTED = { maps: 'Levels', lists: 'Lists', replays: 'Replays', bytes: 'Storage' };
 
 const make = (tag, properties, ...children) => { const node = Object.assign(document.createElement(tag), properties); node.append(...children); return node; };
 const size = bytes => bytes < 1000 ? `${bytes} B` : bytes < 1e6 ? `${Math.round(bytes / 1024)} KB` : `${Number((bytes / 1024 / 1024).toFixed(1))} MB`;
 const some = (count, one, many = `${one}s`) => `${count.toLocaleString()} ${count === 1 ? one : many}`;
 const day = time => new Date(time).toLocaleDateString(undefined, { dateStyle: 'medium' });
-const nameOf = ({ name, address }) => name ?? `Player ${address}`;
+const nameOf = ({ name, you, address }) => (name ?? `No name yet (${address})`) + (you ? ' — you' : '');
 
 function fact(label, value, note, full) {
   const detail = make('dd', { className: full ? 'full' : '' }, value);
@@ -46,6 +48,54 @@ async function change(act, done, reload) {
   catch (error) { status.textContent = errorText(error); }
 }
 
+// The maps of the main game. They are published maps of the owner's own, so they are changed in the editor, and here they are put in order.
+async function openGame() {
+  const game = await openAs(api.game), place = $('game');
+  let maps = [], saving = Promise.resolve();
+  const act = (name, details, done) => saving = saving.then(async () => {
+    status.textContent = 'Saving…';
+    try { await game.change(name, details); status.textContent = done; }
+    catch (error) { status.textContent = errorText(error); }
+    await show();
+  });
+  function gameCard(map, index) {
+    const { level: { name }, id, page, address, changed } = map;
+    const item = card({
+      href: `/editor/${page}`, title: `${index + 1}. ${name}`, level: map.level, badge: changed && { text: 'Unpublished changes', kind: 'live' },
+      menu: () => [{ label: 'Edit', href: `/editor/${page}` }, { label: 'Play', href: `/play/${id}` }, { label: 'Open its own page', href: mapLink(address) }],
+    });
+    item.dataset.id = id;
+    const to = (text, direction, other) => { addTool(item, text, `Move ${direction}: ${name}`, () => act('move', { level: id, to: other.id }, 'Moved.')).disabled = !other; };
+    to('←', 'earlier', maps[index - 1]);
+    to('→', 'later', maps[index + 1]);
+    const remove = addTool(item, 'Take out', `Take ${name} out of the main game`, async () => {
+      if (await confirm({ heading: `Take ${name} out of the main game?`, text: 'It stays in your account and stays published. Players keep their progress on the other levels.', yes: 'Take out' })) act('remove', { level: id }, `${name} is out of the main game.`);
+    });
+    remove.classList.add('danger');
+    remove.disabled = maps.length === 1;
+    return item;
+  }
+  async function show() {
+    const { levels, others, most } = await game.ask('manage');
+    maps = levels.map(({ level: id, ...map }) => ({ id, ...openMap(map) }));
+    $('set-up').hidden = !!maps.length;
+    $('game-about').textContent = maps.length
+      ? `${maps.length} of up to ${most} levels, in the order that players meet them. Edit one like any other level, and publish it to change the game. Drag a level to move it.`
+      : 'The game plays the levels that came with the site. Bring them into your account to edit them, put them in another order and add your own.';
+    place.replaceChildren(...maps.map(gameCard));
+    $('add-to-game').hidden = !maps.length || !others.length || maps.length >= most;
+    $('game-others').replaceChildren(...others.map(({ page, title }) => new Option(title, page)));
+  }
+  sortByDragging(place, { ready: () => maps.length > 1, moved: (item, to) => act('move', { level: item.dataset.id, to: to.dataset.id }, 'Moved.') });
+  $('set-up').addEventListener('click', async () => {
+    $('set-up').disabled = true;
+    await act('setUp', {}, 'The main game is in your account.');
+    $('set-up').disabled = false;
+  });
+  $('add-to-game').addEventListener('submit', event => { event.preventDefault(); act('add', { page: $('game-others').value }, 'Added at the end of the game.'); });
+  await show();
+}
+
 async function openSite(owner) {
   async function show() {
     const { totals, paused, abandoned = [] } = await owner.ask('overview');
@@ -55,7 +105,7 @@ async function openSite(owner) {
     const { players, near, blocked, maps, published, lists, publishedLists, replays, bytes } = totals;
     $('totals').replaceChildren(
       fact('Players', players.toLocaleString(), `${near} near a limit · ${blocked} blocked`, near > 0),
-      fact('Maps', maps.toLocaleString(), `${published.toLocaleString()} published`),
+      fact('Levels', maps.toLocaleString(), `${published.toLocaleString()} published`),
       fact('Lists', lists.toLocaleString(), `${publishedLists.toLocaleString()} published`),
       fact('Replays', replays.toLocaleString()),
       used('Storage', bytes, DATABASE, size),
@@ -67,7 +117,7 @@ async function openSite(owner) {
       change(() => owner.change('pause', { paused: !paused }), paused ? 'Saving is on again.' : 'Saving is paused.', show);
     };
   }
-  await show();
+  await Promise.all([show(), openGame()]);
   $('site').hidden = false;
   status.textContent = '';
 
@@ -82,7 +132,7 @@ async function openSite(owner) {
       cursor = continueCursor;
       $('players').append(...page.map(player => {
         const { maps, published, lists, replays, bytes, near, blockedAt, joinedAt, address } = player;
-        const facts = [`${some(maps, 'map')}, ${published} public`, some(lists, 'list'), some(replays, 'replay'), size(bytes), `joined ${day(joinedAt)}`].join(' · ');
+        const facts = [`${some(maps, 'level')}, ${published} public`, some(lists, 'list'), some(replays, 'replay'), size(bytes), `joined ${day(joinedAt)}`].join(' · ');
         const item = make('li', {}, make('a', { href: `/admin?player=${address}` }, nameOf(player)), make('span', {}, facts));
         if (near.length) item.append(make('span', { className: 'full' }, `Near a limit: ${near.map(name => COUNTED[name].toLowerCase()).join(', ')}`));
         if (blockedAt) item.append(make('span', { className: 'full' }, 'Blocked'));
@@ -117,15 +167,15 @@ async function openPlayer(owner, address) {
     $('usage').replaceChildren(...Object.entries(COUNTED).map(([kind, label]) => used(label, player[kind], limits[kind], kind === 'bytes' ? size : undefined)));
     $('block').hidden = !!blockedAt; $('unblock').hidden = !blockedAt;
     $('hide').hidden = !blockedAt || !published && !publishedLists;
-    const block = hide => change(() => owner.change('block', { player: id, hide }), hide ? 'Blocked, and their maps and lists are being unpublished.' : 'Blocked.', show);
+    const block = hide => change(() => owner.change('block', { player: id, hide }), hide ? 'Blocked, and their levels and lists are being unpublished.' : 'Blocked.', show);
     $('block').onclick = async () => {
       const chosen = await confirm({ heading: `Block ${name}?`, text: 'They can’t save, publish or upload. They can still play, and open or delete what they have.', yes: 'Block', hide: true });
       if (chosen) block(chosen.hide);
     };
-    $('hide').onclick = async () => { if (await confirm({ heading: 'Unpublish everything?', text: 'Their maps and lists go back to being private. If you unblock them, they have to publish each one again.', yes: 'Unpublish' })) block(true); };
+    $('hide').onclick = async () => { if (await confirm({ heading: 'Unpublish everything?', text: 'Their levels and lists go back to being private. If you unblock them, they have to publish each one again.', yes: 'Unpublish' })) block(true); };
     $('unblock').onclick = () => change(() => owner.change('unblock', { player: id }), 'Unblocked.', show);
 
-    $('private-maps').textContent = `${some(privateMaps.count, 'private page')}${privateMaps.count ? `, ${size(privateMaps.bytes)}` : ''}`;
+    $('private-maps').textContent = `${some(privateMaps.count, 'private level')}${privateMaps.count ? `, ${size(privateMaps.bytes)}` : ''}`;
     $('private-lists').textContent = some(privateLists, 'private list');
     $('no-replays').textContent = onlineReplays.length ? '' : 'No replays online';
     const rows = (place, kind, items, link, facts, text, yes) => $(place).replaceChildren(...items.map(item => {
@@ -135,8 +185,8 @@ async function openPlayer(owner, address) {
       };
       return make('li', {}, make('a', { href: link(item.address) }, title), make('span', {}, facts(item)), button);
     }));
-    rows('maps', 'map', publicMaps, address => mapLink(address), ({ bytes, publishedAt }) => `${size(bytes)} · published ${day(publishedAt)}`, 'It goes back to being a private page. Unless you block them, its maker can publish it again.', 'Unpublish');
-    rows('lists', 'list', publicLists, listLink, ({ count, publishedAt }) => `${some(count, 'map')} · published ${day(publishedAt)}`, 'It goes back to being private. Unless you block them, its maker can publish it again.', 'Unpublish');
+    rows('maps', 'map', publicMaps, address => mapLink(address), ({ bytes, publishedAt }) => `${size(bytes)} · published ${day(publishedAt)}`, 'It goes back to being a private level. Unless you block them, its maker can publish it again.', 'Unpublish');
+    rows('lists', 'list', publicLists, listLink, ({ count, publishedAt }) => `${some(count, 'level')} · published ${day(publishedAt)}`, 'It goes back to being private. Unless you block them, its maker can publish it again.', 'Unpublish');
     rows('replays', 'replay', onlineReplays, address => `/replays/${address}`, ({ bytes, publishedAt }) => `${size(bytes)} · shared ${day(publishedAt)}`, 'Its link stops working. This can’t be undone.', 'Delete');
     status.textContent = '';
   }
@@ -158,7 +208,7 @@ else openSession().then(clerk => {
     player = user;
     if (!user) {
       status.textContent = 'Sign in with the owner’s account. ';
-      status.append(make('button', { type: 'button', className: 'make', onclick: () => signIn('admin') }, 'Sign in'));
+      status.append(make('button', { type: 'button', className: 'primary', onclick: () => signIn('admin') }, 'Sign in'));
       return;
     }
     try {

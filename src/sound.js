@@ -63,10 +63,20 @@ function savedSettings() {
   }));
 }
 
-// The game's sound: `controls` holds a mute button and a volume slider for the music and for the effects, and the browser
-// remembers them.
+// The game's sound: `controls` is a button that opens a mute button and a volume slider for the music and for the effects, and the
+// browser remembers them.
 export function openSound() {
-  const settings = savedSettings(), played = new Map(), loops = new Map(), controls = document.createElement('div');
+  const settings = savedSettings(), played = new Map(), loops = new Map(), controls = document.createElement('div'), panel = document.createElement('div');
+  controls.className = 'sound';
+  controls.innerHTML = '<button type="button" class="quiet square" aria-label="Sound" popovertarget="sound-panel"></button>';
+  Object.assign(panel, { id: 'sound-panel', className: 'menu sound-panel', popover: 'auto' });
+  controls.append(panel);
+  const opener = controls.firstElementChild;
+  panel.addEventListener('toggle', event => {
+    if (event.newState !== 'open') { opener.blur(); return; }
+    const { bottom, right } = opener.getBoundingClientRect();
+    panel.style.top = `${bottom + 6}px`; panel.style.left = `${Math.max(8, right - panel.offsetWidth)}px`;
+  });
   let playing = false, song = SONGS[0], context, mixer, current;
   const volumeOf = kind => settings[kind].muted ? 0 : settings[kind].volume;
 
@@ -122,6 +132,7 @@ export function openSound() {
       button.title = volume ? `Mute ${label}` : `Turn ${label} on`;
       button.setAttribute('aria-label', button.title);
       slider.value = volume;
+      opener.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${KINDS.effects[Object.keys(KINDS).some(volumeOf) ? 'on' : 'off']}</svg>`;
     }
     function change(next) {
       Object.assign(settings[kind], next);
@@ -135,9 +146,8 @@ export function openSound() {
     });
     slider.addEventListener('input', () => change({ volume: slider.valueAsNumber, muted: false }));
     slider.addEventListener('pointerup', () => slider.blur());
-    show(); controls.append(box);
+    show(); panel.append(box);
   }
-  controls.className = 'sound-controls';
   Object.keys(KINDS).forEach(addControl);
 
   return {

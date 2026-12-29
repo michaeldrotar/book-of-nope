@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { STEP } from '../src/engine.js';
 import { ZONES } from '../src/routes.js';
-import { layoutWorld, middle, nextStop, openStops, standAt } from '../src/world.js';
+import { layoutWorld, middle, nextStop, openStops, standAt, zonesFor } from '../src/world.js';
 
 
 // Plays the run from one door to another, and gives what happened on the way.
@@ -16,11 +16,17 @@ function travel(from, to) {
   return { arrived: false, seen };
 }
 
-for (const zone of layoutWorld(ZONES).zones) test(`the blob can run and jump between all the doors of ${zone.scenery.name}`, () => {
+// The drawn zone, then two plain ones that the site gets when the owner adds maps.
+const longGame = [...ZONES[0].levels.map(({ id }) => id), ...Array.from({ length: 11 }, (_, i) => `extra-${i + 1}`)];
+for (const zone of layoutWorld(zonesFor(longGame)).zones) test(`the blob can run and jump between all the doors of ${zone.scenery.name}`, () => {
   const { stops } = zone;
   for (const [i, from] of stops.entries()) for (const to of [stops[i - 1], stops[i + 1], stops[0], stops.at(-1)]) {
     if (to && to !== from) assert.ok(travel(from, to).arrived, `${from.id} to ${to.id}`);
   }
+});
+
+test('the drawn zone bounces the blob off its spring', () => {
+  const { stops } = layoutWorld(ZONES);
   assert.ok(travel(stops[0], stops.at(-1)).seen.has('bounce'));
 });
 
@@ -31,4 +37,10 @@ test('each finished level opens the next', () => {
   // A level finished from its own link stays open, even with the way there still locked.
   assert.deepEqual(opened(['three']), ['one', 'three']);
   assert.equal(nextStop(list, openStops(list, new Set(['one'])), new Set(['one'])), 'two');
+});
+
+test('the main game fills the drawn zone first, in the order it is given', () => {
+  const { stops, zones } = layoutWorld(zonesFor(['b', 'a', 'c']));
+  assert.deepEqual([zones.length, stops.map(({ id }) => id)], [1, ['b', 'a', 'c']]);
+  assert.deepEqual(layoutWorld(zonesFor(longGame)).stops.map(({ id }) => id), longGame);
 });

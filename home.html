@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f7f0db">
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f3ebdc">
   <title>Margin of Error — a hand-drawn trick platformer</title>
   <meta name="description" content="A hand-drawn trick platformer on notebook paper. Dodge hidden traps as an ink blob, watch every failed attempt replay, then draw and share your own levels.">
   <link rel="canonical" href="%SITE_URL%/">
@@ -21,21 +21,25 @@
 </head>
 <body>
   %STUDIO_HEADER%
-  <main>
-    <header class="site"><nav id="site-nav" class="site-nav" aria-label="Site">%SITE_LINKS%</nav></header>
+  %HEADER%
+  <main class="home">
     <section class="hero" aria-labelledby="name">
       <div class="intro">
-        <h1 id="name">Margin of Error<span>.</span></h1>
+        <h1 id="name">Margin of Error<i>.</i></h1>
         <p>A platformer drawn on notebook paper. The paper is not on your side.</p>
-      </div>
-      <div class="actions">
-        <a class="play" href="/play"><canvas class="mascot" width="144" height="144" aria-hidden="true"></canvas>Play</a>
-        <a class="make" href="/editor">Make a level</a>
+        <div class="actions">
+          <a class="button primary play" href="/play"><canvas class="mascot" width="144" height="144" aria-hidden="true"></canvas>Play</a>
+          <a class="button" href="/editor?new=1">Make a level</a>
+        </div>
       </div>
       <figure class="show">
         <div class="sheet"><canvas id="playthrough" role="img" aria-label="The ink blob tries to reach the door. The floor drops, a buzzsaw creeps up and hidden spikes pop out before it makes it, then every attempt replays at once."></canvas><canvas id="torn" class="discarded-page" aria-hidden="true" hidden></canvas></div>
         <button id="motion" type="button">Pause</button>
       </figure>
+    </section>
+    <section class="newest" aria-labelledby="newest" hidden>
+      <div class="section-head"><h2 id="newest">Fresh from other players</h2><a href="/levels">See all levels</a></div>
+      <ul id="maps" class="cards"></ul>
     </section>
     <section class="traps" aria-labelledby="traps">
       <h2 id="traps">The page cheats</h2>
@@ -56,17 +60,11 @@
       <div>
         <h2 id="editor">Now set your own trap</h2>
         <p>Draw some floor. Hide spikes in it. Tell a friend it’s easy.</p>
-        <a class="make" href="/editor">Make a level</a>
-        <p id="maps-link" hidden>Or <a href="/maps">play what other people made</a>.</p>
+        <div class="actions"><a class="button primary" href="/editor?new=1">Make a level</a><a class="button" href="/play">Play first</a></div>
       </div>
       <div class="sheet"><canvas id="lesson" role="img" aria-label="A level being drawn in the editor: floor, blob, door, then spikes hidden in the floor and a trigger that raises them."></canvas></div>
     </section>
-    <section class="last" aria-labelledby="last">
-      <h2 id="last">Walk to the door. That’s it.</h2>
-      <a class="play" href="/play"><canvas class="mascot" width="144" height="144" aria-hidden="true"></canvas>Play</a>
-      <p>Play in your browser with a keyboard, touch or a controller.</p>
-    </section>
   </main>
-  <footer class="credits"><a href="/THIRD_PARTY_NOTICES.txt">Third-party licenses</a> <a href="https://www.stayputgames.com/terms">Terms</a></footer>
+  %FOOTER%
   <script type="module" src="/src/home.js"></script>
 </body></html>

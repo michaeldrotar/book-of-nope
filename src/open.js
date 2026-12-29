@@ -12,7 +12,7 @@ export async function openText(text) {
   if (isReplayLink(text)) return openReplayText(text);
   if (isOldCode(text)) return openOldCode(text);
   const address = linkedMap(text);
-  if (!address) throw new Error('Paste a link to a map or a replay.');
+  if (!address) throw new Error('Paste a link to a level or a replay.');
   return { address };
 }
 

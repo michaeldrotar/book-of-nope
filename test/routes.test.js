@@ -9,13 +9,18 @@ test('every link opens its page at that page\'s address', () => {
     ['/', '/', 'home'],
     ['/play', '/play', 'play'],
     ['/play/baby-steps', '/play/baby-steps', 'level'],
+    ['/play/added-later', '/play/added-later', 'level'],
     ['/editor', '/editor', 'editor'],
-    ['/maps', '/maps', 'maps'],
-    ['/maps/abcdefgh12', '/maps/abcdefgh12', 'map'],
-    ['/maps/7WHD2XQ-stairs', '/maps/7WHD2XQ-stairs', 'map'],
+    ['/levels', '/levels', 'levels'],
+    ['/maps', '/levels', 'levels'],
+    ['/maps/7WHD2XQ-stairs?list=7WHD2XQ-spooky', '/levels/7WHD2XQ-stairs?list=7WHD2XQ-spooky', 'map'],
+    ['/levels/abcdefgh12', '/levels/abcdefgh12', 'map'],
+    ['/levels/7WHD2XQ-stairs', '/levels/7WHD2XQ-stairs', 'map'],
     ['/players/7WHD2XQ-ada', '/players/7WHD2XQ-ada', 'player'],
     ['/players/Ada%20L', '/players/Ada%20L', 'player'],
     ['/lists', '/lists', 'lists'],
+    ['/lists?mine', '/me?view=lists', 'me'],
+    ['/me', '/me', 'me'],
     ['/lists/7WHD2XQ-spooky-maps', '/lists/7WHD2XQ-spooky-maps', 'list'],
     ['/editor/abcdefgh12', '/editor/abcdefgh12', 'map'],
     ['/admin?player=7WHD2XQ', '/admin?player=7WHD2XQ', 'admin'],
@@ -39,6 +44,6 @@ test('a player\'s address gives back their name', () => {
 });
 
 test('pasted text gives the map it links to', () => {
-  for (const text of [`${site}/maps/abcdefgh12`, ' example.com/maps/abcdefgh12\n', `Try this!\n${site}/editor/abcdefgh12 It’s hard.`]) assert.equal(linkedMap(text), 'abcdefgh12', text);
-  for (const text of ['', 'maps', `${site}/maps`, `${site}/players/Ada`]) assert.equal(linkedMap(text), undefined, text);
+  for (const text of [`${site}/levels/abcdefgh12`, `${site}/maps/abcdefgh12`, ' example.com/levels/abcdefgh12\n', `Try this!\n${site}/editor/abcdefgh12 It’s hard.`]) assert.equal(linkedMap(text), 'abcdefgh12', text);
+  for (const text of ['', 'maps', `${site}/levels`, `${site}/players/Ada`]) assert.equal(linkedMap(text), undefined, text);
 });

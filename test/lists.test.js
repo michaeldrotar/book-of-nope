@@ -68,7 +68,7 @@ test('a list is private to its maker until they publish it', async () => {
     (await as.query(lists.gallery, { paginationOpts })).page.length, (await as.query(lists.player, { address: 'Ada', paginationOpts })).page.length,
   ];
   const yours = async as => (await as.query(lists.yours, { paginationOpts })).page.map(({ name, count, published }) => [name, count, published]);
-  await refuses(ada.mutation(lists.publish, { address }), /Add a map/);
+  await refuses(ada.mutation(lists.publish, { address }), /Add a level/);
   await fill(ada, address, ['ada1']);
   assert.deepEqual(await visits(ada), ['Secret', 'Secret', 0, 0]);
   for (const as of [ben, guest]) assert.deepEqual([await visits(as), await yours(as)], [[undefined, undefined, 0, 0], []]);
@@ -186,7 +186,7 @@ test('lists and their maps are limited, and deleted maps make room', async () =>
     for (let count = 1; count < 50; count++) await ctx.db.insert('lists', { ...copy, addressKey: `FILL${count}` });
   });
   await refuses(ada.mutation(lists.create, { name: 'One more', page: id('ada1') }), /up to 50 lists/);
-  await refuses(fill(ada, address, ['ada2']), /up to 100 maps/);
+  await refuses(fill(ada, address, ['ada2']), /up to 100 levels/);
   await guest.run(async ctx => ctx.db.delete('maps', (await ctx.db.query('maps').filter(q => q.eq(q.field('page'), 'filler5')).first())._id));
   await fill(ada, address, ['ada2']);
   assert.deepEqual(await titles(address), ['ada1', 'ada2']);

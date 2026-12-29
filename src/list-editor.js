@@ -29,23 +29,26 @@ export function openListEditor({ list, own, mine, cards, card, showAbout, showPl
     const { published, unpublished } = own;
     $('state').textContent = [
       published ? 'Published. Everyone can see this list.' : 'Private. Only you can see this list.',
-      unpublished === 1 && 'One of its maps is unpublished, so it’s left out until its maker publishes it again.',
-      unpublished > 1 && `${unpublished} of its maps are unpublished, so they’re left out until their makers publish them again.`,
+      unpublished === 1 && 'One of its levels is unpublished, so it’s left out until its maker publishes it again.',
+      unpublished > 1 && `${unpublished} of its levels are unpublished, so they’re left out until their makers publish them again.`,
     ].filter(Boolean).join(' ');
     $('publish').textContent = published ? 'Unpublish' : 'Publish';
   }
 
-  const inList = page => [...cards.children].some(item => item.dataset.page === page);
+  // The note about an empty list goes away with its first map.
+  const maps = () => [...cards.children].filter(item => item.dataset.page);
+  const inList = page => maps().some(item => item.dataset.page === page);
   function refresh() {
     showPlay();
     if (form.hidden) return;
-    for (const item of cards.children) {
+    if (maps().length) cards.querySelector('.empty')?.remove();
+    for (const item of maps()) {
       if (!item.querySelector('.tools')) addTools(item);
       item.querySelector('[data-to=earlier]').disabled = !item.previousElementSibling;
       item.querySelector('[data-to=later]').disabled = !item.nextElementSibling;
     }
     for (const item of found.children) if (inList(item.dataset.page)) markAdded(item);
-    $('status').textContent = cards.childElementCount ? '' : 'No maps yet. Search for some above.';
+    $('status').textContent = maps().length ? '' : 'No levels yet. Search for some above.';
   }
 
   function addTools(item) {
@@ -76,6 +79,7 @@ export function openListEditor({ list, own, mine, cards, card, showAbout, showPl
   function edit() {
     $('new-name').value = list.name; $('new-note').value = list.note; $('own-status').textContent = '';
     form.hidden = $('adding').hidden = false; $('about').hidden = true;
+    cards.querySelector('.empty')?.remove();
     cards.classList.add('sorting');
     refresh();
   }
@@ -117,7 +121,7 @@ export function openListEditor({ list, own, mine, cards, card, showAbout, showPl
       const maps = text ? await searchMaps(text) : [];
       if (text !== asked) return;
       found.replaceChildren(...maps.map(foundCard));
-      $('found-status').textContent = text && !maps.length ? 'No published map has a title like that.' : '';
+      $('found-status').textContent = text && !maps.length ? 'No published level has a title like that.' : '';
       refresh();
     } catch (error) { failed('search maps'); $('found-status').textContent = errorText(error); }
   }
@@ -142,7 +146,7 @@ export function openListEditor({ list, own, mine, cards, card, showAbout, showPl
   });
   $('delete').addEventListener('click', () => { deleting.returnValue = ''; deleting.showModal(); });
   deleting.addEventListener('close', () => {
-    if (deleting.returnValue === 'delete') change('remove', () => ({}), () => location.assign('/lists?mine=1'));
+    if (deleting.returnValue === 'delete') change('remove', () => ({}), () => location.assign('/me?view=lists'));
   });
 
   showState();

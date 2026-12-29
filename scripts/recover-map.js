@@ -31,7 +31,7 @@ async function findRow(table, matches) {
 const page = address.split(/[?#]/)[0].split('/').filter(Boolean).at(-1), key = keyIn(page);
 const map = await findRow('maps', row => row.page === page || key && row.addressKey === key);
 const body = version === 'published' ? (map.live ?? map.lastPublished)?.body : map.draft;
-if (!body) throw new Error('This map was not published in the backup.');
+if (!body) throw new Error('This level was not published in the backup.');
 const { data } = await findRow('bodies', row => row._id === body);
 const level = unpackLevel(Buffer.from(data.$bytes, 'base64'));
 await writeFile(output, await encodeLevel(level), { flag: 'wx', mode: 0o600 });

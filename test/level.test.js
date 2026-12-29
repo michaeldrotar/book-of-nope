@@ -21,8 +21,8 @@ test('invalid or unsupported levels cannot silently load', async () => {
   const wire = toWire(sampleLevel());
   assert.throws(() => fromWire({ ...wire, v: 99 }), /Unsupported level format/);
   assert.throws(() => fromWire({ ...wire, r: 99 }), /Unsupported simulation rules/);
-  assert.throws(() => fromWire({ ...wire, t: 42 }), /page note/);
-  assert.throws(() => fromWire({ ...wire, a: 'polka' }), /page music/);
+  assert.throws(() => fromWire({ ...wire, t: 42 }), /level note/);
+  assert.throws(() => fromWire({ ...wire, a: 'polka' }), /level music/);
   await assert.rejects(() => decodeLevel(new TextEncoder().encode('MOE9bad')), /Unsupported level file envelope/);
   wire.l.find(l => l[3].length)[3][0][4][0][0] = 999999;
   assert.throws(() => fromWire(wire), /invalid or duplicate target/);
@@ -58,7 +58,7 @@ test('compact files preserve group names and trigger paths, and older files stil
   const invalid = toWire(level);
   invalid.l[0][2][0].push(100_000);
   const oversized = Buffer.concat([Buffer.from('MOE1'), gzipSync(JSON.stringify({ ...invalid, p: 1 }))]);
-  await assert.rejects(() => decodeLevel(oversized), /Invalid compact map data/);
+  await assert.rejects(() => decodeLevel(oversized), /Invalid compact level data/);
 });
 
 test('mixed groups retain trigger links across layers when ungrouped, copied, or deleted from one layer', async () => {

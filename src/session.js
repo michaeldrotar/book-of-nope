@@ -1,12 +1,10 @@
 // Who is signed in, on every page. It loads in the background, so pages show up without waiting for it.
-import './profile.css';
 import { api } from '../convex/_generated/api.js';
-import { pageAt } from './routes.js';
 import { ConvexHttpClient } from 'convex/browser';
 import { failed, setSignedIn, track } from './analytics.js';
 import { cloudReady, databaseUrl, errorText, playerLink } from './cloud.js';
 
-const ACCOUNT = 'margin-of-error:account';
+const ACCOUNT = 'margin-of-error:account', PROFILE = 'margin-of-error:profile';
 // The player who was signed in here last, for what shows before Clerk has loaded.
 export const lastPlayer = () => cloudReady ? localStorage.getItem(ACCOUNT) : null;
 
@@ -47,41 +45,57 @@ export async function signIn(from) {
   (await loadStudio()).signIn();
 }
 
-// Pages without the strip have a button of their own.
-let accountButton;
-export async function linkOwnPage() {
-  const profile = await (await openAs(api.maps))?.ask('myProfile');
-  const items = [[profile ? 'Change player name' : 'Set player name', '✎', () => chooseName(profile?.name)]];
-  if (profile) items.push(['Your player page', '↗', playerLink(profile.address)]);
-  if (!accountButton) return addToStrip(items);
-  const customMenuItems = items.map(([label, glyph, action]) => ({
-    label, onClick: typeof action === 'string' ? () => location.assign(action) : action,
-    mountIcon: icon => { icon.textContent = glyph; icon.ariaHidden = 'true'; }, unmountIcon() {},
-  }));
-  (await openSession()).mountUserButton(accountButton, { customMenuItems });
+// Who the signed-in player is: `name` and `address` once they chose a name, `key`, `joinedAt`, and whether they own the site. The browser keeps the
+// last answer, so the page doesn't have to wait for the next one.
+let profile = null;
+export const openProfile = async () => (await openAs(api.maps))?.ask('me');
+function savedProfile() {
+  try { const saved = JSON.parse(localStorage.getItem(PROFILE)); return saved?.id === lastPlayer() ? saved : null; }
+  catch { return null; }
 }
-function addToStrip(items) {
-  const strip = document.querySelector('stay-put-header');
-  for (const old of strip.querySelectorAll('[slot=menu]')) old.remove();
-  strip.append(...items.map(([label, , action]) => {
-    const item = document.createElement(typeof action === 'string' ? 'a' : 'button');
-    item.slot = 'menu'; item.textContent = label;
-    if (typeof action === 'string') item.href = action; else { item.type = 'button'; item.onclick = action; }
-    return item;
-  }));
+export async function refreshProfile() {
+  const found = await openProfile();
+  if (!found) return null;
+  profile = { ...found, id: window.Clerk.user?.id };
+  localStorage.setItem(PROFILE, JSON.stringify(profile));
+  showProfile();
+  return profile;
+}
+// What this game adds to the account menu in the strip.
+const yourLinks = () => [
+  { label: 'Your levels', href: '/me' }, { label: 'Your lists', href: '/me?view=lists' }, { label: 'Your replays', href: '/replays?view=recent' },
+  profile?.name ? { label: 'Public profile', href: playerLink(profile.address) } : { label: 'Choose a player name', href: '/me' },
+  ...profile?.siteOwner ? [{ label: 'Admin', href: '/admin' }] : [],
+];
+const strip = document.querySelector('stay-put-header');
+function showProfile() {
+  strip?.replaceChildren(...strip.querySelectorAll(':scope > :not([slot])'), ...lastPlayer() ? yourLinks().map(({ label, href }) => {
+    const link = document.createElement('a');
+    Object.assign(link, { slot: 'menu', textContent: label, href });
+    return link;
+  }) : []);
+}
+// The game waits and ignores its keys while the account menu is open.
+export const accountMenuOpen = () => !!strip?.shadowRoot?.querySelector(':popover-open');
+
+export async function setName(name) {
+  const mine = await openAs(api.maps);
+  if (!mine) throw { data: 'Sign in first.' };
+  await mine.change('setName', { name });
+  return refreshProfile();
 }
 
+// Asks for a name in a dialog, for whatever needs one first.
 export function chooseName(name = '', onSaved) {
   const dialog = document.createElement('dialog');
-  dialog.className = 'player-name';
   dialog.setAttribute('aria-labelledby', 'name-heading');
   dialog.innerHTML = `
     <form>
-      <h2 id="name-heading">Your public name</h2>
-      <p>People can find your profile and share maps with you by this name. It appears on leaderboards and on the maps and lists you publish.</p>
-      <label>Player name<input maxlength="24" autocomplete="off" required autofocus></label>
+      <h2 id="name-heading">Your player name</h2>
+      <p>People find you and share levels with you by this name. It’s on your profile, on leaderboards, and on the levels and lists you publish.</p>
+      <label class="field">Player name<input maxlength="24" autocomplete="off" required autofocus></label>
       <p role="status"></p>
-      <footer><button type="button">Cancel</button><button type="submit">Save name</button></footer>
+      <div class="actions"><button type="button">Cancel</button><button type="submit" class="primary">Save name</button></div>
     </form>`;
   const input = dialog.querySelector('input'), save = dialog.querySelector('[type=submit]'), status = dialog.querySelector('[role=status]');
   input.value = name;
@@ -93,50 +107,32 @@ export function chooseName(name = '', onSaved) {
     save.disabled = true;
     status.textContent = '';
     try {
-      const mine = await openAs(api.maps);
-      if (!mine) throw { data: 'Sign in first.' };
-      await mine.change('setName', { name: input.value });
+      await setName(input.value);
       dialog.close();
-      linkOwnPage().catch(() => {});
       onSaved?.();
-      if (['maps', 'player', 'lists'].includes(pageAt(location))) location.reload();
     } catch (error) { save.disabled = false; status.textContent = errorText(error); input.focus(); }
   };
   document.body.append(dialog);
   dialog.showModal();
 }
 
-// Fills `place` with a sign-in button, or the account button of whoever is signed in. Pages with the strip have those in it instead.
-export async function showAccount(place) {
+// Fills the account menu for whoever is signed in, now and on every change.
+export async function showAccount() {
   setSignedIn(!!lastPlayer());
   if (!cloudReady) return;
-  const show = place ? addButton(place) : () => {};
-  show(lastPlayer());
+  const update = () => { profile = savedProfile(); showProfile(); };
+  update();
   const remember = user => {
-    show(user); setSignedIn(!!user);
+    setSignedIn(!!user);
     if (user && user !== lastPlayer()) track('signed_in');
-    if (user) localStorage.setItem(ACCOUNT, user); else localStorage.removeItem(ACCOUNT);
+    if (user) localStorage.setItem(ACCOUNT, user); else { localStorage.removeItem(ACCOUNT); localStorage.removeItem(PROFILE); }
+    update();
   };
   try {
-    // The game opens the pages of whoever this says, so there Clerk always confirms it.
-    if (!place && !lastPlayer() && !(await loadStudio()).maySignedIn()) return remember(null);
-    const clerk = await openSession();
-    followUser(clerk, user => {
+    if (!lastPlayer() && !(await loadStudio()).maySignedIn()) return remember(null);
+    followUser(await openSession(), user => {
       remember(user);
-      // Mount once the name action is ready so an early click opens the full menu.
-      if (user) linkOwnPage().catch(() => { if (place) clerk.mountUserButton(accountButton); });
+      if (user) refreshProfile().catch(() => {});
     });
-  } catch {
-    failed('load sign-in');
-    show(null);
-  }
-}
-function addButton(place) {
-  const button = document.createElement('button');
-  accountButton = document.createElement('div');
-  button.type = 'button'; button.className = 'sign-in'; button.textContent = 'Sign in';
-  accountButton.className = 'account-button';
-  button.addEventListener('click', () => signIn('button').catch(() => { button.textContent = 'Couldn’t load. Try again'; }));
-  place.append(button, accountButton);
-  return user => { button.hidden = !!user; accountButton.hidden = !user; };
+  } catch { failed('load sign-in'); }
 }

@@ -41,7 +41,7 @@ function readDetails(name, note) {
 // A list only ever shows or takes in maps that are published now.
 const requireLiveMap = async (ctx, page) => {
   const map = await findMap(ctx, page);
-  return map?.live ? map : fail('That map isn’t published.');
+  return map?.live ? map : fail('That level isn’t published.');
 };
 
 // Up to `count` published maps from place `start` on, and the place of the next one. A list keeps the places of maps that are unpublished.
@@ -177,7 +177,7 @@ export const add = mutation({
       // Maps that were deleted can't come back, so they make room.
       const kept = await Promise.all(maps.map(id => ctx.db.get('maps', id)));
       maps = maps.filter((_, place) => kept[place]);
-      if (maps.length >= MAX_MAPS) fail(`A list holds up to ${MAX_MAPS} maps.`);
+      if (maps.length >= MAX_MAPS) fail(`A list holds up to ${MAX_MAPS} levels.`);
     }
     await ctx.db.patch('lists', list._id, { maps: [...maps, map._id] });
   },
@@ -218,7 +218,7 @@ export const publish = mutation({
   handler: async (ctx, { address, maker = '' }) => {
     const list = await requireEditableList(ctx, address), player = await ctx.db.get('players', list.owner);
     if (list.publishedAt) return;
-    if (!(await liveMaps(ctx, list, 0, 1)).found.length) fail('Add a map to the list first.');
+    if (!(await liveMaps(ctx, list, 0, 1)).found.length) fail('Add a level to the list first.');
     if (!player.name) await nameMaker(ctx, player, maker);
     await ctx.db.patch('lists', list._id, { publishedAt: Date.now() });
     await track(ctx, player._id, { publishedLists: 1 });

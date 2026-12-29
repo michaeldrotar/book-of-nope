@@ -19,8 +19,8 @@ test('old codes still open, even when a chat app has split them up', async () =>
 });
 
 test('only map and replay codes count as old codes', async () => {
-  assert.deepEqual([MAP, ` ${REPLAYS[0]}`, 'MOE-SELECTION:{}', 'https://example.com/maps/abc', ''].map(isOldCode), [true, true, false, false, false]);
-  await assert.rejects(openOldCode('MOE:broken!'), /Map code is invalid/);
+  assert.deepEqual([MAP, ` ${REPLAYS[0]}`, 'MOE-SELECTION:{}', 'https://example.com/levels/abc', ''].map(isOldCode), [true, true, false, false, false]);
+  await assert.rejects(openOldCode('MOE:broken!'), /Level code is invalid/);
   await assert.rejects(openOldCode('MOE-REPLAY:broken!'), /Replay code is invalid/);
   await assert.rejects(openOldCode('hello'), /code/);
 });

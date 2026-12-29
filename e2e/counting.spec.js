@@ -69,8 +69,8 @@ test('a visit to a player sends no names, addresses or replays', async ({ page }
 
 test('drawing sends the step and a summary, and nothing that was written', async ({ page }) => {
   await visit(page, `${LIVE}/editor`, async () => {
-    await page.getByLabel('Page title').fill('Secret maze');
-    await page.getByLabel('Page title').press('Enter');
+    await page.getByLabel('Level title').fill('Secret maze');
+    await page.getByLabel('Level title').press('Enter');
     await page.keyboard.press('Escape');
     await page.locator('#palette button', { hasText: 'Coin' }).click();
     await page.locator('#page').click({ position: { x: 60, y: 60 } });

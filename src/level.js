@@ -69,7 +69,7 @@ export function layerSummary(layer) {
   return [...counts].map(([name, total]) => `${total} ${name}${total === 1 ? '' : 's'}`).join(' · ') || 'Empty sheet';
 }
 
-export function emptyLevel(width = 32, height = 18, name = 'Untitled page', layerNames = ['Graphite', 'Triggers']) {
+export function emptyLevel(width = 32, height = 18, name = 'Untitled level', layerNames = ['Graphite', 'Triggers']) {
   const layers = layerNames.map((name, index) => ({ id: index + 1, name, objects: [], triggers: [] }));
   return { version: VERSION, rules: RULES, name, width, height, layers };
 }

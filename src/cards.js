@@ -1,51 +1,66 @@
 // Cards for maps and lists, and the listings that show them a screenful at a time.
 import { failed } from './analytics.js';
-import { listLink, mapLink, playerLink, showMapPeople } from './cloud.js';
+import { showAddToList } from './add-to-list.js';
+import { listLink, mapLink, playerLink, showMapPeople, viewLink } from './cloud.js';
 import { drawPage } from './draw.js';
 import { startGame } from './engine.js';
+import { playabilityIssues } from './level.js';
+import { attachMenu, shareLink } from './menu.js';
 
 const font = document.fonts.load('700 40px Caveat').catch(() => {});
+const make = (tag, properties = {}, ...children) => { const node = Object.assign(document.createElement(tag), properties); node.append(...children); return node; };
+const line = (...children) => make('span', { className: 'line' }, ...children);
 
-function card(href, { title, level, maker, makerAddress }) {
-  const item = document.createElement('li'), link = document.createElement('a'), sheet = document.createElement('div');
-  const picture = document.createElement('canvas'), name = document.createElement('strong');
-  link.href = href;
-  sheet.className = 'sheet';
-  picture.width = 720; picture.height = level ? Math.round(720 * level.height / level.width) : 405;
-  picture.setAttribute('aria-hidden', 'true');
-  if (level) drawPage(picture.getContext('2d'), level, { mode: 'play', game: startGame(level) });
-  name.textContent = title;
-  sheet.append(picture); link.append(sheet, name); item.append(link);
-  if (maker) {
-    const credit = document.createElement('span'), profile = document.createElement('a');
-    profile.href = playerLink(makerAddress); profile.textContent = maker;
-    credit.append('by ', profile); item.append(credit);
+// A card's own text has the name, so the picture leaves it out. A draft that can't be played yet shows as it does in the editor.
+function drawPicture(canvas, level) {
+  canvas.width = 640; canvas.height = Math.round(640 * level.height / level.width);
+  const { note, ...plain } = level;
+  drawPage(canvas.getContext('2d'), { ...plain, name: '' }, playabilityIssues(level).length ? {} : { mode: 'play', game: startGame(level) });
+}
+
+// `lines` go under the title, `menu` gives the items behind the card's menu button, and `badge` is a short label over the picture.
+export function card({ href, title, level, lines = [], menu, badge }) {
+  const picture = make('canvas', { width: 640, height: 360, ariaHidden: 'true' });
+  if (level) font.then(() => drawPicture(picture, level));
+  const item = make('li', { className: 'card' },
+    make('a', { href, className: 'picture', tabIndex: -1, ariaHidden: 'true' }, make('div', { className: 'sheet' }, picture)),
+    make('div', { className: 'text' }, make('strong', {}, make('a', { href }, title)), ...lines.filter(Boolean).map(text => typeof text === 'string' ? line(text) : text)));
+  if (badge) item.append(make('span', { className: `badge ${badge.kind ?? ''}`.trim() }, badge.text));
+  if (menu) {
+    const button = make('button', { type: 'button', className: 'more-button', ariaLabel: `More for ${title}`, innerHTML: '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.2"/></svg>' });
+    item.append(button);
+    attachMenu(button, menu);
   }
   return item;
 }
 
-// `maker` is left out on a player's own page. `list` is the address of the list that the map is played in.
-export function mapCard(map, list) {
-  const item = card(mapLink(map.address, list), { ...map, maker: null });
-  const line = document.createElement('span');
-  showMapPeople(line, map);
-  if (line.childElementCount) item.append(line);
-  return item;
+const byLine = ({ maker, makerAddress }) => maker ? line('by ', make('a', { href: playerLink(makerAddress) }, maker)) : null;
+
+// `list` is the address of the list that the map is played in. `finished` marks a map that the player has beaten.
+export function mapCard(map, { list, finished = false, mine = false } = {}) {
+  let people = byLine(map);
+  if (map.owners || map.credits || mine) { people = line(); showMapPeople(people, mine ? { credits: map.credits } : map); }
+  return card({
+    href: mapLink(map.address, list), title: map.title, level: map.level, lines: [people?.childNodes.length ? people : null],
+    badge: finished && { text: '✓ Beaten', kind: 'good' },
+    menu: () => [
+      { label: 'Add to list', act: () => showAddToList(map) },
+      { label: 'Share', act: () => shareLink(mapLink(map.address), map.title) },
+      { label: 'Look inside', href: viewLink(map.address) },
+    ],
+  });
 }
 
 // `published` and `unpublished` come only with the player's own lists: whether the list is published, and how many of its maps aren't.
-export function listCard({ address, name, note, count, published, unpublished, ...list }) {
-  const item = card(listLink(address), { ...list, title: name });
-  const facts = [count === 1 ? '1 map' : `${count} maps`, unpublished && `${unpublished} unpublished`, published === false && 'Private'];
-  const line = text => Object.assign(document.createElement('span'), { className: 'note', textContent: text });
-  item.querySelector('strong').after(...note ? [line(note)] : [], line(facts.filter(Boolean).join(' · ')));
-  return item;
+export function listCard({ address, name, note, count, published, unpublished, level, ...by }) {
+  const facts = [count === 1 ? '1 level' : `${count} levels`, unpublished && `${unpublished} unpublished`].filter(Boolean).join(' · ');
+  return card({ href: listLink(address), title: name, level, lines: [byLine(by), facts, note], badge: published === undefined ? null : published ? { text: 'Published', kind: 'live' } : { text: 'Private' } });
 }
 
 // Adds a button below a card. `label` says what it does for people who can't see the card around it.
 export function addTool(item, text, label, act) {
-  const tools = item.querySelector('.tools') ?? item.appendChild(Object.assign(document.createElement('div'), { className: 'tools' }));
-  const button = Object.assign(document.createElement('button'), { type: 'button', textContent: text, ariaLabel: label });
+  const tools = item.querySelector('.tools') ?? item.appendChild(make('div', { className: 'tools' }));
+  const button = make('button', { type: 'button', textContent: text, ariaLabel: label });
   button.addEventListener('click', act);
   tools.append(button);
   return button;
@@ -57,13 +72,14 @@ export async function showListing({ load, card, place, more, status, empty, show
   async function show() {
     more.disabled = true;
     try {
-      const [found] = await Promise.all([load(next), font]);
+      const found = await load(next);
       if (!found) { status.textContent = ''; return; }
       next = found.next;
       place.append(...found.items.map(item => card(item)));
-      status.textContent = place.childElementCount ? '' : empty;
+      status.textContent = '';
+      if (!place.childElementCount && empty) place.append(make('li', { className: 'empty' }, empty));
       shown?.();
-    } catch { failed(what); status.textContent = `The ${place.id} didn’t load. Check your connection and reload the page.`; }
+    } catch { failed(what); status.textContent = 'This didn’t load. Check your connection and reload the page.'; }
     more.disabled = false;
     more.hidden = next === null;
   }

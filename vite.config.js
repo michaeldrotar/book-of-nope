@@ -1,5 +1,5 @@
 import { defineConfig } from 'vite';
-import { PAGES, SITE_LINKS, pageAddress, pageAt } from './src/routes.js';
+import { FOOTER, HEADER, PAGES, pageAddress, pageAt } from './src/routes.js';
 
 // Search engines and link previews need absolute URLs.
 const siteUrl = 'https://marginoferror.stayputgames.com';
@@ -9,9 +9,9 @@ const siteUrlPlugin = {
   transformIndexHtml: { order: 'pre', handler: (html) => html.replaceAll('%SITE_URL%', siteUrl) },
 };
 
-const siteLinksPlugin = {
-  name: 'site-links',
-  transformIndexHtml: { order: 'pre', handler: html => html.replace('%SITE_LINKS%', SITE_LINKS.map(([path, name]) => `<a href="${path}">${name}</a>`).join('')) },
+const sharedPartsPlugin = {
+  name: 'shared-parts',
+  transformIndexHtml: { order: 'pre', handler: html => html.replace('%HEADER%', () => HEADER).replace('%FOOTER%', () => FOOTER) },
 };
 
 const crawlerFilesPlugin = {
@@ -21,42 +21,46 @@ const crawlerFilesPlugin = {
     this.emitFile({
       type: 'asset',
       fileName: 'sitemap.xml',
-      source: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${Object.keys(PAGES).filter(path => path !== '/admin').map(path => `<url><loc>${siteUrl}${path}</loc></url>`).join('')}</urlset>\n`,
+      source: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${Object.keys(PAGES).filter(path => !['/admin', '/me'].includes(path)).map(path => `<url><loc>${siteUrl}${path}</loc></url>`).join('')}</urlset>\n`,
     });
   },
 };
 
 // Gives each address its own HTML file, so search engines and link previews see that address.
-// `home.html` is the homepage, `play.html` is the starter map, `maps.html` is the gallery, `player.html` is a player's page, `lists.html` and `list.html` are everyone's lists and one of them, `privacy.html` says what is counted, `admin.html` is for the site's owner, `moved.html` brings players from the old address, and `index.html` is the game and the editor.
+// `home.html` is the homepage, `play.html` is the starter map, `levels.html` is the gallery, `player.html` is a player's page, `lists.html` and `list.html` are everyone's lists and one of them, `me.html` is the player's own page, `privacy.html` says what is counted, `admin.html` is for the site's owner, `moved.html` brings players from the old address, and `index.html` is the game and the editor.
 const pageFilesPlugin = {
   name: 'page-files',
   enforce: 'post',
   configureServer({ middlewares }) {
     middlewares.use((request, _, next) => {
       const url = new URL(request.url, siteUrl), page = pageAt(url);
-      if (url.pathname === '/' || ['maps', 'player', 'lists', 'list', 'privacy', 'admin'].includes(page)) request.url = `/${page}.html${url.search}`;
+      if (url.pathname === '/' || ['levels', 'player', 'lists', 'list', 'me', 'privacy', 'admin'].includes(page)) request.url = `/${page}.html${url.search}`;
       next();
     });
   },
-  // Every published map opens the same file, and so do every player, list and replay. vercel.json does this on the site.
+  // Every published map opens the same file, and so do every player, list and replay, and the main game's maps that the site didn't come with. vercel.json does this on the site.
   configurePreviewServer({ middlewares }) {
-    const files = { map: '/map.html', player: '/player.html', list: '/list.html', replay: '/replays.html' };
-    middlewares.use((request, _, next) => { request.url = files[pageAt(new URL(request.url, siteUrl))] ?? request.url; next(); });
+    const files = { level: '/level.html', map: '/map.html', player: '/player.html', list: '/list.html', replay: '/replays.html' };
+    middlewares.use((request, _, next) => {
+      const url = new URL(request.url, siteUrl);
+      if (!PAGES[url.pathname]) request.url = files[pageAt(url)] ?? request.url;
+      next();
+    });
   },
   generateBundle(_, bundle) {
     const files = {};
     for (const name of ['index', 'home']) { files[name] = bundle[`${name}.html`].source; delete bundle[`${name}.html`]; }
     const emit = (name, source) => this.emitFile({ type: 'asset', fileName: `${name}.html`, source });
     for (const [path, page] of Object.entries(PAGES)) {
-      // The files for the starter map, the gallery, the lists, the privacy page and the admin page already have the right names.
-      if (!['play', 'maps', 'lists', 'privacy', 'admin'].includes(page)) emit(path.slice(1) || 'index', files[page] ?? files.index.replaceAll(`"${siteUrl}/"`, `"${siteUrl}${path}"`));
+      // The files for the starter map, the gallery, the lists, the player's own page, the privacy page and the admin page already have the right names.
+      if (!['play', 'levels', 'lists', 'me', 'privacy', 'admin'].includes(page)) emit(path.slice(1) || 'index', files[page] ?? files.index.replaceAll(`"${siteUrl}/"`, `"${siteUrl}${path}"`));
     }
     // A map or replay that was shared as a link is only for the people who have it.
-    for (const name of ['map', 'replays']) emit(name, files.index.replace(/<link rel="canonical"[^>]*>/, '<meta name="robots" content="noindex">'));
+    for (const name of ['map', 'replays', 'level']) emit(name, files.index.replace(/<link rel="canonical"[^>]*>/, '<meta name="robots" content="noindex">'));
   },
 };
 
-// The strip that every Stay Put Games site shares, on the pages around the game.
+// The strip that every Stay Put Games site shares, with signing in and the account menu.
 const studioHeaderPlugin = {
   name: 'studio-header',
   transformIndexHtml: { order: 'pre', handler: html => html.includes('%STUDIO_HEADER%') ? html
@@ -77,6 +81,6 @@ const oldLinksPlugin = {
 };
 
 export default defineConfig({
-  plugins: [siteUrlPlugin, siteLinksPlugin, studioHeaderPlugin, crawlerFilesPlugin, pageFilesPlugin, oldLinksPlugin],
-  build: { rollupOptions: { input: ['index.html', 'home.html', 'play.html', 'maps.html', 'player.html', 'lists.html', 'list.html', 'privacy.html', 'admin.html', 'moved.html'] } },
+  plugins: [siteUrlPlugin, sharedPartsPlugin, studioHeaderPlugin, crawlerFilesPlugin, pageFilesPlugin, oldLinksPlugin],
+  build: { rollupOptions: { input: ['index.html', 'home.html', 'play.html', 'levels.html', 'player.html', 'lists.html', 'list.html', 'me.html', 'privacy.html', 'admin.html', 'moved.html'] } },
 });

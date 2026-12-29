@@ -138,7 +138,7 @@ for (const name of ['iPhone 13 landscape', 'iPhone 13']) {
       const buttons = [steering(page), ...['Jump', 'Retry', 'Edit'].map(name => page.getByRole('button', { name }))];
       await expectFitsScreen(page, playfield, buttons);
       await page.getByRole('button', { name: 'Edit' }).tap();
-      await expect(page.getByRole('textbox', { name: 'Page title' })).toBeVisible();
+      await expect(page.getByRole('textbox', { name: 'Level title' })).toBeVisible();
     });
   });
 }

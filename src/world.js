@@ -1,11 +1,38 @@
 // The starter map: pages that the blob really runs and jumps across, driven through the game's own engine.
 import { PLAYER, STEP, startGame, stepGame } from './engine.js';
-import { fromWire } from './format.js';
-import { TYPES, addLayer, cloneLevel, paintObject } from './level.js';
+import { fromWire, toWire } from './format.js';
+import { TYPES, addLayer, cloneLevel, emptyLevel, nextId, paintObject } from './level.js';
+import { ZONES } from './routes.js';
 import { beforeStep, openStage, watchStep } from './stage.js';
 
 const COASTING = 105, CLOSE = .05, LONGEST_RUN = 60;
 export const middle = stop => stop.x + .5;
+
+// The scenery for maps that come after the drawn zones: a floor with a low step under every other door.
+const PLAIN = { most: 8, first: 4, apart: 7, floor: 13, height: 17 };
+function plainZone(ids, sheet) {
+  const { first, apart, floor, height } = PLAIN, width = Math.max(32, first * 2 + (ids.length - 1) * apart + 1), stepped = i => i % 2 === 1;
+  const level = emptyLevel(width, height, `Sheet ${sheet}`, ['Scenery']), [layer] = level.layers, ground = nextId(level);
+  level.note = 'Still going? The paper hasn’t run out.';
+  const doorAt = i => first + i * apart;
+  for (let x = 0; x < width; x++) {
+    const raised = ids.some((_, i) => stepped(i) && Math.abs(x - doorAt(i)) <= 1);
+    for (let y = floor - Number(raised); y < height; y++) paintObject(level, layer.id, TYPES.BLOCK, x, y, ground);
+  }
+  const steps = ids.map((_, i) => i).filter(stepped);
+  return {
+    id: `sheet-${sheet}`, page: toWire(level), levels: ids.map((id, i) => ({ id, x: doorAt(i), y: floor - 1 - Number(stepped(i)) })),
+    jumps: { right: steps.map(i => doorAt(i) - 2.4), left: steps.map(i => doorAt(i) + 3.4) },
+  };
+}
+
+// The zones that the main game's maps are laid out on, for their IDs in order: the drawn ones first, then plain ones for the rest.
+export function zonesFor(ids, drawn = ZONES) {
+  const left = [...ids], zones = [];
+  for (const zone of drawn) if (left.length) zones.push({ ...zone, levels: zone.levels.slice(0, left.length).map(door => ({ ...door, id: left.shift() })) });
+  while (left.length) zones.push(plainZone(left.splice(0, PLAIN.most), zones.length + 1));
+  return zones;
+}
 
 // Each zone is a page of scenery with a line of doors. Its `jumps` say where the blob jumps on the way right and left.
 export function layoutWorld(zones) {

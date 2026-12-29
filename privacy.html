@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f7f0db">
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f3ebdc">
   <title>Privacy — Margin of Error</title>
   <meta name="description" content="What Margin of Error counts about how it’s played, and what it never records.">
   <link rel="canonical" href="%SITE_URL%/privacy">
@@ -12,17 +12,17 @@
 </head>
 <body>
   %STUDIO_HEADER%
-  <main class="maps privacy">
-    <header class="site"><a class="brand" href="/">Margin of Error<span>.</span></a><nav id="site-nav" class="site-nav" aria-label="Site">%SITE_LINKS%</nav></header>
+  %HEADER%
+  <main class="prose">
     <h1>Privacy</h1>
     <p>The game counts how it gets played, so we can see which levels are fun and where people get stuck. The counts don’t record who you are. There are no ads, and nothing is sold.</p>
 
     <h2>What is counted</h2>
     <ul>
-      <li>Which kind of page you open, such as the level map, the editor or someone’s map, and the website you came from.</li>
-      <li>Which starter levels you start, beat or leave, how many tries and how long they take, and what the blob died of.</li>
-      <li>Which editor tools and features you use, and whether you draw, beat and publish a page.</li>
-      <li>Whether you share something, copy someone’s map, or open the sign-in box, but not what you share.</li>
+      <li>Which kind of page you open, such as the main game, the editor or someone’s level, and the website you came from.</li>
+      <li>Which levels of the main game you start, beat or leave, how many tries and how long they take, and what the blob died of.</li>
+      <li>Which editor tools and features you use, and whether you draw, beat and publish a level.</li>
+      <li>Whether you share something, copy someone’s level, or open the sign-in box, but not what you share.</li>
       <li>Whether you’re signed in, whether the game has saved anything in this browser before, and whether you play by keyboard, touch or controller.</li>
       <li>Your kind of browser and device, screen size, language and time zone.</li>
       <li>Whether something broke, and where in the game’s code.</li>
@@ -31,7 +31,7 @@
     <h2>What is never counted</h2>
     <ul>
       <li>Your email address or player name, or anyone else’s.</li>
-      <li>What you draw or write, which player’s map you open, or what is in a replay.</li>
+      <li>What you draw or write, which player’s level you open, or what is in a replay.</li>
       <li>Your screen. Nothing is recorded.</li>
     </ul>
     <p>Counts aren’t tied to your account, even when you’re signed in.</p>
@@ -40,17 +40,17 @@
     <p><a href="https://posthog.com/privacy">PostHog</a> keeps them, in the US. Counting uses no cookies. To tell how many people play each day, PostHog mixes your IP address and browser into a code that changes every day. It doesn’t keep the IP address.</p>
 
     <h2>If you sign in</h2>
-    <p>You don’t need an account to play or draw. If you make one, <a href="https://clerk.com/legal/privacy">Clerk</a> keeps your email address and uses cookies to keep you signed in. <a href="https://www.convex.dev/legal/privacy">Convex</a> keeps your player name, pages, map permissions, credits, lists, posted times and online replays. Sending a replay to a player gives that player access. Anyone with a link made using Copy link can watch it. Replays include the level and every attempt.</p>
-    <p>We can see, use and show everything saved in your account, private pages included. So don’t use your real name. The <a href="https://www.stayputgames.com/terms">terms of use</a> say more.</p>
+    <p>You don’t need an account to play or draw. If you make one, <a href="https://clerk.com/legal/privacy">Clerk</a> keeps your email address and uses cookies to keep you signed in. <a href="https://www.convex.dev/legal/privacy">Convex</a> keeps your player name, levels, level permissions, credits, lists, posted times and online replays. Sending a replay to a player gives that player access. Anyone with a link made using Copy link can watch it. Replays include the level and every attempt.</p>
+    <p>We can see, use and show everything saved in your account, private levels included. So don’t use your real name. The <a href="https://www.stayputgames.com/terms">terms of use</a> say more.</p>
     <p>We also keep private backups of everything in your account, including your email address, so it can be recovered if something goes wrong. We keep a rolling history of the newest 90. A new backup is made on nights when something has changed, and once there are 90, each new one replaces the oldest. Anything you delete stays in older backups until they’re replaced.</p>
 
-    <p>Anyone can search for your public player name and see your published maps, lists and replays. Posting a leaderboard time sends the winning attempt for verification and makes your name and best time public. It doesn’t publish the replay.</p>
-    <p>People you share a draft with can play and copy it. Editors can change it. While you edit together, other active editors on the same draft can see your public player name. The activity signal expires after 90 seconds. Owners can also publish it, manage access, add credits and move it to Trash. Owners can restore a deleted map for 30 days and recover the most recent published version. Removing access stops future updates. It can’t take back copies.</p>
-    <p>Published maps show their owners and anyone they credit. A credit puts the map on your public profile without giving you access to the draft.</p>
-    <p>The account also works in other <a href="https://www.stayputgames.com">Stay Put Games</a>. You can delete it on <a href="https://www.stayputgames.com/account">your account page</a>. That deletes your name, private pages, lists, replays and times here. Published maps stay online without your name or the changes you hadn’t published, and pages you shared stay with the people you shared them with.</p>
+    <p>Anyone can search for your public player name and see your published levels, lists and replays. Posting a leaderboard time sends the winning attempt for verification and makes your name and best time public. It doesn’t publish the replay.</p>
+    <p>People you share a draft with can play and copy it. Editors can change it. While you edit together, other active editors on the same draft can see your public player name. The activity signal expires after 90 seconds. Owners can also publish it, manage access, add credits and move it to Trash. Owners can restore a deleted level for 30 days and recover the most recent published version. Removing access stops future updates. It can’t take back copies.</p>
+    <p>Published levels show their owners and anyone they credit. A credit puts the level on your public profile without giving you access to the draft.</p>
+    <p>The account also works in other <a href="https://www.stayputgames.com">Stay Put Games</a>. You can delete it on <a href="https://www.stayputgames.com/account">your account page</a>. That deletes your name, private levels, lists, replays and times here. Published levels stay online without your name or the changes you hadn’t published, and levels you shared stay with the people you shared them with.</p>
 
     <h2>What stays in this browser</h2>
-    <p>The levels you’ve finished, your last 50 replays and any you’ve starred, the pages you’ve drawn and who signed in here last. Starring a replay keeps it here without uploading it. Clearing site data removes your local replays.</p>
+    <p>The levels you’ve finished, your last 50 replays and any you’ve starred, the levels you’ve drawn, and who signed in here last with their player name. Starring a replay keeps it here without uploading it. Clearing site data removes your local replays.</p>
 
     <h2>Why there’s no pop-up to answer</h2>
     <p>The counts use no cookies, keep nothing in your browser and don’t say who you are. If you’d still rather not be counted, turn on Global Privacy Control or Do Not Track in your browser, and nothing is sent.</p>
@@ -60,5 +60,6 @@
     <p>Write to <a href="mailto:privacy@stayputgames.com">privacy@stayputgames.com</a>.</p>
     <p>Updated December 28, 2026</p>
   </main>
+  %FOOTER%
   <script type="module" src="/src/privacy.js"></script>
 </body></html>

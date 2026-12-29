@@ -6,22 +6,21 @@ import { openMyLists } from './list-data.js';
 import { followUser, openSession, signIn } from './session.js';
 
 const dialog = document.createElement('dialog');
-dialog.className = 'list-dialog panel map-code-dialog';
 dialog.setAttribute('aria-labelledby', 'list-heading');
 dialog.innerHTML = `
   <h2 id="list-heading">Add to list</h2>
-  <p id="list-map" class="small"></p>
+  <p id="list-map"></p>
   <ul id="my-lists" class="my-lists"></ul>
-  <form id="new-list" class="new-list details" hidden><label>New list<input id="list-name" maxlength="60" autocomplete="off" placeholder="Give it a name" required></label></form>
-  <p id="list-status" class="small" role="status"></p>
+  <form id="new-list" class="new-list" hidden><label class="field">New list<input id="new-list-name" maxlength="60" autocomplete="off" placeholder="Give it a name" required></label></form>
+  <p id="list-status" role="status"></p>
   <form method="dialog" class="actions">
-    <button class="make">Close</button>
-    <button type="button" id="list-sign-in" class="make mode play-cta" hidden>Sign in</button>
-    <button form="new-list" id="create-list" class="make mode play-cta" hidden>Make list</button>
+    <button>Close</button>
+    <button type="button" id="list-sign-in" class="primary" hidden>Sign in</button>
+    <button form="new-list" id="create-list" class="primary" hidden>Make list</button>
   </form>`;
-(document.querySelector('.maps') ?? document.body).append(dialog);
+document.body.append(dialog);
 
-const $ = id => document.getElementById(id);
+const $ = id => dialog.querySelector(`#${id}`);
 const status = $('list-status'), rows = $('my-lists'), form = $('new-list'), create = $('create-list'), signInButton = $('list-sign-in');
 // Signing in can leave this site and come back, and then the dialog opens again for the same map.
 const WANTED = 'margin-of-error:add-to-list';
@@ -57,7 +56,7 @@ export async function showAddToList(wanted) {
   try {
     mine = await openMyLists();
     signInButton.hidden = !!mine;
-    if (!mine) { status.textContent = 'Sign in to make lists of maps, your own and other people’s.'; return; }
+    if (!mine) { status.textContent = 'Sign in to make lists of levels, your own and other people’s.'; return; }
     rows.replaceChildren(...(await mine.ask('around', { page: map.page })).map(row));
     form.hidden = create.hidden = false;
     status.textContent = '';
@@ -66,13 +65,13 @@ export async function showAddToList(wanted) {
 
 form.addEventListener('submit', async event => {
   event.preventDefault();
-  const name = $('list-name').value.trim();
+  const name = $('new-list-name').value.trim();
   create.disabled = true;
   status.textContent = 'Making the list…';
   try {
     const address = await mine.change('create', { name, page: map.page });
     rows.prepend(row({ address, name, has: true, published: false }));
-    $('list-name').value = '';
+    $('new-list-name').value = '';
     status.textContent = `Added to “${name}”. Only you can see it until you publish it.`;
   } catch (error) { failed('make list'); status.textContent = errorText(error); }
   create.disabled = false;
