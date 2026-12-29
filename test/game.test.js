@@ -14,12 +14,11 @@ const builtIn = ZONES.flatMap(({ levels }) => levels.map(({ id }) => id)), [firs
 const refuses = (promise, message) => assert.rejects(promise, error => message.test(String(error.data ?? error.message)));
 
 function start() {
-  process.env.OWNER_ID = 'user_owner';
-  const guest = convexTest(schema, modules), as = subject => guest.withIdentity({ subject, tokenIdentifier: `https://clerk.test|${subject}` });
+  const guest = convexTest(schema, modules), as = (subject, roles) => guest.withIdentity({ subject, tokenIdentifier: `https://clerk.test|${subject}`, roles });
   const save = (player, page, name, base = 0) => player.mutation(maps.save, { page, data: packLevel({ ...sampleLevel(), name }).buffer, base, beaten: true });
   const publish = async (player, page, name, maker) => { const { revision } = await save(player, page, name); await player.mutation(maps.publish, { page, revision, maker }); };
   const order = async () => (await guest.query(game.levels)).map(({ id }) => id);
-  return { guest, owner: as('user_owner'), ada: as('ada'), save, publish, order };
+  return { guest, owner: as('user_owner', ['admin']), ada: as('ada'), save, publish, order };
 }
 
 test('only the site’s owner changes the main game', async () => {
