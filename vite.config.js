@@ -61,7 +61,7 @@ const studioHeaderPlugin = {
   name: 'studio-header',
   transformIndexHtml: { order: 'pre', handler: html => html.includes('%STUDIO_HEADER%') ? html
     .replace('%STUDIO_HEADER%', '<stay-put-header role="navigation" aria-label="Stay Put Games"><a href="https://www.stayputgames.com/">Stay Put Games</a></stay-put-header>')
-    .replace('</head>', '  <link rel="stylesheet" href="https://www.stayputgames.com/header/header.css">\n</head>') : html },
+    .replace('</head>', '  <link rel="stylesheet" href="https://www.stayputgames.com/header/header.css">\n  <script async type="module" src="https://www.stayputgames.com/header/header.js"></script>\n</head>') : html },
 };
 
 // Sends links that open at another address on their way before the page shows.

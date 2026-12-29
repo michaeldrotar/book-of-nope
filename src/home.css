@@ -20,13 +20,7 @@ section{padding-top:calc(var(--rule) * 4)}
 canvas{display:block;width:100%}
 .sheet{position:relative;overflow:hidden;background:var(--paper);border:1px solid #968875;border-radius:2px 1px 4px 2px;box-shadow:3px 4px 0 #c6baa3}
 
-/* As wide as the sign-in button, which arrives a little later. */
-.account{display:flex;align-items:center;justify-content:flex-end;min-height:var(--rule);min-width:78px}
-.account .sign-in{padding:0 6px;border:0;background:none;color:var(--blue);font:inherit;font-size:27px;white-space:nowrap;cursor:pointer}
-.account .sign-in:hover{text-decoration:underline 2px;text-underline-offset:4px}
-.account .sign-in:disabled{color:var(--soft);cursor:default;text-decoration:none}
-.account-button{width:28px;height:28px}
-/* The top of every page: the name, the rest of the site, and who is signed in. */
+/* The top of every page: the name and the rest of the site. */
 .site{display:flex;align-items:center;justify-content:flex-end;gap:0 20px;min-height:calc(var(--rule) * 3);padding:calc(var(--rule) * .5) 0}
 .brand{margin-right:auto;color:var(--ink);font-size:36px;line-height:calc(var(--rule) * 2);text-decoration:none;white-space:nowrap}.brand span{color:var(--red)}
 .site-nav{display:flex;flex-wrap:wrap;gap:0 20px;font-size:24px;white-space:nowrap}

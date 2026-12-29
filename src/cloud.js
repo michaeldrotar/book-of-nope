@@ -5,10 +5,9 @@ import { unpackLevel } from './format.js';
 // What to tell the player when a request fails. The database's own refusals say why.
 export const errorText = ({ data }) => data?.later ?? (typeof data === 'string' ? data : 'That didn’t work. Check your connection and try again.');
 
-const { VITE_CONVEX_URL, VITE_CLERK_PUBLISHABLE_KEY } = import.meta.env;
-export const databaseUrl = VITE_CONVEX_URL, signInKey = VITE_CLERK_PUBLISHABLE_KEY;
-// Accounts, publishing and the gallery appear once both services are set up. Without them the game works for guests alone.
-export const cloudReady = !!(databaseUrl && signInKey);
+export const databaseUrl = import.meta.env.VITE_CONVEX_URL;
+// Accounts, publishing and the gallery appear once there is a database. Without it the game works for guests alone.
+export const cloudReady = !!databaseUrl;
 
 export const read = cloudReady ? new ConvexHttpClient(databaseUrl) : null;
 export const openMap = ({ data, ...map }) => ({ ...map, level: unpackLevel(new Uint8Array(data)) });

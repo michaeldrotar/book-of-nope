@@ -1,36 +1,18 @@
-// Who is signed in, on every page. Clerk loads in the background, so pages show up without waiting for it.
+// Who is signed in, on every page. It loads in the background, so pages show up without waiting for it.
 import './profile.css';
 import { api } from '../convex/_generated/api.js';
 import { pageAt } from './routes.js';
 import { ConvexHttpClient } from 'convex/browser';
 import { failed, setSignedIn, track } from './analytics.js';
-import { cloudReady, databaseUrl, errorText, playerLink, signInKey } from './cloud.js';
+import { cloudReady, databaseUrl, errorText, playerLink } from './cloud.js';
 
 const ACCOUNT = 'margin-of-error:account';
 // The player who was signed in here last, for what shows before Clerk has loaded.
 export const lastPlayer = () => cloudReady ? localStorage.getItem(ACCOUNT) : null;
 
-function script(src, attributes = {}) {
-  return new Promise((resolve, reject) => {
-    const tag = document.createElement('script');
-    Object.assign(tag, { src, async: true, crossOrigin: 'anonymous', onload: resolve, onerror: () => reject(new Error('Sign-in could not load.')) });
-    for (const [name, value] of Object.entries(attributes)) tag.setAttribute(name, value);
-    document.head.append(tag);
-  });
-}
-
-async function loadClerk() {
-  // The key names the address that serves Clerk for this site.
-  const site = `https://${atob(signInKey.split('_')[2]).slice(0, -1)}/npm/@clerk`;
-  await Promise.all([
-    script(`${site}/ui@1/dist/ui.browser.js`),
-    script(`${site}/clerk-js@6/dist/clerk.browser.js`, { 'data-clerk-publishable-key': signInKey }),
-  ]);
-  await window.Clerk.load({ ui: { ClerkUI: window.__internal_ClerkUICtor }, afterSignOutUrl: location.pathname });
-  return window.Clerk;
-}
-let session;
-export const openSession = () => session ??= loadClerk();
+// Every Stay Put Games site signs in through this script. The strip at the top of a page uses it too, so Clerk loads once.
+const loadStudio = () => import(/* @vite-ignore */ 'https://www.stayputgames.com/account/session.js');
+export const openSession = async () => (await loadStudio()).openSession();
 
 // Asks and changes things as the signed-in player, with one file's worth of the database's `functions`. Gives null when nobody is signed in.
 export async function openAs(functions) {
@@ -62,18 +44,31 @@ export function followUser(clerk, onUser) {
 // `from` is what the player was doing.
 export async function signIn(from) {
   track('sign_in_opened', { from });
-  const clerk = await openSession();
-  clerk.openSignIn({ withSignUp: true, fallbackRedirectUrl: location.href, signUpFallbackRedirectUrl: location.href });
+  (await loadStudio()).signIn();
 }
 
+// Pages without the strip have a button of their own.
 let accountButton;
 export async function linkOwnPage() {
-  const clerk = await openSession(), mine = await openAs(api.maps);
-  const profile = await mine?.ask('myProfile');
-  const item = (label, glyph, onClick) => ({ label, onClick, mountIcon: icon => { icon.textContent = glyph; icon.ariaHidden = 'true'; }, unmountIcon() {} });
-  const items = [item(profile ? 'Change player name' : 'Set player name', '✎', () => chooseName(profile?.name))];
-  if (profile) items.push(item('Your player page', '↗', () => location.assign(playerLink(profile.address))));
-  clerk.mountUserButton(accountButton, { customMenuItems: items });
+  const profile = await (await openAs(api.maps))?.ask('myProfile');
+  const items = [[profile ? 'Change player name' : 'Set player name', '✎', () => chooseName(profile?.name)]];
+  if (profile) items.push(['Your player page', '↗', playerLink(profile.address)]);
+  if (!accountButton) return addToStrip(items);
+  const customMenuItems = items.map(([label, glyph, action]) => ({
+    label, onClick: typeof action === 'string' ? () => location.assign(action) : action,
+    mountIcon: icon => { icon.textContent = glyph; icon.ariaHidden = 'true'; }, unmountIcon() {},
+  }));
+  (await openSession()).mountUserButton(accountButton, { customMenuItems });
+}
+function addToStrip(items) {
+  const strip = document.querySelector('stay-put-header');
+  for (const old of strip.querySelectorAll('[slot=menu]')) old.remove();
+  strip.append(...items.map(([label, , action]) => {
+    const item = document.createElement(typeof action === 'string' ? 'a' : 'button');
+    item.slot = 'menu'; item.textContent = label;
+    if (typeof action === 'string') item.href = action; else { item.type = 'button'; item.onclick = action; }
+    return item;
+  }));
 }
 
 export function chooseName(name = '', onSaved) {
@@ -111,30 +106,37 @@ export function chooseName(name = '', onSaved) {
   dialog.showModal();
 }
 
-// Fills `place` with a sign-in button, or the account button of whoever is signed in.
+// Fills `place` with a sign-in button, or the account button of whoever is signed in. Pages with the strip have those in it instead.
 export async function showAccount(place) {
   setSignedIn(!!lastPlayer());
   if (!cloudReady) return;
-  const button = document.createElement('button'), account = document.createElement('div');
-  button.type = 'button'; button.className = 'sign-in'; button.textContent = 'Sign in'; button.disabled = true;
-  account.className = 'account-button'; accountButton = account;
-  const show = user => { button.hidden = !!user; account.hidden = !user; };
+  const show = place ? addButton(place) : () => {};
   show(lastPlayer());
-  button.addEventListener('click', () => signIn('button'));
-  place.append(button, account);
+  const remember = user => {
+    show(user); setSignedIn(!!user);
+    if (user && user !== lastPlayer()) track('signed_in');
+    if (user) localStorage.setItem(ACCOUNT, user); else localStorage.removeItem(ACCOUNT);
+  };
   try {
+    // The game opens the pages of whoever this says, so there Clerk always confirms it.
+    if (!place && !lastPlayer() && !(await loadStudio()).maySignedIn()) return remember(null);
     const clerk = await openSession();
-    button.disabled = false;
     followUser(clerk, user => {
-      show(user); setSignedIn(!!user);
-      if (user && user !== lastPlayer()) track('signed_in');
-      if (user) localStorage.setItem(ACCOUNT, user); else localStorage.removeItem(ACCOUNT);
+      remember(user);
       // Mount once the name action is ready so an early click opens the full menu.
-      if (user) linkOwnPage().catch(() => clerk.mountUserButton(account));
+      if (user) linkOwnPage().catch(() => { if (place) clerk.mountUserButton(accountButton); });
     });
   } catch {
     failed('load sign-in');
     show(null);
-    button.title = 'Sign-in could not load. Reload the page to try again.';
   }
+}
+function addButton(place) {
+  const button = document.createElement('button');
+  accountButton = document.createElement('div');
+  button.type = 'button'; button.className = 'sign-in'; button.textContent = 'Sign in';
+  accountButton.className = 'account-button';
+  button.addEventListener('click', () => signIn('button').catch(() => { button.textContent = 'Couldn’t load. Try again'; }));
+  place.append(button, accountButton);
+  return user => { button.hidden = !!user; accountButton.hidden = !user; };
 }

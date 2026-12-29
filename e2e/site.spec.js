@@ -33,7 +33,7 @@ for (const [screen, use] of Object.entries({ 'a wide screen': { viewport: { widt
       for (const path of [...PAGES, ...GAMES]) {
         await test.step(path, async () => {
           await page.goto(site() + path);
-          await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeInViewport({ ratio: 1 });
+          await expect(page.getByRole(PAGES.includes(path) && path !== '/play' ? 'link' : 'button', { name: 'Sign in', exact: true })).toBeInViewport({ ratio: 1 });
           if (GAMES.includes(path) && screen !== 'a wide screen') await page.getByRole('button', { name: 'Menu' }).click();
           await expectLinks(page);
         });

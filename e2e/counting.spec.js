@@ -18,7 +18,7 @@ function takeEvents(request, response) {
   });
 }
 base.beforeAll(async ({}, testInfo) => {
-  const options = { logLevel: 'silent', define: { 'import.meta.env.VITE_POSTHOG_KEY': '"test-key"' }, build: { outDir: testInfo.outputPath('site') } };
+  const options = { logLevel: 'silent', define: { 'import.meta.env.VITE_POSTHOG_KEY': '"test-key"', 'import.meta.env.VITE_CONVEX_URL': '""' }, build: { outDir: testInfo.outputPath('site') } };
   await build(options);
   const ingest = { name: 'ingest', configurePreviewServer: ({ middlewares }) => { middlewares.use('/ingest', takeEvents); } };
   site = await preview({ ...options, plugins: [ingest], preview: { host: '127.0.0.1', port: 0, allowedHosts: true } });

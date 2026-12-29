@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { build, preview } from 'vite';
+import { CLERK } from './stand-in.js';
 import { packLevel, parseLevel, stringifyLevel, toWire } from '../src/format.js';
 import { TYPES, addLayer, emptyLevel, paintObject, paintTrigger } from '../src/level.js';
 
@@ -21,8 +22,7 @@ const level = publishedLevel();
 // The site is built for services that don't exist, so the answers for a published map come from here.
 let server, site;
 test.beforeAll(async ({}, testInfo) => {
-  const settings = { VITE_CONVEX_URL: 'http://127.0.0.1:9', VITE_CLERK_PUBLISHABLE_KEY: `pk_test_${btoa('clerk.invalid$')}` };
-  const define = Object.fromEntries(Object.entries(settings).map(([name, value]) => [`import.meta.env.${name}`, JSON.stringify(value)]));
+  const define = { 'import.meta.env.VITE_CONVEX_URL': JSON.stringify('http://127.0.0.1:9') };
   const options = { logLevel: 'silent', define, build: { outDir: testInfo.outputPath('site') } };
   await build(options);
   server = await preview({ ...options, preview: { host: '127.0.0.1', port: 0 } });
@@ -30,7 +30,7 @@ test.beforeAll(async ({}, testInfo) => {
 });
 test.afterAll(() => server?.close());
 test.beforeEach(async ({ page }) => {
-  await page.route('https://clerk.invalid/**', route => route.abort());
+  await page.route(CLERK, route => route.abort());
   await page.route('http://127.0.0.1:9/**', route => {
     const { path, args: [{ page: id }] } = route.request().postDataJSON();
     const data = { $bytes: Buffer.from(packLevel(level)).toString('base64') };

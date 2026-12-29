@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { screenful, standIn } from './stand-in.js';
+import { CLERK, screenful, standIn } from './stand-in.js';
 
 // test/admin.test.js covers who the real database answers, and what it changes.
 const LIMITS = { maps: 200, lists: 50, replays: 200, bytes: 20 * 1024 * 1024 };
@@ -24,7 +24,7 @@ const site = standIn(test, {
 test.beforeEach(async ({ context }) => {
   ada = { ...none, id: 'ada', address: '7WHD2XQ-ada', name: 'Ada', maps: 3, published: 1, lists: 1, bytes: 4000 }; paused = false;
   // Stands in for Clerk, with someone signed in.
-  await context.route('https://clerk.test/**', route => route.fulfill({ contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' }, body: `window.Clerk = {
+  await context.route(CLERK, route => route.fulfill({ contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' }, body: `window.Clerk = {
     user: { id: 'user_owner' }, session: { getToken: async () => 'e30.e30.e30' }, async load() {}, addListener() {}, mountUserButton() {},
   };` }));
 });
