@@ -12,29 +12,25 @@ const id = name => name.padEnd(10, '0'), paginationOpts = { numItems: 24, cursor
 const refuses = (promise, message) => assert.rejects(promise, error => message.test(String(error.data?.later ?? error.data ?? error.message)));
 
 function setUp() {
-  process.env.OWNER_ID = 'user_owner';
-  const guest = convexTest(schema, modules), as = subject => guest.withIdentity({ subject, tokenIdentifier: `https://clerk.test|${subject}` });
+  const guest = convexTest(schema, modules), as = (subject, roles) => guest.withIdentity({ subject, tokenIdentifier: `https://clerk.test|${subject}`, roles });
   const revisions = {};
   const save = async (player, name, title = name) => { ({ revision: revisions[name] } = await player.mutation(maps.save, { page: id(name), data: packLevel(strollLevel(title)).buffer, base: revisions[name] ?? 0, beaten: true })); };
   const publish = async (player, name, maker) => { await save(player, name); await player.mutation(maps.publish, { page: id(name), revision: revisions[name], maker }); };
   const find = async address => owner.query(admin.player, { address });
-  const owner = as('user_owner');
-  return { guest, owner, ada: as('ada'), ben: as('ben'), save, publish, find };
+  const owner = as('user_owner', ['admin']);
+  return { guest, owner, ada: as('ada'), moderator: as('cam', ['moderator']), ben: as('ben'), save, publish, find };
 }
 
 test('only the owner gets an answer', async () => {
-  const { guest, owner, ada, save, find } = setUp();
+  const { guest, owner, ada, moderator, save, find } = setUp();
   await save(ada, 'ada1');
   const [{ id: player, address }] = (await owner.query(admin.players, { sort: 'newest', paginationOpts })).page;
   const asks = as => [
     as.query(admin.overview), as.query(admin.players, { sort: 'newest', paginationOpts }), as.query(admin.player, { address }), as.mutation(admin.pause, { paused: true }),
     as.mutation(admin.block, { player, hide: true }), as.mutation(admin.unblock, { player }), as.mutation(admin.takeDown, { kind: 'map', address: id('ada1') }),
   ];
-  for (const as of [guest, ada]) for (const ask of asks(as)) await refuses(ask, /only for the site’s owner/);
+  for (const as of [guest, ada, moderator]) for (const ask of asks(as)) await refuses(ask, /only for the site’s owner/);
   assert.equal((await find(address)).blockedAt, null);
-  // Without the setting there is no owner, rather than everyone being one.
-  delete process.env.OWNER_ID;
-  for (const as of [guest, owner, ada]) await refuses(as.query(admin.overview), /only for the site’s owner/);
 });
 
 test('the owner sees every player, but nothing that is private to them', async () => {

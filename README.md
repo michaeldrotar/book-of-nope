@@ -101,7 +101,7 @@ Choose **Look inside** in the **⋯** menu of a published level to see how it wa
 
 - A blocked player can’t save, publish or upload. They can still play, and open, unpublish or delete what they have.
 - **Pause all saving** stops saves for everyone. Work stays on each player’s device and is sent once saving resumes.
-- The server knows the owner by the ID that Clerk gave their account, in the Convex setting `OWNER_ID`. Set it with `npx convex env set OWNER_ID <id>`. Without it, nobody gets in.
+- The server knows the owner by the `admin` role of their Clerk account, which works on [every Stay Put Games site](https://github.com/michaeldrotar/stay-put-games#roles).
 
 An account holds up to 200 levels, 50 lists, 200 replays and 20 MB in all. It can make 120 changes a minute and 2,000 a day, check 10 replays a minute and 100 a day, and send 20 MB a day. [convex/usage.js](convex/usage.js) sets these limits and counts what each account holds. Anything that adds, replaces or removes something a player owns has to call `track` there. [convex/admin.js](convex/admin.js) answers the page.
 

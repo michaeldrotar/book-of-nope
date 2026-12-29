@@ -4,7 +4,7 @@ import { v } from 'convex/values';
 import { internal } from './_generated/api.js';
 import { internalMutation, mutation, query } from './_generated/server.js';
 import { findList, takeOffline as takeListOffline } from './lists.js';
-import { clearLive, fail, findLinkedMap, findLinkedPlayer, mapAddress, takeOffline as takeMapOffline } from './maps.js';
+import { clearLive, currentPlayer, fail, findLinkedMap, findLinkedPlayer, mapAddress, takeOffline as takeMapOffline } from './maps.js';
 import { findReplay, removeReplay } from './replays.js';
 import { isSiteOwner } from './siteOwner.js';
 import { LIMITS, findUsage, isPaused, recount, track } from './usage.js';
@@ -19,12 +19,12 @@ async function requireOwner(ctx) {
 }
 export const forOwner = handler => async (ctx, args) => { await requireOwner(ctx); return handler(ctx, args); };
 
-const isSelf = player => isSiteOwner({ subject: player.token.split('|').at(-1) });
+const selfOf = async ctx => (await currentPlayer(ctx))._id;
 const NO_USAGE = { maps: 0, published: 0, lists: 0, publishedLists: 0, replays: 0, bytes: 0, fullness: 0 };
-const describe = (player, { maps, published, lists, publishedLists, replays, bytes } = NO_USAGE) => {
+const describe = (self, player, { maps, published, lists, publishedLists, replays, bytes } = NO_USAGE) => {
   const counts = { maps, published, lists, publishedLists, replays, bytes };
   return {
-    id: player._id, address: addressFor(player.addressKey, player.name ?? ''), name: player.name ?? null, you: isSelf(player), joinedAt: player._creationTime, blockedAt: player.blockedAt ?? null,
+    id: player._id, address: addressFor(player.addressKey, player.name ?? ''), name: player.name ?? null, you: player._id === self, joinedAt: player._creationTime, blockedAt: player.blockedAt ?? null,
     ...counts, near: Object.keys(LIMITS).filter(name => counts[name] >= LIMITS[name] * NEAR),
   };
 };
@@ -53,13 +53,14 @@ export const overview = query({
 export const players = query({
   args: { sort: v.union(v.literal('fullest'), v.literal('newest'), v.literal('blocked')), paginationOpts: paginationOptsValidator },
   handler: forOwner(async (ctx, { sort, paginationOpts }) => {
+    const self = await selfOf(ctx);
     if (sort === 'fullest') {
       const result = await ctx.db.query('usage').withIndex('by_fullness').order('desc').paginate(paginationOpts);
-      return { ...result, page: await Promise.all(result.page.map(async usage => describe(await ctx.db.get('players', usage.owner), usage))) };
+      return { ...result, page: await Promise.all(result.page.map(async usage => describe(self, await ctx.db.get('players', usage.owner), usage))) };
     }
     const all = ctx.db.query('players');
     const result = await (sort === 'blocked' ? all.withIndex('by_blockedAt', q => q.gt('blockedAt', 0)) : all).order('desc').paginate(paginationOpts);
-    return { ...result, page: await Promise.all(result.page.map(async player => describe(player, await findUsage(ctx, player._id) ?? undefined))) };
+    return { ...result, page: await Promise.all(result.page.map(async player => describe(self, player, await findUsage(ctx, player._id) ?? undefined))) };
   }),
 });
 
@@ -73,7 +74,7 @@ export const player = query({
     const [maps, lists, replays] = [await owned('maps'), await owned('lists'), await owned('replays')];
     const hidden = maps.filter(({ live }) => !live);
     return {
-      ...describe(found, await findUsage(ctx, found._id) ?? undefined), limits: LIMITS, account: found.token.split('|').at(-1),
+      ...describe(await selfOf(ctx), found, await findUsage(ctx, found._id) ?? undefined), limits: LIMITS, account: found.token.split('|').at(-1),
       publicMaps: maps.filter(({ live }) => live).map(map => ({ address: mapAddress(map), title: map.live.title, publishedAt: map.publishedAt, bytes: map.live.size ?? 0 })),
       privateMaps: { count: hidden.length, bytes: hidden.reduce((total, { size = 0 }) => total + size, 0) },
       publicLists: lists.filter(({ publishedAt }) => publishedAt).map(({ addressKey, name, maps, publishedAt }) => ({ address: addressFor(addressKey, name), title: name, count: maps.length, publishedAt })),
@@ -115,7 +116,7 @@ export const block = mutation({
   args: { player: v.id('players'), hide: v.boolean() },
   handler: forOwner(async (ctx, { player: id, hide }) => {
     const found = await ctx.db.get('players', id) ?? fail('No such player.');
-    if (isSelf(found)) fail('You can’t block yourself.');
+    if (id === await selfOf(ctx)) fail('You can’t block yourself.');
     await ctx.db.patch('players', id, { blockedAt: found.blockedAt ?? Date.now() });
     if (hide) await hideSome(ctx, id);
   }),

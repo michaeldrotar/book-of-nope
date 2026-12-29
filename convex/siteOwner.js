@@ -1,2 +1,2 @@
-// The Convex setting OWNER_ID holds the ID that Clerk gave the site's owner. Without it, nobody is the owner.
-export const isSiteOwner = identity => !!process.env.OWNER_ID && identity?.subject === process.env.OWNER_ID;
+// The site's owner has `admin` among the roles that Clerk keeps for their account and signs into their pass. Every Stay Put Games site shares those roles.
+export const isSiteOwner = identity => Array.isArray(identity?.roles) && identity.roles.includes('admin');
