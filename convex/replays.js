@@ -88,7 +88,7 @@ export const beginTime = internalMutation({
 
 async function boardFor(ctx, page) {
   const id = page.startsWith('starter:') && page.slice(8), map = id ? await findLevel(ctx, id) : await findMap(ctx, page);
-  // Until the owner brings the main game into their account, its maps are the ones that come with the site.
+  // While the owner has no maps in the main game, its maps are the ones that come with the site.
   if (id && !map && isBuiltIn(id) && !await isSetUp(ctx)) return { board: page, gameplay: await gameplayPrint(starterLevel(id)) };
   if (!map?.live) fail(id ? 'That level isn’t in the main game.' : 'This level isn’t published.');
   const level = unpackLevel(new Uint8Array(await bodyOf(ctx, map.live.body)));

@@ -1,5 +1,5 @@
-// The main game's maps. The database has them once the site's owner has brought them into their account. Until then, or when it can't
-// be reached, the ones that come with the site are there instead.
+// The main game's maps, which are the site's owner's. When the owner has none in the game, or the database can't be reached, the ones
+// that come with the site are there instead.
 import { api } from '../convex/_generated/api.js';
 import { read } from './cloud.js';
 import { unpackLevel } from './format.js';

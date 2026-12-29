@@ -2,19 +2,14 @@
 import { v } from 'convex/values';
 import { mutation, query } from './_generated/server.js';
 import { addressFor } from '../src/addresses.js';
-import { packLevel, unpackLevel } from '../src/format.js';
-import { ZONES } from '../src/routes.js';
-import { starterLevel } from '../src/starters.js';
-import { newPageId } from '../src/sync.js';
-import { newKey } from './addresses.js';
+import { unpackLevel } from '../src/format.js';
 import { forOwner } from './admin.js';
 import { allLevels, findLevel, isSetUp } from './levels.js';
-import { bodyOf, currentPlayer, fail, findMap, fingerprint, mapAddress, requireWriter } from './maps.js';
-import { track } from './usage.js';
+import { bodyOf, currentPlayer, fail, findMap, mapAddress, requireWriter } from './maps.js';
 
 const MOST = 50;
 
-// The published version of every map in the game, in order. An empty list means that the game is still the one that comes with the site.
+// The published version of every map in the game, in order. An empty list means that the game is the one that comes with the site.
 export const levels = query({
   args: {},
   handler: async ctx => Promise.all((await allLevels(ctx).collect()).map(async ({ level, live }) => {
@@ -23,7 +18,7 @@ export const levels = query({
   })),
 });
 
-// One map of the game. `setUp` says whether the ones that come with the site still count.
+// One map of the game. `setUp` says whether the game has any, or is the one that comes with the site.
 export const level = query({
   args: { level: v.string() },
   handler: async (ctx, { level }) => {
@@ -43,27 +38,6 @@ export const manage = query({
   }),
 });
 
-// Copies the maps that come with the site into the owner's account, where they are edited and published like any other.
-export const setUp = mutation({
-  args: {},
-  handler: forOwner(async ctx => {
-    const player = await requireWriter(ctx);
-    if (await isSetUp(ctx)) return;
-    let bytes = 0;
-    const ids = ZONES.flatMap(zone => zone.levels.map(({ id }) => id));
-    for (const [place, id] of ids.entries()) {
-      const level = starterLevel(id), data = packLevel(level).buffer, print = await fingerprint(data), size = data.byteLength;
-      const [draft, body] = [await ctx.db.insert('bodies', { data }), await ctx.db.insert('bodies', { data })];
-      await ctx.db.insert('maps', {
-        owner: player._id, page: newPageId(), title: level.name, draft, print, revision: 1, beaten: true, size,
-        live: { title: level.name, body, print, size }, publishedAt: Date.now(), addressKey: await newKey(ctx, 'maps'), level: id, place,
-      });
-      bytes += size * 2;
-    }
-    await track(ctx, player._id, { maps: ids.length, published: ids.length, bytes });
-  }),
-});
-
 const renumber = async (ctx, maps) => { for (const [place, map] of maps.entries()) if (map.place !== place) await ctx.db.patch('maps', map._id, { place }); };
 
 export const add = mutation({
@@ -73,12 +47,11 @@ export const add = mutation({
     if (!map?.live || map.owner !== player._id) fail('Choose one of your own published levels.');
     if (map.level) return;
     if (inGame.length >= MOST) fail(`The main game holds up to ${MOST} levels.`);
-    if (!inGame.length) fail('Bring the main game into your account first.');
     // The ID stays the same when the title changes, so that nobody loses their progress.
     const name = addressFor('', map.live.title).replace(/^-/, '') || 'map';
     let level = name;
     for (let n = 2; await findLevel(ctx, level); n++) level = `${name}-${n}`;
-    await ctx.db.patch('maps', map._id, { level, place: inGame.at(-1).place + 1 });
+    await ctx.db.patch('maps', map._id, { level, place: inGame.length ? inGame.at(-1).place + 1 : 0 });
   }),
 });
 
