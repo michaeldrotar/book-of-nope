@@ -9,18 +9,28 @@ export const PAGES = {
   '/play': 'play',
   ...Object.fromEntries(ZONES.flatMap(({ levels }) => levels.map(({ id }) => [`/play/${id}`, 'level']))),
   '/editor': 'editor',
-  '/maps': 'maps',
+  '/levels': 'levels',
   '/lists': 'lists',
+  '/me': 'me',
   '/privacy': 'privacy',
   '/admin': 'admin',
 };
-// The links to every part of the site. The build puts them in each page.
-export const SITE_LINKS = [['/play', 'Level map'], ['/maps', 'Maps'], ['/lists', 'Lists'], ['/replays', 'Replays'], ['/editor', 'Level editor'], ['/privacy', 'Privacy']];
-// The level that an address such as `/play/baby-steps` opens.
-export const starterAt = ({ pathname }) => PAGES[pathname] === 'level' ? pathname.slice('/play/'.length) : undefined;
-// The last part of a published map's address. `/maps/7WHD2XQ-stairs` plays the map, and `/editor/7WHD2XQ-stairs` shows it in the editor.
-// `addresses.js` reads the key in it. Older links hold the page's own ID instead, such as `/maps/abcdefgh12`.
-export const mapAt = ({ pathname }) => pathname.match(/^\/(?:maps|editor)\/([^/]+)$/)?.[1];
+// The parts of the site that every page links to.
+const LINKS = [['/play', 'Play'], ['/levels', 'Levels'], ['/lists', 'Lists'], ['/replays', 'Replays'], ['/editor', 'Create']];
+// The same header for every page. On a narrow screen, the links open from the menu button. The build puts this in each page, and `site.js` brings it to life.
+export const HEADER = `<header class="site-header">
+    <a class="brand" href="/"><img src="/assets/icon.svg" width="30" height="30" alt=""><span>Margin of Error<i>.</i></span></a>
+    <nav id="site-nav" class="site-nav" popover aria-label="Site">${LINKS.map(([path, name]) => `<a href="${path}">${name}</a>`).join('')}</nav>
+    <button id="site-menu" class="site-menu" type="button" popovertarget="site-nav" aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  </header>`;
+export const FOOTER = `<footer class="site-footer"><span>Margin of Error</span><a href="/privacy">Privacy</a><a href="https://www.stayputgames.com/terms">Terms</a><a href="https://github.com/michaeldrotar/margin-of-error">Source on GitHub</a><a href="/THIRD_PARTY_NOTICES.txt">Third-party licenses</a></footer>`;
+// Which of those links an address belongs to, such as `/levels` for `/levels/7WHD2XQ-stairs`.
+export const sectionOf = ({ pathname }) => LINKS.find(([path]) => pathname === path || pathname.startsWith(`${path}/`))?.[0];
+// The map of the main game that an address such as `/play/baby-steps` opens.
+export const starterAt = ({ pathname }) => pathname.match(/^\/play\/([a-z0-9-]+)$/)?.[1];
+// The last part of a published map's address. `/levels/7WHD2XQ-stairs` plays the map, and `/editor/7WHD2XQ-stairs` shows it in the editor.
+// `addresses.js` reads the key in it. Older links hold the page's own ID instead, such as `/levels/abcdefgh12`.
+export const mapAt = ({ pathname }) => pathname.match(/^\/(?:levels|maps|editor)\/([^/]+)$/)?.[1];
 // The same part of the first link in some pasted text, or undefined when it isn't to a map. The link may lack its `https://`.
 export function linkedMap(text) {
   const [link] = text.match(/https?:\/\/\S+/) ?? [`https://${text.trim()}`];
@@ -39,10 +49,12 @@ export function playerAt({ pathname }) {
 export const listAt = ({ pathname }) => pathname.match(/^\/lists\/([^/]+)$/)?.[1];
 export const listAround = ({ search }) => new URLSearchParams(search).get('list');
 
-// Links such as `/?play=1` and `/?example=1` name their page in the query, and `#replay=…` holds a replay. This gives the page's own address.
+// Published levels used to be at `/maps`. Links such as `/?play=1` and `/?example=1` name their page in the query, and `#replay=…` holds a replay. This gives the page's own address.
 export function pageAddress(href) {
   const url = new URL(href), { searchParams, hash } = url;
+  if (url.pathname === '/lists' && searchParams.has('mine')) return new URL('/me?view=lists', url);
   if (hash.startsWith('#replay=')) return new URL(`/replays#${hash.slice('#replay='.length)}`, url);
+  url.pathname = url.pathname.replace(/^\/maps(?=\/|$)/, '/levels');
   if (url.pathname !== '/') return url;
   if (searchParams.get('play') === '1') {
     searchParams.delete('play');
@@ -53,4 +65,4 @@ export function pageAddress(href) {
 
 // `/replays#<data>` carries a whole replay, and `/replays/<id>` names one that is kept online.
 const isReplay = ({ pathname }) => /^\/replays(\/[^/]+)?$/.test(pathname);
-export const pageAt = url => PAGES[url.pathname] ?? (mapAt(url) ? 'map' : playerAt(url) ? 'player' : listAt(url) ? 'list' : isReplay(url) ? 'replay' : PAGES['/']);
+export const pageAt = url => PAGES[url.pathname] ?? (starterAt(url) ? 'level' : mapAt(url) ? 'map' : playerAt(url) ? 'player' : listAt(url) ? 'list' : isReplay(url) ? 'replay' : PAGES['/']);

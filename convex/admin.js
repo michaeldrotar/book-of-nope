@@ -1,4 +1,4 @@
-// What the site's owner sees and does at `/admin`. The Convex setting OWNER_ID holds the ID that Clerk gave their account, and nobody else gets an answer.
+// What the site's owner sees and does at `/admin`. Nobody else gets an answer.
 import { paginationOptsValidator } from 'convex/server';
 import { v } from 'convex/values';
 import { internal } from './_generated/api.js';
@@ -6,6 +6,7 @@ import { internalMutation, mutation, query } from './_generated/server.js';
 import { findList, takeOffline as takeListOffline } from './lists.js';
 import { clearLive, fail, findLinkedMap, findLinkedPlayer, mapAddress, takeOffline as takeMapOffline } from './maps.js';
 import { findReplay, removeReplay } from './replays.js';
+import { isSiteOwner } from './siteOwner.js';
 import { LIMITS, findUsage, isPaused, recount, track } from './usage.js';
 import { addressFor } from '../src/addresses.js';
 
@@ -13,17 +14,17 @@ const NEAR = .8;
 // How many published maps one step of hiding takes down, so that the largest ones stay within what a mutation may touch.
 const STEP = 10;
 
-const isOwner = identity => !!process.env.OWNER_ID && identity?.subject === process.env.OWNER_ID;
 async function requireOwner(ctx) {
-  if (!isOwner(await ctx.auth.getUserIdentity())) fail('This page is only for the site’s owner.');
+  if (!isSiteOwner(await ctx.auth.getUserIdentity())) fail('This page is only for the site’s owner.');
 }
-const forOwner = handler => async (ctx, args) => { await requireOwner(ctx); return handler(ctx, args); };
+export const forOwner = handler => async (ctx, args) => { await requireOwner(ctx); return handler(ctx, args); };
 
+const isSelf = player => isSiteOwner({ subject: player.token.split('|').at(-1) });
 const NO_USAGE = { maps: 0, published: 0, lists: 0, publishedLists: 0, replays: 0, bytes: 0, fullness: 0 };
 const describe = (player, { maps, published, lists, publishedLists, replays, bytes } = NO_USAGE) => {
   const counts = { maps, published, lists, publishedLists, replays, bytes };
   return {
-    id: player._id, address: addressFor(player.addressKey, player.name ?? ''), name: player.name ?? null, joinedAt: player._creationTime, blockedAt: player.blockedAt ?? null,
+    id: player._id, address: addressFor(player.addressKey, player.name ?? ''), name: player.name ?? null, you: isSelf(player), joinedAt: player._creationTime, blockedAt: player.blockedAt ?? null,
     ...counts, near: Object.keys(LIMITS).filter(name => counts[name] >= LIMITS[name] * NEAR),
   };
 };
@@ -114,7 +115,7 @@ export const block = mutation({
   args: { player: v.id('players'), hide: v.boolean() },
   handler: forOwner(async (ctx, { player: id, hide }) => {
     const found = await ctx.db.get('players', id) ?? fail('No such player.');
-    if (isOwner({ subject: found.token.split('|').at(-1) })) fail('You can’t block yourself.');
+    if (isSelf(found)) fail('You can’t block yourself.');
     await ctx.db.patch('players', id, { blockedAt: found.blockedAt ?? Date.now() });
     if (hide) await hideSome(ctx, id);
   }),

@@ -2,13 +2,13 @@ import '@fontsource/caveat/latin-700.css';
 import './style.css';
 import './tear.css';
 import {
-  TYPES, TYPE_NAMES, MAX_DIMENSION, MAX_ITEM_NAME, MAX_LAYERS, MAX_PAGE_NOTE, emptyLevel, cloneLevel, nextId, addLayer,
+  TYPES, TYPE_NAMES, MAX_DIMENSION, MAX_ITEM_NAME, MAX_LAYERS, MAX_PAGE_NOTE, cloneLevel, nextId, addLayer,
   layerById, triggers, occupied, objectKey, triggerKey, triggerItemKey, cellKey, findObject,
   isMovable, brushType, canRotateTile, rotation, turnTile, paintObject, paintTrigger, extendTrigger, eraseCell, removeSelection, moveSelection, selectedObjects, layerShift, moveSelectionLayers,
   findTrigger, destination, moveDestinations, connectSelection, validDestination, validPlacement, MIN_SPEED, MAX_SPEED, SONGS, playabilityIssues, triggerConflicts,
   targetSpeed, layerSummary,
 } from './level.js';
-import { validateLevel, stringifyLevel, gameplayText, parseLevel, toWire, fromWire, encodeLevel } from './format.js';
+import { validateLevel, stringifyLevel, gameplayText, parseLevel, unpackLevel, encodeLevel } from './format.js';
 import { layerItems, namedItems, newestFirst, box, itemsInBox, groupingAction, regroup, mergePaintedGroups, copyItems, pasteItems } from './selection.js';
 import { copyLevel } from './copy.js';
 import { startGame, stepGame, STEP } from './engine.js';
@@ -24,7 +24,7 @@ import { inEditor, listAround, mapAt, pageAt, starterAt } from './routes.js';
 import { cloudReady, errorText, listLink, loadMap, mapLink, openMap, showLink, showMapPeople, viewLink } from './cloud.js';
 import { leaderboard } from './leaderboard.js';
 import { showAddToList } from './add-to-list.js';
-import { listJourney, starterJourney } from './journey.js';
+import { listJourney, mapJourney, starterJourney } from './journey.js';
 import { loadStep } from './list-data.js';
 import { myReplays } from './my-replays.js';
 import { uploadReplay } from './online-replays.js';
@@ -34,11 +34,14 @@ import { api } from '../convex/_generated/api.js';
 import { mergeEdits, renameIds, renameKey, undoEdit } from './merge-edits.js';
 import { manageAccess } from './map-access.js';
 import { canEdit as canEditDraft, canShare, roles } from './roles.js';
-import { lastPlayer, linkOwnPage, openAs, signIn } from './session.js';
+import { accountMenuOpen, followUser, lastPlayer, openAs, openSession, refreshProfile, signIn } from './session.js';
 import { createSync, placeholder, SHARED_DELAY, unsaved } from './sync.js';
+import { blankLevel, deviceNotebook, findPage, firstLevel, idOf, isBeaten as beatenIn, pageDraft, notebookKey, readNotebook, removeFromDevice, writeNotebook } from './notebook.js';
+import { attachMenu, shareLink } from './menu.js';
+import { loadMainLevel } from './main-game.js';
 import { showSite } from './site.js';
 import { openPad } from './pad.js';
-import { sampleLevel, starterLevel } from './starters.js';
+import { sampleLevel } from './starters.js';
 import { gamepad, watchPad } from './gamepad.js';
 import { drew, endTry, failed, playTested, startLevel, startLevelAgain, step, track, used, usedController, whenLeaving } from './analytics.js';
 
@@ -55,33 +58,34 @@ const skipEnding = $('skip-replay'), watchEnding = $('watch-replay'), retryLevel
 const params = new URLSearchParams(location.search);
 const standalone = !inEditor(location), replayPage = pageAt(location) === 'replay';
 if (standalone) document.body.classList.add('playing', 'standalone');
-// The starter level that this address plays.
-const starter = starterAt(location);
-const DRAFT = 'margin-of-error:page:v1';
-const NOTEBOOK = 'margin-of-error:notebook:v1';
-// The last player to sign in on this device. Their pages show right away, while sign-in is still loading.
+// The map of the main game that this address plays.
+const starter = starterAt(location), starterLevel = starter && await loadMainLevel(starter);
+// The game may have changed since the link was made.
+if (starter && !starterLevel) { location.replace('/play'); await new Promise(() => {}); }
+// The last player to sign in on this device. Their maps show right away, while sign-in is still loading.
 let account = standalone ? null : lastPlayer();
+const accountAtStart = account;
 let sync = null, cloud = null, player = null;
 const removed = new Set();
 const notebook = standalone ? null : openNotebook();
-// A player's own map opens as their page, ready to edit.
-function openOwnPage(id) {
-  const index = notebook ? findOwnPage(notebook.pages, id) : -1;
+// Opens one of the maps in the notebook, ready to edit.
+function openOwnMap(id) {
+  const index = notebook ? findPage(notebook.pages, id) : -1;
   if (index < 0) return false;
   notebook.active = index;
-  history.replaceState(null, '', '/editor');
   return true;
 }
-// Older links hold the page's own ID, so they open it without asking the server.
-const linkedMap = mapAt(location) && !openOwnPage(mapAt(location)) ? await openSharedMap() : null;
-const sharedMap = linkedMap && !openOwnPage(linkedMap.page) ? linkedMap : null;
-// What a level that is part of the starter map or a list leads on to.
-let journey = starter ? starterJourney(starter) : sharedMap?.step ? listJourney(sharedMap.page, sharedMap.step) : null;
+const address = mapAt(location);
+// Older links hold the map's own ID, so they open it without asking the server.
+const linkedMap = address && !openOwnMap(address) ? await openSharedMap() : null;
+const sharedMap = linkedMap && !openOwnMap(linkedMap.page) ? linkedMap : null;
+// What a map that is played as part of something leads on to.
+let journey = starter ? starterJourney(starter) : !standalone || !sharedMap ? null : sharedMap.step ? listJourney(sharedMap.page, sharedMap.step) : mapJourney(sharedMap.page);
 const onward = journey && $(journey.button), endingButtons = [skipEnding, watchEnding, retryLevel, ...(onward ? [onward] : [])];
 // Someone else's map in the editor can be looked at and played, but not changed or saved.
 const viewing = !!sharedMap && !standalone;
 const keys = new Set(), brushDirections = new Map();
-const { pages, active } = standalone || viewing ? { pages: [pageDraft(sharedMap?.level ?? (starter ? starterLevel(starter) : sampleLevel()), sharedMap && { id: sharedMap.page })], active: 0 } : notebook;
+const { pages, active } = standalone || viewing ? { pages: [pageDraft(sharedMap?.level ?? starterLevel ?? sampleLevel(), sharedMap && { id: sharedMap.page })], active: 0 } : notebook;
 let pageIndex = active;
 let { level, activeLayer, undo, redo } = pages[pageIndex];
 let tool = viewing ? 'select' : 'paint', brush = TYPES.BLOCK, mode = 'edit', selection = new Set(), layerView = 'stack';
@@ -93,76 +97,56 @@ let playingReplayMap = false;
 let attempt = null, attempts = [], tear = null, recap = null, replayReturn = null;
 let preview = null;
 let sidePanel = 'layers';
-let message = viewing ? 'Select anything to see how it works, or play-test the page.' : 'Draw a group, select it, or play-test the page.', fileBusy = false;
+let message = viewing ? 'Select anything to see how it works, or play test it.' : 'Draw a floor, a door and an ink blob, then play test it.', fileBusy = false;
 let inTheWay = [];
 const sound = openSound();
-$('account').before(sound.controls);
-
-function loadDraft() {
-  try { const saved = localStorage.getItem(DRAFT); if (saved) return parseLevel(saved); }
-  catch { /* An unsupported or damaged local draft leaves the example available. */ }
-  return sampleLevel();
-}
+$('topline').querySelector('.topline-actions').append(sound.controls);
 
 async function openSharedMap() {
-  const address = mapAt(location), list = standalone && listAround(location);
+  const list = standalone && listAround(location);
   try {
-    if (!standalone && params.has('draft')) {
-      const draft = await (await openAs(api.maps))?.ask('draft', { page: address });
-      if (draft) {
-        const map = openMap(draft);
-        return { ...map, page: address, title: map.level.name, draft: true };
-      }
-      throw new Error('This draft is no longer shared with you.');
+    // The account may have a map that this browser doesn't.
+    const draft = !standalone && lastPlayer() ? await openAs(api.maps).then(server => server?.ask('draft', { page: address })).catch(() => null) : null;
+    if (draft && canEditDraft(draft.role)) {
+      const level = unpackLevel(new Uint8Array(draft.data)), { page: id, revision, beaten } = draft;
+      notebook.pages.push(pageDraft(level, { id, revision, beaten, text: stringifyLevel(level), known: true }, beaten));
+      openOwnMap(id);
+      return null;
+    }
+    if (draft && params.has('draft')) {
+      const map = openMap(draft);
+      return { ...map, title: map.level.name, draft: true };
     }
     // Without its list, the map still plays by itself.
     const [map, step] = await Promise.all([loadMap(address), list ? loadStep(list, address).catch(() => null) : null]);
     if (map) return { ...map, step };
   } catch { /* The gallery or the list says that the map didn't open. */ }
-  location.replace(`${list ? listLink(list) : '/maps'}?missing=1`);
+  location.replace(`${list ? listLink(list) : standalone ? '/levels' : '/me'}?missing=1`);
   return new Promise(() => {});
 }
 
-function findOwnPage(pages, id) { return pages.findIndex(({ cloud }) => cloud && cloud.id === id); }
-
-// `beaten` holds the gameplay of each version that the player has beaten, so that undoing back to one counts.
-function pageDraft(level, cloud, beaten) {
-  const activeLayer = level.layers.find(layer => layer.name === 'Graphite')?.id ?? level.layers[0].id;
-  return { level, activeLayer, undo: [], redo: [], beaten: new Set(beaten ? [gameplayText(level)] : []), ...(cloud && { cloud }) };
-}
-
-// Guests have one notebook on the device, and so does each account that has signed in here.
-function notebookKey() { return account ? `${NOTEBOOK}:${account}` : NOTEBOOK; }
-
-function readNotebook(key) {
-  const pages = [];
-  let active = 0, removed = [];
-  try {
-    const saved = JSON.parse(localStorage.getItem(key));
-    removed = saved?.removed ?? [];
-    for (const [index, wire] of saved?.pages?.entries() ?? []) {
-      try {
-        const level = fromWire(wire), known = saved.cloud?.[index];
-        const page = pageDraft(level, known && { ...known, text: known.text === undefined ? stringifyLevel(level) : known.text, known: known.revision > 0 }, saved.beaten?.[index]);
-        if (index === saved.active) active = pages.length;
-        pages.push(page);
-      } catch { /* Keep the other valid pages available. */ }
-    }
-  } catch { /* A notebook that cannot be read counts as empty. */ }
-  return { pages, active, removed };
-}
-
 function openNotebook() {
-  const notebook = readNotebook(notebookKey());
+  const notebook = readNotebook(account);
   removed.clear();
   for (const id of notebook.removed) removed.add(id);
   if (account) for (const page of notebook.pages) page.cloud ??= unsaved();
-  if (!notebook.pages.length) notebook.pages.push(account ? emptyAccountPage() : pageDraft(loadDraft()));
+  if (params.get('new') === '1') startNew(notebook);
+  if (!notebook.pages.length) notebook.pages.push(account ? emptyAccountMap() : pageDraft(firstLevel()));
   return notebook;
 }
 
-function emptyAccountPage() {
-  const level = blankPage();
+// `/editor?new=1` starts a blank map. An untouched blank one does just as well.
+function startNew(notebook) {
+  const { pages } = notebook;
+  params.delete('new');
+  history.replaceState(null, '', location.pathname);
+  used('new map');
+  const blank = stringifyLevel(blankLevel()), index = pages.findIndex(page => stringifyLevel(page.level) === blank);
+  notebook.active = index < 0 ? pages.push(pageDraft(blankLevel(), account && unsaved())) - 1 : index;
+}
+
+function emptyAccountMap() {
+  const level = blankLevel();
   return pageDraft(level, placeholder(stringifyLevel(level)));
 }
 
@@ -175,30 +159,19 @@ function storeDraft(edited = true) {
   if (edited) signalEdit();
   sync?.edited();
 }
-// `text: null` marks a page with changes that the account doesn't have yet.
 function storeNotebook() {
   if (viewing) return false;
   syncPage();
   return storePages(pages, pageIndex);
 }
 function storePages(pages, active) {
-  const cloud = account && {
-    cloud: pages.map(({ level, cloud: { id, revision, beaten, text, placeholder } }) => ({ id, revision, beaten, placeholder, ...(text !== stringifyLevel(level) && { text: mapDetails(id)?.sharedEditing ? text : null }) })),
-    removed: [...removed],
-  };
-  return writeNotebook(notebookKey(), pages, { active, ...cloud });
-}
-function writeNotebook(key, pages, details) {
-  try { localStorage.setItem(key, JSON.stringify({ pages: pages.map(page => toWire(page.level)), beaten: pages.map(isBeaten), ...details })); return true; }
-  catch { message = 'Could not save the notebook on this device. Choose Share, then Save .moe file to keep your page.'; return false; }
+  const stored = writeNotebook(account, { pages, active, removed }, id => !!mapDetails(id)?.sharedEditing);
+  if (!stored) message = 'This browser couldn’t save the level. Choose Share, then Save .moe file to keep it.';
+  return stored;
 }
 function levelOf(page) { return page === activePage() ? level : page.level; }
 function textOf(page) { return stringifyLevel(levelOf(page)); }
-function isBeaten(page) {
-  const gameplay = gameplayText(levelOf(page));
-  if (page.cloud?.beaten && page.cloud.text === textOf(page)) page.beaten.add(gameplay);
-  return page.beaten.has(gameplay);
-}
+function isBeaten(page) { return beatenIn(page, levelOf(page)); }
 function canEdit() { return mode === 'edit' && !viewing; }
 function setMessage(text) { message = text; $('message').textContent = text; }
 function invalidate() { dirty = true; }
@@ -282,23 +255,22 @@ function restoreHistory(source, target) {
   message = source === undo ? 'Undone.' : 'Redone.'; storeDraft(); refresh();
 }
 
-function switchPage(index, text) {
-  if (mode !== 'edit' || fileBusy || gesture || index === pageIndex || !pages[index]) return;
-  showPage(index, text);
-}
-
 function showPage(index, text) {
   syncPage();
   openPage(index, text);
 }
-
 function openPage(index, text) {
   pageIndex = index;
   ({ level, activeLayer, undo, redo } = pages[index]);
   resetSelection();
   treeRevision++;
   message = text ?? `Opened ${level.name}.`;
+  showAddress();
   storeDraft(false); refresh();
+}
+// The address names the open map, so that a reload or a bookmark comes back to it.
+function showAddress() {
+  if (!viewing && !standalone) history.replaceState(null, '', `/editor/${idOf(activePage())}`);
 }
 
 function appendPage(next, text, beaten) {
@@ -306,76 +278,39 @@ function appendPage(next, text, beaten) {
   showPage(pages.length - 1, text);
 }
 
-function blankPage() { return emptyLevel(32, 18, 'Untitled page', ['Layer 1']); }
-
-function addPage() {
-  if (mode !== 'edit' || fileBusy || gesture) return;
-  used('add page');
-  appendPage(blankPage(), 'Blank page. Draw a floor, place the ink blob and a door.');
-}
-
-// A new page of the player's own, made from a level that is theirs or someone else's. `pages` is where it goes.
-function copyPage(source, pages, beaten) {
+// A new map of the player's own, made from a level that is theirs or someone else's. `pages` is where it goes.
+function copyMap(source, pages, beaten) {
   return pageDraft(copyLevel(source, pages.map(page => levelOf(page).name)), account && unsaved(), beaten);
 }
 
-function duplicatePage() {
+function duplicateMap() {
   if (mode !== 'edit' || fileBusy || gesture) return;
-  const { name } = level, index = pageIndex + 1;
-  used('duplicate page');
-  pages.splice(index, 0, copyPage(level, pages, isBeaten(activePage())));
-  showPage(index, `Duplicated ${name}.`);
+  const { name } = level;
+  used('duplicate map');
+  syncPage();
+  pages.push(copyMap(level, pages, isBeaten(activePage())));
+  showPage(pages.length - 1, `Duplicated ${name}. This is the copy.`);
 }
 
-// Opens the built-in page next to the others, or the untouched copy that is already there.
+// Opens the built-in map next to the others, or the untouched copy that is already there.
 function openExample() {
   const example = sampleLevel(), text = stringifyLevel(example), index = pages.findIndex(page => stringifyLevel(page.level) === text);
   if (index < 0) appendPage(example); else showPage(index);
 }
 
-function deletePage() {
+const LEAVE_BY = 4000;
+async function deleteMap() {
   if (mode !== 'edit' || fileBusy || gesture || !canShare(pageRole(activePage()))) return;
-  const { name } = level, [{ cloud }] = pages.splice(pageIndex, 1);
+  const [{ cloud }] = pages.splice(pageIndex, 1);
+  // The first save may still be on its way, and the account ignores a map that it doesn't have.
   if (cloud) removed.add(cloud.id);
-  if (!pages.length) pages.push(account ? emptyAccountPage() : pageDraft(blankPage()));
-  openPage(Math.min(pageIndex, pages.length - 1), `Deleted ${name}.`);
-  sync?.flush();
-}
-
-function pageMenu(event, index, button) {
-  if (mode !== 'edit') return;
-  switchPage(index);
-  if (index !== pageIndex) return;
-  if (!button.isConnected) button = $('shared-page-list').querySelector('[aria-pressed=true]');
-  showContextMenu(event, [
-    { label: 'Rename page', action: () => renameInline(button, level.name, 'Page name', renamePage, false, $('title').maxLength) },
-    { label: 'Duplicate page', action: duplicatePage },
-    ...(canShare(pageRole(activePage())) ? [{ label: 'Delete page…', action: confirmDeletePage, danger: true }] : []),
-  ]);
-}
-
-function refreshPages() {
-  const list = $('page-list');
-  for (const [index, page] of pages.entries()) {
-    let button = list.children[index];
-    if (!button) {
-      button = document.createElement('button');
-      button.type = 'button';
-      button.addEventListener('click', () => switchPage(index));
-      button.addEventListener('contextmenu', event => pageMenu(event, index, button));
-      list.append(button);
-    }
-    button.title = index === pageIndex ? level.name : page.level.name;
-    if (button.textContent !== button.title) button.textContent = button.title;
-    button.hidden = !!sharedWithMe(page.cloud?.id);
-    button.classList.toggle('published', !!published(page));
-    button.setAttribute('aria-pressed', String(index === pageIndex));
-    button.disabled = mode !== 'edit' || fileBusy;
-  }
-  while (list.children.length > pages.length) list.lastElementChild.remove();
-  $('add-page').disabled = mode !== 'edit' || fileBusy;
-  refreshDevicePages();
-  refreshSharedPages();
+  if (!pages.length) pages.push(account ? emptyAccountMap() : pageDraft(blankLevel()));
+  pageIndex = Math.min(pageIndex, pages.length - 1);
+  ({ level, activeLayer, undo, redo } = pages[pageIndex]);
+  storeNotebook();
+  // The deletion is stored, so a slow connection doesn't hold up leaving.
+  await Promise.race([sync?.flush(), new Promise(resolve => setTimeout(resolve, LEAVE_BY))]);
+  location.href = '/me';
 }
 
 const palette = [
@@ -840,7 +775,7 @@ function editConnection(connection, field, value) {
     ...target, [field]: field === 'speed' ? value : origin[field] + value,
   }]));
   if ([...edited.values()].some(target => !validDestination(level, target.x, target.y))) {
-    setMessage('That destination is too far outside the page.');
+    setMessage('That destination is too far outside the level.');
     return false;
   }
   used(field === 'speed' ? 'speed' : 'offset');
@@ -943,6 +878,7 @@ function refresh() {
   followSound();
   canvas.setAttribute('aria-label', playing ? 'Level playfield' : 'Level canvas. Draw or select grid cells.');
   $('title').value = level.name;
+  $('title').hidden = standalone || viewing;
   pageNote.value = level.note ?? '';
   pageSong.value = level.song ?? SONGS[0];
   const heading = $('page-heading');
@@ -952,17 +888,18 @@ function refresh() {
     heading.textContent = page.note ? `${page.name}\n${page.note}` : page.name;
     canvas.setAttribute('aria-describedby', heading.id);
   }
-  $('edit-mode').classList.toggle('active', mode !== 'play'); $('edit-mode').setAttribute('aria-pressed', String(mode !== 'play'));
-  $('play-mode').classList.toggle('active', mode === 'play'); $('play-mode').setAttribute('aria-pressed', String(mode === 'play'));
-  $('edit-mode').hidden = $('play-mode').hidden = !!replayReturn;
-  $('open').disabled = $('replays').disabled = fileBusy;
+  $('edit-mode').setAttribute('aria-pressed', String(mode !== 'play'));
+  $('play-mode').setAttribute('aria-pressed', String(mode === 'play'));
+  $('modes').hidden = standalone || !!replayReturn;
+  $('open').disabled = fileBusy;
+  for (const id of ['duplicate-map', 'delete-map']) $(id).disabled = mode !== 'edit' || fileBusy;
+  $('share').hidden = standalone || viewing || playing;
+  showTopline();
   if (replayPage) document.body.classList.toggle('library', !location.hash && location.pathname === '/replays' && !recap && !playingReplayMap);
   library.showCurrent(recap);
   $('share-replay').hidden = !recap;
   $('close-replay').hidden = !replayReturn || replayPage && !recap.fromLibrary;
   $('play-replay-map').hidden = !replayReturn || !standalone;
-  $('leaderboard').hidden = !cloudReady || !standalone || !!replayReturn || (!starter && !sharedMap) || playingReplayMap;
-  $('play-mode').textContent = mode === 'play' ? '▶ Playing' : '▶ Play test';
   const issues = playabilityIssues(level), conflicts = triggerConflicts(level);
   $('play-mode').disabled = issues.length > 0;
   $('warnings').textContent = mode === 'play' ? '' : [...issues, ...(conflicts.length ? [`${conflicts.length} conflicting target assignment${conflicts.length === 1 ? '' : 's'}. Top layer wins.`] : []), ...(triggers(level).some(t => !t.targets.length) ? ['Some triggers have no targets.'] : [])].join(' ');
@@ -972,7 +909,7 @@ function refresh() {
   $('paper-wrap').dataset.view = playing ? (recap ? 'light' : 'stack') : layerView;
   for (const button of document.querySelectorAll('[data-layer-view]')) button.setAttribute('aria-pressed', String(button.dataset.layerView === layerView));
   $('layer-section').hidden = sidePanel !== 'layers';
-  $('page-section').hidden = sidePanel !== 'pages';
+  $('map-section').hidden = sidePanel !== 'map'; $('selection-panel').hidden = sidePanel !== 'layers';
   $('active-layer-label').hidden = playing; $('active-layer-label').textContent = `Draw on ${layer.name}`;
   for (const button of document.querySelectorAll('[data-side-panel]')) {
     const active = button.dataset.sidePanel === sidePanel;
@@ -1007,7 +944,6 @@ function refresh() {
     refreshLayers(trigger);
     cueSheet.render(level, editorItems(), triggerId, selection);
     refreshInspector();
-    if (sidePanel === 'pages') refreshPages();
     const action = groupingAction(selectedItems());
     $('group-action').textContent = action || 'Group';
     $('group-items').disabled = mode !== 'edit' || !action;
@@ -1016,6 +952,26 @@ function refresh() {
   refreshRecap();
   invalidate();
   refreshSharing();
+}
+
+// The line under the header: the way back, whose map this is, and what can be done with it.
+function showTopline() {
+  const replaying = !!replayReturn, played = standalone && !replaying && !playingReplayMap, published = sharedMap && !sharedMap.draft;
+  const [name, link] = replaying && !replayPage ? ['Back', null]
+    : replayPage ? ['Replays', '/replays']
+    : journey ? [journey.name, journey.out]
+    : viewing && published ? ['Play this level', mapLink(sharedMap.address)] : ['Your levels', '/me'];
+  $('back-name').textContent = name;
+  if (link) $('back').href = link;
+  $('back').hidden = !link;
+  $('shown-title').hidden = !(replaying || viewing);
+  $('shown-title').textContent = replaying ? `Replay of ${recap?.level.name ?? level.name}` : level.name;
+  $('map-maker').hidden = !(played || viewing) || !$('map-maker').childElementCount;
+  $('beaten').hidden = standalone || viewing || replaying;
+  $('leaderboard').hidden = !cloudReady || !played || !starter && !sharedMap;
+  $('share-map').hidden = !played || !starter && !sharedMap;
+  $('map-more').hidden = !played || !sharedMap;
+  $('copy-map').hidden = !viewing || mode === 'play';
 }
 
 function focusTrigger(id, itemKey) {
@@ -1325,27 +1281,29 @@ function moveSelected(x, y, before = cloneLevel(level), connect = tool === 'trig
   if (connect && (!trigger || !selectedObjects(level, selection).some(tile => isMovable(tile.type)))) return;
   const changed = trigger ? moveDestinations(level, trigger, selection, x, y) : moveSelection(level, selection, x, y);
   if (changed) { used(trigger ? 'connect' : 'move'); recordChange(before, trigger ? 'Connection destinations updated.' : 'Selection moved.'); }
-  else { message = trigger ? 'That destination is too far outside the page.' : 'That space is occupied or outside the allowed area.'; refresh(); }
+  else { message = trigger ? 'That destination is too far outside the level.' : 'That space is occupied or outside the allowed area.'; refresh(); }
 }
 canvas.addEventListener('pointerup', event => endGesture(event)); canvas.addEventListener('pointercancel', event => endGesture(event, true));
 canvas.addEventListener('lostpointercapture', event => { if (gesture) endGesture(event, true); });
 canvas.addEventListener('pointerleave', () => { if (!gesture) { hover = null; invalidate(); } });
 
-$('add-page').addEventListener('click', addPage);
-const deleteDialog = $('delete-page-dialog');
-function confirmDeletePage() {
-  if (mode !== 'edit' || fileBusy || gesture) return;
-  if (!canShare(pageRole(activePage()))) return;
-  $('delete-page-heading').textContent = `Delete “${level.name}”?`;
-  $('delete-page-help').textContent = activePage().cloud?.revision
-    ? 'This removes the map for everyone, including from the gallery. Owners can restore the last saved draft from Trash for 30 days.'
-    : `This page and everything on it will be erased from this device. You can’t undo this.${pages.length === 1 ? ' A blank page will take its place.' : ''}`;
+const deleteDialog = $('delete-dialog');
+$('delete-map').addEventListener('click', () => {
+  if (mode !== 'edit' || fileBusy || gesture || !canShare(pageRole(activePage()))) return;
+  if (mapDetails(activePage().cloud?.id)?.inGame) { setMessage('This level is in the main game. Take it out in Admin first.'); return; }
+  $('delete-heading').textContent = `Delete “${level.name}”?`;
+  $('delete-help').textContent = activePage().cloud?.revision
+    ? `${published(activePage()) ? 'Nobody will be able to play it any more. ' : ''}Its owners can restore it from Trash, in “Your levels”, for 30 days.`
+    : 'It will be erased from this browser. You can’t undo this.';
   deleteDialog.returnValue = '';
   deleteDialog.showModal();
-}
-deleteDialog.addEventListener('close', () => { if (deleteDialog.returnValue === 'delete') deletePage(); });
-const renamePage = name => change(() => { level.name = name; }, 'Page renamed.');
-$('title').addEventListener('change', () => { const name = $('title').value.trim(); if (name) renamePage(name); else refresh(); });
+});
+deleteDialog.addEventListener('close', () => { if (deleteDialog.returnValue === 'delete') deleteMap(); });
+$('duplicate-map').addEventListener('click', duplicateMap);
+// Another map takes this one's place on the page, once this one is stored.
+$('new-map').addEventListener('click', () => { storeNotebook(); sync?.flush(); });
+$('title').addEventListener('change', () => { const name = $('title').value.trim(); if (name) change(() => { level.name = name; }, 'Level renamed.'); else refresh(); });
+$('title').addEventListener('keydown', event => { if (event.key === 'Enter') $('title').blur(); });
 pageNote.addEventListener('change', () => {
   const note = pageNote.value.trim();
   used('note');
@@ -1353,12 +1311,12 @@ pageNote.addEventListener('change', () => {
   change(() => {
     if (note) level.note = note;
     else delete level.note;
-  }, 'Page note updated.');
+  }, 'Note updated.');
 });
 pageSong.addEventListener('change', () => change(() => {
   if (pageSong.value === SONGS[0]) delete level.song;
   else level.song = pageSong.value;
-}, 'Page music updated. Play test to hear it.'));
+}, 'Music updated. Play test to hear it.'));
 $('add-layer').addEventListener('click', () => {
   used('add layer');
   if (change(() => {
@@ -1385,8 +1343,8 @@ $('remove-layer').addEventListener('click', () => {
 $('undo').addEventListener('click', () => restoreHistory(undo, redo)); $('redo').addEventListener('click', () => restoreHistory(redo, undo));
 
 function openLevel(loaded) {
-  // The game's own pages have no notebook beside them, and neither does someone else's map.
-  if (standalone || viewing) { openMyPages(pages => pages.push(pageDraft(loaded, account && unsaved())) - 1); return; }
+  // A map that is being played has no notebook beside it, and neither does someone else's in the editor.
+  if (standalone || viewing) { openMyMap(pages => pages.push(pageDraft(loaded, account && unsaved())) - 1); return; }
   playingToPublish = false;
   while (mode === 'play') exitPlay();
   appendPage(loaded, `Opened ${loaded.name}.`);
@@ -1394,7 +1352,7 @@ function openLevel(loaded) {
 
 function downloadFile(bytes, title, extension) {
   const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
-  const name = title.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'page';
+  const name = title.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'level';
   const link = document.createElement('a'); link.href = url; link.download = name + extension;
   link.click(); setTimeout(() => URL.revokeObjectURL(url), 3000);
 }
@@ -1403,7 +1361,7 @@ const openDialog = $('open-dialog'), openLink = $('open-link'), oldCode = $('old
 let openRevision = 0;
 
 function showOpen(text = '') {
-  if (document.querySelector('dialog[open]') || fileBusy || gesture) return;
+  if (document.querySelector('dialog:modal') || fileBusy || gesture) return;
   const code = isOldCode(text);
   openLink.value = code ? '' : text;
   oldCode.value = code ? text : '';
@@ -1427,12 +1385,16 @@ async function receive(what, read) {
   fileBusy = false;
   if (problem) { failed(what); openStatus.textContent = problem; refresh(); return; }
   openDialog.close();
-  if (opened.address) location.href = `/${inEditor(location) ? 'editor' : 'maps'}/${opened.address}`;
-  else if (opened.runs) openSharedReplay(opened);
+  if (opened.address) location.href = `/${inEditor(location) ? 'editor' : 'levels'}/${opened.address}`;
+  else if (opened.runs) {
+    const fromLibrary = library.isOpen();
+    if (fromLibrary) library.close();
+    openSharedReplay({ ...opened, fromLibrary });
+  }
   else openLevel(opened.level);
 }
 
-$('open').addEventListener('click', () => showOpen());
+for (const id of ['open', 'open-replay']) $(id).addEventListener('click', () => showOpen());
 openDialog.addEventListener('close', () => { openRevision++; fileBusy = false; refresh(); });
 for (const [form, field, what] of [['open-link-form', openLink, 'open link'], ['old-code-form', oldCode, 'open old code']]) {
   $(form).addEventListener('submit', event => { event.preventDefault(); receive(what, () => openText(field.value)); });
@@ -1460,7 +1422,6 @@ let replayDialogRevision = 0, replayBytes = null, sharing = null;
 const library = myReplays({
   watch: source => openSharedReplay({ ...source, fromLibrary: true }), shareLink: shareReplay,
   pause: () => keys.clear(),
-  leave: () => { if (document.body.classList.contains('library')) location.href = '/play'; },
 });
 
 const currentReplayDialog = revision => replayDialog.open && revision === replayDialogRevision;
@@ -1531,8 +1492,7 @@ function openLinkedReplay() {
   const text = location.hash || location.pathname !== '/replays' ? location.href : '';
   if (!text) {
     document.title = 'Replays — Margin of Error';
-    if (cloudReady && params.get('view') === 'public') library.open('public', params.get('player') ?? '');
-    else library.open();
+    library.open(params.get('view'), params.get('player') ?? '');
     return;
   }
   showOpen(text);
@@ -1642,9 +1602,9 @@ const accountNotebook = {
     const index = pages.indexOf(page), shown = page === activePage();
     syncPage();
     pages.splice(index, 1);
-    if (!pages.length) pages.push(emptyAccountPage());
+    if (!pages.length) pages.push(emptyAccountMap());
     if (shown) { $('access-dialog').close(); publishDialog.close(); deleteDialog.close(); }
-    if (shown) openPage(Math.min(index, pages.length - 1), `${page.level.name} is no longer in your pages.`);
+    if (shown) openPage(Math.min(index, pages.length - 1), page.cloud.placeholder ? 'Ready.' : `${page.level.name} is no longer in your account.`);
     else { if (index < pageIndex) pageIndex--; refresh(); }
   },
   merge(page, ours, theirs) {
@@ -1661,7 +1621,7 @@ const accountNotebook = {
       selection = new Set([...selection].map(key => renameKey(key, changes)));
     });
   },
-  conflict: () => setMessage('Someone else saved at the same time. Your edits are in a separate private copy in Pages.'),
+  conflict: () => setMessage('Someone else saved at the same time. Your edits are in a private copy in “Your levels”.'),
   store: storeNotebook,
 };
 
@@ -1691,41 +1651,25 @@ function openAccountNotebook(user) {
     account = user;
     const notebook = openNotebook();
     pages.splice(0, pages.length, ...notebook.pages);
-    openPage(notebook.active, user ? 'Signed in.' : 'Signed out. Your account’s pages come back when you sign in.');
+    openPage(notebook.active, user ? 'Signed in.' : 'Signed out. Your account’s levels come back when you sign in.');
   }
-  devicePages = user ? readDevicePages() : [];
+  devicePages = user ? deviceNotebook().made : [];
   $('save').hidden = !user;
-  refreshDevicePages(); refreshSharing();
+  refreshSharing();
   if (!user) return;
   liveDelay = SHARED_DELAY;
   sync = createSync({ api: cloud, notebook: accountNotebook, onStatus: showSaving, onPace: updatePace });
 }
 
-// Leaves someone else's map for the player's own pages. `choose` gets those pages, and returns the place of the one to open.
-function openMyPages(choose) {
+// Leaves for a map of the player's own. `choose` gets their maps, and returns the place of the one to open.
+function openMyMap(choose) {
   account = lastPlayer();
-  const { pages } = openNotebook();
-  if (!storePages(pages, choose(pages))) { setMessage(message); return; }
-  $('add-to-pages').disabled = true;
-  location.replace('/editor');
+  const { pages } = openNotebook(), active = choose(pages);
+  if (!storePages(pages, active)) { setMessage(message); return; }
+  $('copy-map').disabled = true;
+  location.href = `/editor/${idOf(pages[active])}`;
 }
-$('add-to-pages').addEventListener('click', () => { track('map_copied'); openMyPages(pages => pages.push(copyPage(sharedMap.level, pages)) - 1); });
-// The account knows which maps are the player's own, even if this device doesn't have the page yet.
-async function openIfOwn() {
-  const { openAccount } = await import('./account.js');
-  const own = await openAccount(), id = sharedMap.page;
-  own.follow({
-    onUser() {},
-    async onPages({ maps, shared }) {
-      const editable = maps.some(({ page }) => page === id) || shared.some(({ page, role }) => page === id && canEditDraft(role));
-      const draft = editable && await own.load(id);
-      if (draft) openMyPages(pages => {
-        const index = findOwnPage(pages, id);
-        return index >= 0 ? index : pages.push(pageDraft(parseLevel(draft.text), { id, ...draft, known: true })) - 1;
-      });
-    },
-  });
-}
+$('copy-map').addEventListener('click', () => { track('map_copied'); openMyMap(pages => pages.push(copyMap(sharedMap.level, pages)) - 1); });
 
 let signInProblem;
 async function startAccount() {
@@ -1738,7 +1682,6 @@ async function startAccount() {
         const first = !player, syncing = sync;
         player = details;
         refreshSharing();
-        if (sidePanel === 'pages') refreshPages();
         await syncing?.receive([...details.maps, ...details.shared.filter(map => canEditDraft(map.role))]);
         if (first && syncing === sync) welcome();
       },
@@ -1746,22 +1689,18 @@ async function startAccount() {
   } catch { signInProblem = 'Sign-in could not load. Reload the page to try again.'; refreshSharing(); }
 }
 $('save').addEventListener('click', () => sync?.flush());
-// Leaving saves right away. The account button is where a player signs out.
+// Leaving saves right away. The strip is where a player signs in and out.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { stopEditing(); sync?.flush(); }
 });
 window.addEventListener('pagehide', stopEditing);
 window.addEventListener('blur', () => sync?.flush());
-$('account').addEventListener('click', () => { sync?.flush(); sessionStorage.removeItem(PUBLISHING); }, true);
+document.querySelector('stay-put-header').addEventListener('click', () => { sync?.flush(); sessionStorage.removeItem(PUBLISHING); }, true);
 
-// Pages that were made before signing in stay on this device until the player adds them to the account.
-const guestDialog = $('guest-pages-dialog'), OFFERED = 'margin-of-error:offered', PUBLISHING = 'margin-of-error:publishing';
+// Maps that were made before signing in stay in this browser until the player adds them to the account.
+const guestDialog = $('guest-dialog'), OFFERED = 'margin-of-error:offered', PUBLISHING = 'margin-of-error:publishing';
 let devicePages = [];
-function readDevicePages() {
-  const untouched = [sampleLevel(), blankPage()].map(stringifyLevel);
-  return readNotebook(NOTEBOOK).pages.filter(page => isBeaten(page) || !untouched.includes(textOf(page)));
-}
-const markOffered = () => localStorage.setItem(`${OFFERED}:${account}`, localStorage.getItem(NOTEBOOK));
+const markOffered = () => localStorage.setItem(`${OFFERED}:${account}`, localStorage.getItem(notebookKey(null)));
 
 function moveToAccount(moving) {
   const [first] = pages, replaced = pages.length === 1 && first.cloud.placeholder && textOf(first) === first.cloud.text;
@@ -1769,95 +1708,22 @@ function moveToAccount(moving) {
   if (replaced) accountNotebook.drop(first);
   // The device keeps its copy unless the account's notebook has it.
   if (!storeNotebook()) return;
-  const texts = new Set(moving.map(textOf)), kept = readNotebook(NOTEBOOK).pages.filter(page => !texts.has(textOf(page)));
-  writeNotebook(NOTEBOOK, kept.length ? kept : [pageDraft(sampleLevel())], { active: 0 });
+  removeFromDevice(moving);
   markOffered();
-  devicePages = readDevicePages();
+  devicePages = deviceNotebook().made;
   refresh();
   sync?.flush();
 }
 
-// Shared drafts stay out of the local notebook until the recipient opens them.
-function refreshSharedPages() {
-  function actions(label, ...choices) {
-    const row = document.createElement('li'), text = document.createElement('span');
-    text.textContent = label;
-    row.append(text);
-    for (const [title, act] of choices) {
-      const button = document.createElement('button');
-      button.textContent = title;
-      button.onclick = async () => {
-        button.disabled = true;
-        try { await act(); } catch (error) { setMessage(errorText(error)); }
-        finally { button.disabled = false; }
-      };
-      row.append(button);
-    }
-    return row;
-  }
-  $('trash').hidden = !player?.trash?.length;
-  $('trash-list').replaceChildren(...(player?.trash ?? []).map(({ page, title, until }) =>
-    actions(`${title} · Until ${new Date(until).toLocaleDateString()}`, ['Restore', () => cloud.restore(page)])));
-  const shared = player?.shared ?? [];
-  $('shared-pages').hidden = !shared.length;
-  $('shared-page-list').replaceChildren(...shared.map(({ page, title, role, owner }) => {
-    const row = document.createElement('li'), open = document.createElement('button'), leave = document.createElement('button');
-    const detail = document.createElement('small');
-    detail.textContent = [roles[role], owner && `with ${owner}`].filter(Boolean).join(' · ');
-    const index = findOwnPage(pages, page);
-    open.append(index < 0 ? title : levelOf(pages[index]).name, detail);
-    if (index >= 0) {
-      open.setAttribute('aria-pressed', String(index === pageIndex));
-      open.oncontextmenu = event => pageMenu(event, index, open);
-    }
-    open.disabled = leave.disabled = mode !== 'edit' || fileBusy;
-    open.onclick = async () => {
-      if (!canEditDraft(role)) { await sync.flush(); location.assign(`${viewLink(page)}?draft=1`); return; }
-      if (index >= 0) { switchPage(index); return; }
-      const current = sync;
-      try {
-        const draft = await cloud.load(page);
-        if (!draft || sync !== current || !canEditDraft(sharedWithMe(page)?.role)) return;
-        const first = pages[0];
-        if (findOwnPage(pages, page) < 0) accountNotebook.add(draft.text, { id: page, ...draft, known: true });
-        switchPage(findOwnPage(pages, page));
-        if (first.cloud.placeholder && textOf(first) === first.cloud.text) accountNotebook.drop(first);
-      } catch (error) { setMessage(errorText(error)); }
-    };
-    leave.textContent = 'Leave';
-    leave.ariaLabel = `Leave ${title}`;
-    leave.onclick = async () => {
-      if (!confirm(`Leave “${title}”? An owner will need to share the draft with you again.`)) return;
-      try { await sync.flush(); await cloud.leave(page); }
-      catch (error) { setMessage(errorText(error)); }
-    };
-    row.append(open, leave);
-    return row;
-  }));
-}
-
-function refreshDevicePages() {
-  $('device-pages').hidden = !devicePages.length;
-  $('device-page-list').replaceChildren(...devicePages.map(page => {
-    const row = document.createElement('li'), name = document.createElement('span'), add = document.createElement('button');
-    name.textContent = name.title = page.level.name;
-    add.type = 'button'; add.textContent = 'Add to account'; add.disabled = mode !== 'edit' || fileBusy;
-    add.setAttribute('aria-label', `Add ${page.level.name} to account`);
-    add.addEventListener('click', () => moveToAccount([page]));
-    row.append(name, add);
-    return row;
-  }));
-}
-
-// A player who signed in to publish a page goes on with that page. Anyone else can bring all of theirs.
+// A player who signed in to publish a map goes on with that map. Anyone else can bring all of theirs.
 function welcome() {
-  const text = sessionStorage.getItem(PUBLISHING), publishing = text && readNotebook(NOTEBOOK).pages.find(page => textOf(page) === text);
+  const text = sessionStorage.getItem(PUBLISHING), publishing = text && readNotebook(null).pages.find(page => textOf(page) === text);
   sessionStorage.removeItem(PUBLISHING);
   if (publishing) { moveToAccount([publishing]); showPublish(); return; }
-  if (!devicePages.length || localStorage.getItem(`${OFFERED}:${account}`) === localStorage.getItem(NOTEBOOK) || document.querySelector('dialog[open]')) return;
+  if (!devicePages.length || localStorage.getItem(`${OFFERED}:${account}`) === localStorage.getItem(notebookKey(null)) || document.querySelector('dialog[open]')) return;
   const many = devicePages.length > 1, names = new Intl.ListFormat('en').format(devicePages.map(({ level }) => `“${level.name}”`));
-  $('guest-pages-help').textContent = `You made ${names} on this device before signing in. Add ${many ? 'them' : 'it'} to your account to open ${many ? 'them' : 'it'} anywhere. Otherwise ${many ? 'they stay' : 'it stays'} on this device, and you can still add ${many ? 'each one' : 'it'} later from Pages.`;
-  $('add-guest-pages').textContent = many ? `Add ${devicePages.length} pages` : 'Add page';
+  $('guest-help').textContent = `You made ${names} in this browser before signing in. Add ${many ? 'them' : 'it'} to your account to open ${many ? 'them' : 'it'} anywhere. You can also do this later in “Your levels”.`;
+  $('add-guest-maps').textContent = many ? `Add ${devicePages.length} levels` : 'Add level';
   guestDialog.returnValue = '';
   guestDialog.showModal();
 }
@@ -1889,7 +1755,7 @@ function refreshSteps(steps) {
     row.append(name);
     if (step === next) {
       const button = document.createElement('button');
-      button.type = 'button'; button.className = 'mode play-cta'; button.textContent = step.button; button.disabled = !step.ready;
+      button.type = 'button'; button.className = 'primary'; button.textContent = step.button; button.disabled = !step.ready;
       button.addEventListener('click', step.action);
       row.append(button);
       if (step.help) { const help = document.createElement('small'); help.textContent = step.help; row.append(help); }
@@ -1918,18 +1784,19 @@ function refreshSharing() {
   if (!cloudReady) return;
   const page = activePage(), beaten = isBeaten(page), sharing = published(page), current = !!sharing && !sharing.changed && page.cloud.text === textOf(page);
   $('beaten').textContent = current ? 'Published' : !beaten ? 'Not beaten' : sharing ? 'Unpublished changes' : 'Beaten';
-  $('beaten').title = current ? 'Everyone can play this version.' : beaten ? 'You beat this version of the page.' : 'Beat this page in Play test to publish it. Changing the title or note doesn’t undo a win.';
+  $('beaten').title = current ? 'Everyone can play this version.' : beaten ? 'You beat this version of the level.' : 'Beat this level in Play test to publish it. Changing the title or note doesn’t undo a win.';
   $('beaten').classList.toggle('done', current || beaten && !sharing);
 
   const role = pageRole(page), shared = sharedWithMe(page.cloud?.id), owner = canShare(role);
+  $('delete-map').hidden = !owner;
   $('private-share').hidden = !player;
   $('role-summary').textContent = shared ? `${roles[role]} · Shared draft` : 'Invite people or add credits without publishing the draft.';
   $('share-players').hidden = !owner;
   const steps = publishSteps(), ready = steps.every(({ done }) => done);
-  $('publish-help').textContent = !sharing ? 'Publish it to get a link. Everyone can find it on the Maps page, play it and see that you made it. We may feature it.'
-    : current ? 'Everyone can find it on the Maps page. Changes you make stay private until you publish them.'
+  $('publish-help').textContent = !sharing ? 'Publish it to get a link. Everyone can find it on the Levels page, play it and see that you made it. We may feature it.'
+    : current ? 'Everyone can find it on the Levels page. Changes you make stay private until you publish them.'
     : 'People are playing the version you published before your changes.';
-  if (!owner) $('publish-help').textContent = 'Only owners can share or publish this map.';
+  if (!owner) $('publish-help').textContent = 'Only owners can share or publish this level.';
   $('published-link').hidden = !sharing;
   $('unpublish').hidden = !sharing || !owner;
   if (sharing) $('map-link').value = mapLink(sharing.address);
@@ -1987,18 +1854,18 @@ $('publish-page').addEventListener('click', () => changeSharing(async () => {
   if (textOf(page) !== page.cloud.text) throw { data: page.cloud.refusal };
   await cloud.publish({ page: page.cloud.id, revision: page.cloud.revision, ...(!player.name && { maker: makerInput.value }) });
   track('page_published');
-  linkOwnPage().catch(() => {});
-}, 'Published. It’s on the Maps page now.'));
+  refreshProfile().catch(() => {});
+}, 'Published. It’s on the Levels page now.'));
 $('restore-published').addEventListener('click', () => {
   const page = activePage(), { id, revision, text } = page.cloud, expected = textOf(page);
-  if (!confirm('Replace everyone’s draft with the last published version? Duplicate the page first to keep a private copy of these edits.')) return;
+  if (!confirm('Replace everyone’s draft with the last published version? Duplicate the level first to keep a private copy of these edits.')) return;
   changeSharing(async () => {
     await sync.flush();
     if (page !== activePage() || textOf(page) !== expected || page.cloud.text !== expected || page.cloud.revision !== revision + Number(text !== expected)) throw { data: 'The draft changed. Review it before restoring.' };
     await cloud.restorePublished(id, page.cloud.revision);
   }, 'Restored the last published version.');
 });
-$('unpublish').addEventListener('click', () => changeSharing(() => cloud.unpublish(activePage().cloud.id), 'Unpublished. It’s off the Maps page, and its link no longer works.'));
+$('unpublish').addEventListener('click', () => changeSharing(() => cloud.unpublish(activePage().cloud.id), 'Unpublished. It’s off the Levels page, and its link no longer works.'));
 $('copy-map-link').addEventListener('click', async () => {
   track('shared', { what: 'map link' });
   publishStatus.textContent = await copyField($('map-link')) ? 'Link copied.' : 'Link selected. Copy it to share.';
@@ -2073,7 +1940,7 @@ function enterPlay() {
   attempts = []; recap = null; tear = null; discarded.hidden = true;
   if (!standalone) playTested();
   const goal = game.coinCount ? 'Collect every coin to unlock the door.' : 'Reach the door.';
-  message = `${goal} ← → / A D · Space / ↑ / W jump · R retry.`; refresh(); $('play-mode').blur();
+  message = document.body.classList.contains('touch-input') ? goal : `${goal} ← → / A D · Space / ↑ / W jump · R retry.`; refresh(); $('play-mode').blur();
 }
 function exitPlay() {
   if (replayReturn) { if (!replayPage || recap.fromLibrary) closeSharedReplay(); return; }
@@ -2081,7 +1948,7 @@ function exitPlay() {
   if (standalone) return;
   if (mode !== 'play') return;
   mode = 'edit'; game = null; attempt = null; attempts = []; recap = null; tear = null; discarded.hidden = true;
-  keys.clear(); selection.clear(); message = viewing ? 'Back to the page.' : 'Back to the page. Your authored objects are unchanged.'; refresh(); $('edit-mode').blur(); sync?.edited();
+  keys.clear(); selection.clear(); message = viewing ? 'Back to looking around.' : 'Back to editing.'; refresh(); $('edit-mode').blur(); sync?.edited();
   if (playingToPublish && isBeaten(activePage())) showPublish();
   playingToPublish = false;
 }
@@ -2190,7 +2057,7 @@ function playReplayMap() {
   playingReplayMap = true;
   pages[0] = pageDraft(recap.level, replayReturn.page && { id: replayReturn.page });
   ({ level, activeLayer, undo, redo } = pages[0]);
-  replayReturn = null; journey = null; mode = 'edit'; $('map-maker').hidden = $('add-to-list').hidden = true;
+  replayReturn = null; journey = null; mode = 'edit';
   enterPlay(); startLevel();
 }
 function closeSharedReplay() {
@@ -2203,7 +2070,7 @@ function closeSharedReplay() {
   if (fromLibrary) {
     if (document.body.classList.contains('library')) document.title = 'Replays — Margin of Error';
     library.open();
-  } else $('open').focus({ preventScroll: true });
+  }
 }
 function drawRecap() {
   const { level: page, time, intro, replayEnd, bound, total, layout, focused, circle } = recap;
@@ -2248,7 +2115,7 @@ const toolShortcuts = { KeyV: 'select', KeyT: 'trigger', KeyE: 'erase' };
 const nudges = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 const layerSteps = { BracketRight: 1, BracketLeft: -1 };
 window.addEventListener('keydown', event => {
-  if (event.defaultPrevented || dialogOpen()) return;
+  if (event.defaultPrevented || held()) return;
   if (typing(event.target)) {
     if (event.code !== 'Escape' || !$('cue-sheet').contains(event.target) && tool !== 'trigger') return;
     event.target.blur();
@@ -2326,13 +2193,15 @@ function input() {
   for (const key of keys) result[bindings[key] || key] = true;
   return result;
 }
-// The game and its sound wait behind whatever covers them, which also keeps the volume controls in reach while there is sound.
-const dialogOpen = () => !!document.querySelector('dialog[open], .cl-modalBackdrop, #site-nav:popover-open');
+// The game and its sound wait behind whatever covers them.
+const dialogOpen = () => !!document.querySelector('dialog[open], .cl-modalBackdrop, #site-nav:popover-open, .menu:popover-open:not(.sound-panel)');
+// The sound's own panel holds the game but not the sound, so that a change can be heard.
+const held = () => dialogOpen() || accountMenuOpen() || !!document.querySelector('.sound-panel:popover-open');
 const followSound = () => sound.during(mode === 'play' && !dialogOpen(), recap?.level ?? level);
 const padPresses = watchPad();
 function playWithPad() {
   const pressed = padPresses();
-  if (mode !== 'play' || dialogOpen()) return;
+  if (mode !== 'play' || held()) return;
   if (pressed.has('go') && recap) goOn();
   if (pressed.has('retry')) retry();
   if (pressed.has('map') && journey) location.href = journey.out;
@@ -2376,8 +2245,8 @@ function frame(now) {
         drawRecap();
         dirty = false;
       }
-    } else if (tear && !dialogOpen()) animateTear(elapsed);
-    else if (!tear && game?.status === 'playing' && !dialogOpen()) {
+    } else if (tear && !held()) animateTear(elapsed);
+    else if (!tear && game?.status === 'playing' && !held()) {
       accumulator += elapsed; const current = input();
       const remainingBefore = game.coinsRemaining.size;
       while (accumulator >= STEP && game.status === 'playing') {
@@ -2449,46 +2318,35 @@ function frame(now) {
 }
 if (sharedMap) {
   document.title = `${sharedMap.title} — Margin of Error`;
-  const details = $('map-maker');
-  details.replaceChildren();
-  showMapPeople(details, sharedMap);
-  details.hidden = !details.childElementCount;
+  showMapPeople($('map-maker'), sharedMap);
   if (!sharedMap.draft) showLink((viewing ? viewLink : mapLink)(sharedMap.address));
-  if (sharedMap.step) {
-    $('list-link').textContent = sharedMap.step.name;
-    $('list-link').href = journey.out;
-    $('list-link').hidden = false;
-  }
-  if (standalone) {
-    $('view-link').href = viewLink(sharedMap.address);
-    $('view-link').hidden = $('add-to-list').hidden = false;
-    $('add-to-list').addEventListener('click', () => { keys.clear(); showAddToList(sharedMap); });
-  }
 }
+const playLink = starter ? new URL(`/play/${starter}`, location.href).href : sharedMap && mapLink(sharedMap.address);
+$('share-map').addEventListener('click', () => { track('shared', { what: 'map link' }); shareLink(playLink, level.name); });
+attachMenu($('map-menu'), () => [
+  { label: 'Add to list', act: () => { keys.clear(); showAddToList(sharedMap); } },
+  { label: 'Look inside', href: viewLink(sharedMap.address) },
+]);
 if (viewing) {
   document.body.classList.add('viewing');
-  $('view-credit').textContent = `“${sharedMap.title}”${sharedMap.maker ? ` · Owned by ${(sharedMap.owners ?? [{ name: sharedMap.maker }]).map(person => person.name).join(', ')}` : ''}. Look around and play test it. To change it, add a copy to your pages.`;
-  $('view-banner').hidden = false;
-  $('tools').querySelector('h2').textContent = 'Look around';
   $('edit-mode').textContent = 'Look';
-  $('title').readOnly = pageNote.readOnly = pageSong.disabled = $('pages-tab').hidden = true;
+  pageNote.readOnly = pageSong.disabled = true;
 }
 if (standalone) {
   if (starter) document.title = `${level.name} — Margin of Error`;
   enterPlay();
   // A replay's page shows someone else's run until the player chooses to play its map.
   if (!replayPage) startLevel(starter);
-} else if (params.get('example') === '1') {
-  openExample();
-  // A reload then returns to this page as it was left.
-  history.replaceState(null, '', location.pathname);
-} else refresh();
+} else {
+  if (params.get('example') === '1') openExample(); else refresh();
+  if (!viewing) { showAddress(); storeNotebook(); }
+}
 if (library.resume) library.open();
 else openLinkedReplay();
 showSite();
-if (viewing) openIfOwn().catch(() => { /* The map stays open to look at. */ });
-else if (!standalone) {
-  $('account-actions').hidden = false;
-  if (cloudReady) startAccount();
+if (!standalone && cloudReady) {
+  if (!viewing) startAccount();
+  // Someone who turns out to be signed in may have this map in their account.
+  else if (!accountAtStart) openSession().then(clerk => followUser(clerk, user => { if (user) location.reload(); })).catch(() => { /* The map stays open to look at. */ });
 }
 document.fonts?.ready.then(invalidate); requestAnimationFrame(frame);

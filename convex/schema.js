@@ -20,8 +20,11 @@ export default defineSchema({
     sharedEditing: v.optional(v.boolean()), owner: v.optional(v.id('players')), trashedAt: v.optional(v.number()), page: v.string(), title: v.optional(v.string()), draft: v.id('bodies'), print: v.string(), revision: v.number(), beaten: v.boolean(),
     live: v.optional(publication), lastPublished: v.optional(publication), publishedAt: v.optional(v.number()),
     addressKey: v.optional(v.string()), size: v.optional(v.number()),
+    // Only the maps of the main game have these. `level` is the ID in the map's address there, which saved progress and times use, and `place` is its place in the order.
+    level: v.optional(v.string()), place: v.optional(v.number()),
   }).index('by_page', ['page']).index('by_addressKey', ['addressKey']).index('by_owner', ['owner']).index('by_publishedAt', ['publishedAt'])
-    .index('by_owner_and_publishedAt', ['owner', 'publishedAt']).searchIndex('search_title', { searchField: 'live.title' }),
+    .index('by_owner_and_publishedAt', ['owner', 'publishedAt']).index('by_level', ['level']).index('by_place', ['place'])
+    .searchIndex('search_title', { searchField: 'live.title' }),
   // Credits never grant access. The two dates index public profile listings.
   mapAccess: defineTable({
     map: v.id('maps'), player: v.id('players'),

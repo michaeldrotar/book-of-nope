@@ -41,11 +41,10 @@ const patch = (page, x, y, w, h) => page.locator('#page').evaluate(async (canvas
   data.forEach((value, i) => { if (i % 4 < 3) sum[i % 4] += value; });
   return sum.map(value => value / (data.length / 4));
 }, { x, y, w, h });
-async function addPage(page) {
-  await page.getByRole('tab', { name: 'Pages', exact: true }).click();
-  await page.getByRole('button', { name: 'Add page' }).click();
-  await page.getByRole('tab', { name: 'Layers', exact: true }).click();
-}
+const newMap = page => page.goto('/editor?new=1');
+const tab = (page, name) => page.getByRole('tab', { name, exact: true });
+// The player's own maps, as their page lists them.
+const myMaps = page => page.locator('#maps strong');
 const palette = (page, name) => page.locator('#palette').getByRole('button', { name, exact: true });
 const cue = (page, name) => page.getByRole('region', { name, exact: true });
 async function addConnection(page, name) {
@@ -70,7 +69,8 @@ test('example playtest, quick failure, and return to the unchanged editor', asyn
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   await page.goto('/editor');
   await expect(page.locator('#title')).toHaveValue('Mind the margin');
-  await expect(page.getByRole('textbox', { name: 'Page note' })).toHaveValue("Walk to the door. That's it. Promise.");
+  await tab(page, 'Level').click();
+  await expect(page.getByRole('textbox', { name: 'Level note' })).toHaveValue("Walk to the door. That's it. Promise.");
   await expect(page.locator('#play-mode')).toBeEnabled();
   await page.getByRole('button', { name: 'Play test' }).click();
   await page.keyboard.down('ArrowRight');
@@ -84,13 +84,16 @@ test('example playtest, quick failure, and return to the unchanged editor', asyn
 
 test('author grouped terrain and destinations, then round-trip a compressed file', async ({ page }) => {
   const errors = []; page.on('pageerror', e => errors.push(e.message));
-  await page.goto('/editor'); await addPage(page);
-  await page.locator('#title').fill('Browser-created page'); await page.locator('#title').press('Tab');
-  const note = page.getByRole('textbox', { name: 'Page note' });
+  await newMap(page);
+  await page.locator('#title').fill('Browser-created map'); await page.locator('#title').press('Tab');
+  const note = page.getByRole('textbox', { name: 'Level note' });
+  await tab(page, 'Level').click();
   await expect(note).toHaveValue('');
   await note.fill('This floor is completely trustworthy.'); await note.press('Tab');
   await page.reload();
+  await tab(page, 'Level').click();
   await expect(note).toHaveValue('This floor is completely trustworthy.');
+  await tab(page, 'Layers').click();
   await expect(page.locator('.layer-select .name')).toHaveText(['Layer 1']);
   await palette(page, 'Block').click(); await draw(page, 0, 14, 31, 14);
   await palette(page, 'Ink blob').click(); await draw(page, 2, 13);
@@ -115,14 +118,15 @@ test('author grouped terrain and destinations, then round-trip a compressed file
   await expect(page.locator('.cue-row')).toHaveCount(2);
   await page.getByRole('checkbox', { name: 'Repeatable' }).check();
   const bytes = await saveFile(page), saved = await decodeLevel(bytes);
-  expect(saved.name).toBe('Browser-created page');
+  expect(saved.name).toBe('Browser-created map');
   expect(saved.note).toBe('This floor is completely trustworthy.');
   expect(objects(saved).filter(o => o.type === TYPES.BLOCK)).toHaveLength(35);
   const trigger = triggers(saved)[0]; expect(trigger.cells).toHaveLength(2); expect(trigger.repeat).toBe(true);
   expect(trigger.targets.map(t => [t.x,t.y])).toEqual([[12,11],[13,11],[14,11]]);
-  await addPage(page); await expect(page.locator('#play-mode')).toBeDisabled();
+  await newMap(page); await expect(page.locator('#play-mode')).toBeDisabled();
   await page.locator('#file').setInputFiles({name:'page.moe',mimeType:'application/octet-stream',buffer:bytes});
-  await expect(page.locator('#title')).toHaveValue('Browser-created page'); await expect(page.locator('#play-mode')).toBeEnabled();
+  await expect(page.locator('#title')).toHaveValue('Browser-created map'); await expect(page.locator('#play-mode')).toBeEnabled();
+  await tab(page, 'Level').click();
   await expect(note).toHaveValue('This floor is completely trustworthy.');
   await page.getByRole('button', { name: 'Play test' }).click();
   await expect(page.getByLabel('Level playfield')).toHaveAccessibleDescription(/This floor is completely trustworthy\./);
@@ -168,8 +172,7 @@ test('selecting a covered spike reveals its shape in Stack view', async ({ page 
 
 test('ungroup and regroup a floor, preview its trigger, and copy a mixed group across layers', async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
-  await page.goto('/editor');
-  await addPage(page);
+  await newMap(page);
   await palette(page, 'Block').click();
   await draw(page, 4, 13, 9, 13);
   await page.keyboard.press('v');
@@ -223,8 +226,7 @@ test('ungroup and regroup a floor, preview its trigger, and copy a mixed group a
 });
 
 test('select all targets the active layer, shift-click adds a range, and cmd/ctrl-click toggles items', async ({ page }) => {
-  await page.goto('/editor');
-  await addPage(page);
+  await newMap(page);
   await palette(page, 'Block').click();
   for (let x = 4; x < 9; x++) await draw(page, x, 10);
   await page.getByRole('button', { name: 'Add layer' }).click();
@@ -324,8 +326,7 @@ test('a blocked layer move changes nothing, shows an error and highlights the ce
 });
 
 test('layers list their newest items first', async ({ page }) => {
-  await page.goto('/editor');
-  await addPage(page);
+  await newMap(page);
   await palette(page, 'Block').click(); await draw(page, 4, 13, 5, 13);
   await palette(page, 'Trigger').click(); await draw(page, 7, 12);
   await palette(page, 'Spike').click(); await draw(page, 9, 13);
@@ -333,8 +334,7 @@ test('layers list their newest items first', async ({ page }) => {
 });
 
 test('triggers list their newest connections first', async ({ page }) => {
-  await page.goto('/editor');
-  await addPage(page);
+  await newMap(page);
   await palette(page, 'Block').click();
   for (const x of [4, 8, 12]) await draw(page, x, 14);
   await palette(page, 'Trigger').click(); await draw(page, 2, 12);
@@ -351,8 +351,7 @@ test('triggers list their newest connections first', async ({ page }) => {
 });
 
 test('Add connection filters by name and stays open to add more', async ({ page }) => {
-  await page.goto('/editor');
-  await addPage(page);
+  await newMap(page);
   await palette(page, 'Block').click();
   for (let x = 4; x < 28; x += 2) await draw(page, x, 14);
   await palette(page, 'Trigger').click(); await draw(page, 2, 12);
@@ -395,8 +394,7 @@ test('Add connection filters by name and stays open to add more', async ({ page 
 });
 
 test('the item highlighted in Add connection stands out on the page', async ({ page }) => {
-  await page.goto('/editor');
-  await addPage(page);
+  await newMap(page);
   await palette(page, 'Block').click();
   for (const x of [6, 12]) await draw(page, x, 10);
   await palette(page, 'Trigger').click(); await draw(page, 2, 12);
@@ -414,8 +412,7 @@ test('the item highlighted in Add connection stands out on the page', async ({ p
 });
 
 test('erase removes the cells under the cursor and Delete removes the selected group', async ({ page }) => {
-  await page.goto('/editor');
-  await addPage(page);
+  await newMap(page);
   await palette(page, 'Block').click();
   await draw(page, 4, 10, 7, 10);
   const group = count => page.getByRole('button', { name: `Select Block Group 1, ${count} cells` });
@@ -464,8 +461,7 @@ test('erase follows the visible stack and leaves items beneath the stroke', asyn
 });
 
 test('a brush stroke joins matching groups, replaces different tiles, and can be undone in one step, and triggers ungroup by cell', async ({ page }) => {
-  await page.goto('/editor');
-  await addPage(page);
+  await newMap(page);
   await palette(page, 'Block').click();
   await draw(page, 5, 10, 6, 10);
   await draw(page, 9, 10, 10, 10);
@@ -515,8 +511,7 @@ test('a brush stroke joins matching groups, replaces different tiles, and can be
 });
 
 test('trigger connections move groups off the page and save individual connection settings', async ({ page }) => {
-  await page.goto('/editor');
-  await addPage(page);
+  await newMap(page);
   await palette(page, 'Block').click(); await draw(page, 4, 14, 5, 14);
   await palette(page, 'Door').click(); await draw(page, 10, 13);
   await palette(page, 'Ink blob').click(); await draw(page, 2, 13);
@@ -606,8 +601,7 @@ test('previewing a trigger plays its movement until a click returns to editing',
 });
 
 test('switch triggers on the canvas and pull newly painted tiles in from the margin', async ({ page }) => {
-  await page.goto('/editor');
-  await addPage(page);
+  await newMap(page);
   await palette(page, 'Trigger').click();
   await draw(page, 4, 12);
   await draw(page, 6, 12);
@@ -698,8 +692,7 @@ test('the Trigger tool distinguishes destination edits from normal moves and cle
 });
 
 test('box-selecting a single trigger marks it on the cue sheet', async ({ page }) => {
-  await page.goto('/editor');
-  await addPage(page);
+  await newMap(page);
   await palette(page, 'Trigger').click(); await draw(page, 5, 8, 9, 8);
   await page.keyboard.press('v');
   const empty = await cell(page, 4, 6), end = await cell(page, 8, 8);
@@ -712,8 +705,7 @@ test('box-selecting a single trigger marks it on the cue sheet', async ({ page }
 });
 
 test('dragging an unselected item moves it, and stacked items can be picked on the canvas and in trigger Layers', async ({ page }) => {
-  await page.goto('/editor');
-  await addPage(page);
+  await newMap(page);
   await palette(page, 'Block').click(); await draw(page, 4, 10);
   await page.getByRole('button', { name: 'Add layer' }).click();
   await page.keyboard.press('0'); await draw(page, 4, 10);
@@ -754,8 +746,7 @@ test('dragging an unselected item moves it, and stacked items can be picked on t
 });
 
 test('spike brushes and springs rotate before and after drawing', async ({ page }) => {
-  await page.goto('/editor');
-  await addPage(page);
+  await newMap(page);
   const spike = palette(page, 'Spike');
   await spike.click();
   const sample = async () => (await pixels(page, [[12.2, 10.5]]))[0][0];
@@ -793,115 +784,80 @@ test('spike brushes and springs rotate before and after drawing', async ({ page 
   ]);
 });
 
-test('page tabs preserve each level, its layers and its undo history', async ({ page }) => {
+test('undo steps back through one map and leaves the others alone', async ({ page }) => {
   const first = emptyLevel(32, 18, 'First route');
   paintObject(first, first.layers[0].id, TYPES.BLOCK, 8, 10);
   await page.addInitScript(draft => localStorage.setItem('margin-of-error:page:v1', draft), stringifyLevel(first));
   await page.goto('/editor');
-  const title = page.getByRole('textbox', { name: 'Page title' });
-  const pages = page.getByRole('tab', { name: 'Pages', exact: true }), layers = page.getByRole('tab', { name: 'Layers', exact: true });
-  const pageList = page.getByRole('tabpanel', { name: 'Pages' });
-  const firstPage = pageList.getByRole('button', { name: 'First route' });
-  const secondPage = pageList.getByRole('button', { name: 'Second route' });
+  const title = page.getByRole('textbox', { name: 'Level title' }), names = page.locator('.layer-select .name');
   await expect(page.getByRole('button', { name: 'Select Block 1, 1 cell' })).toBeVisible();
-  await pages.click();
-  await pageList.getByRole('button', { name: 'Add page' }).click();
-  await title.fill('Second route');
-  await firstPage.click();
-  await expect(title).toHaveValue('First route');
-  await expect(firstPage).toHaveAttribute('aria-pressed', 'true');
-  await secondPage.click();
-  await layers.click();
-  await expect(page.locator('.layer-select .name')).toHaveText(['Layer 1']);
-  await expect(page.getByRole('button', { name: 'Select Block 1, 1 cell' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Add layer' }).click();
-  await pages.click();
-  await firstPage.click();
+  await tab(page, 'Level').click();
+  await page.getByRole('link', { name: 'New level' }).click();
+  await expect(title).toHaveValue('Untitled level');
+  await expect(names).toHaveText(['Layer 1']);
   await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
-  await secondPage.click();
-  await layers.click();
-  await expect(page.locator('.layer-select .name')).toHaveText(['Layer 2', 'Layer 1']);
+  await page.getByRole('button', { name: 'Add layer' }).click();
+  await expect(names).toHaveText(['Layer 2', 'Layer 1']);
   await page.getByRole('button', { name: 'Undo' }).click();
-  await expect(page.locator('.layer-select .name')).toHaveText(['Layer 1']);
-  await page.reload();
-  await expect(title).toHaveValue('Second route');
-  await pages.click();
-  await firstPage.click();
-  await layers.click();
+  await expect(names).toHaveText(['Layer 1']);
+  await title.fill('Second route'); await title.press('Tab');
+  await page.goBack();
+  await expect(title).toHaveValue('First route');
   await expect(page.getByRole('button', { name: 'Select Block 1, 1 cell' })).toBeVisible();
+  await page.goto('/me');
+  await expect(myMaps(page)).toHaveText(['Second route', 'First route']);
 });
 
-test('right-clicking a page renames or deletes it, and deletions survive a reload', async ({ page }) => {
-  await page.goto('/editor');
-  const title = page.getByRole('textbox', { name: 'Page title' }), pageList = page.locator('#page-list');
-  const pagesTab = page.getByRole('tab', { name: 'Pages', exact: true }), dialog = page.getByRole('dialog');
-  const menuItem = name => page.getByRole('menu').getByRole('menuitem', { name });
-  await pagesTab.click();
-  await page.getByRole('button', { name: 'Add page' }).click();
-  await pageList.getByRole('button', { name: 'Mind the margin' }).click({ button: 'right' });
-  await expect(title).toHaveValue('Mind the margin');
-  await menuItem('Rename page').click();
-  await page.getByRole('textbox', { name: 'Page name' }).fill('First route');
-  await page.getByRole('textbox', { name: 'Page name' }).press('Enter');
-  await expect(title).toHaveValue('First route');
-  await pageList.getByRole('button', { name: 'Untitled page' }).click({ button: 'right' });
-  await menuItem('Delete page…').click();
-  await expect(dialog.getByRole('heading')).toHaveText('Delete “Untitled page”?');
-  await dialog.getByRole('button', { name: 'Keep page' }).click();
-  await expect(pageList.getByRole('button')).toHaveText(['First route', 'Untitled page']);
-  await pageList.getByRole('button', { name: 'Untitled page' }).click({ button: 'right' });
-  await menuItem('Delete page…').click();
-  await dialog.getByRole('button', { name: 'Delete page' }).click();
-  await expect(title).toHaveValue('First route');
+test('a guest renames, duplicates and deletes their maps', async ({ page }) => {
+  await newMap(page);
+  const title = page.getByRole('textbox', { name: 'Level title' }), note = page.getByRole('textbox', { name: 'Level note' }), dialog = page.getByRole('dialog');
+  await title.fill('First route'); await title.press('Tab');
+  await tab(page, 'Level').click();
+  await page.getByRole('button', { name: 'Duplicate' }).click();
+  await expect(title).toHaveValue('First route copy');
+  await note.fill('Only on the copy'); await note.press('Tab');
   await page.reload();
-  await pagesTab.click();
-  await expect(pageList.getByRole('button')).toHaveText(['First route']);
-  await pageList.getByRole('button', { name: 'First route' }).click({ button: 'right' });
-  await menuItem('Delete page…').click();
-  await expect(dialog).toContainText('A blank page will take its place.');
-  await dialog.getByRole('button', { name: 'Delete page' }).click();
-  await expect(pageList.getByRole('button')).toHaveText(['Untitled page']);
-});
+  await expect(title).toHaveValue('First route copy');
+  await page.getByRole('link', { name: 'Your levels' }).click();
+  await expect(page).toHaveURL('/me');
+  await myMaps(page).getByText('First route', { exact: true }).click();
+  await expect(title).toHaveValue('First route');
+  await tab(page, 'Level').click();
+  await expect(note).toHaveValue('');
 
-test('duplicating a page opens a separate copy right after it', async ({ page }) => {
-  await page.goto('/editor');
-  const title = page.getByRole('textbox', { name: 'Page title' }), pageList = page.locator('#page-list');
-  await addPage(page);
-  await page.getByRole('tab', { name: 'Pages', exact: true }).click();
-  await pageList.getByRole('button', { name: 'Mind the margin' }).click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Duplicate page' }).click();
-  await expect(title).toHaveValue('Mind the margin copy');
-  await page.getByRole('textbox', { name: 'Page note' }).fill('Only on the copy');
-  await page.getByRole('textbox', { name: 'Page note' }).press('Tab');
+  await page.getByRole('button', { name: 'Delete level…' }).click();
+  await expect(dialog.getByRole('heading')).toHaveText('Delete “First route”?');
+  await dialog.getByRole('button', { name: 'Keep level' }).click();
+  await expect(title).toHaveValue('First route');
+  await page.getByRole('button', { name: 'Delete level…' }).click();
+  await dialog.getByRole('button', { name: 'Delete level' }).click();
+  await expect(page).toHaveURL('/me');
+  await expect(myMaps(page)).not.toContainText(['First route', 'First route copy']);
+
+  await page.getByRole('button', { name: 'More for First route copy' }).click();
+  await page.getByRole('button', { name: 'Delete…' }).click();
+  await dialog.getByRole('button', { name: 'Delete' }).click();
+  await expect(myMaps(page).getByText('First route copy')).toHaveCount(0);
   await page.reload();
-  await expect(title).toHaveValue('Mind the margin copy');
-  await page.getByRole('tab', { name: 'Pages', exact: true }).click();
-  await expect(pageList.getByRole('button')).toHaveText(['Mind the margin', 'Mind the margin copy', 'Untitled page']);
-  await pageList.getByRole('button', { name: 'Mind the margin', exact: true }).click();
-  await expect(page.getByRole('textbox', { name: 'Page note' })).not.toHaveValue('Only on the copy');
+  await expect(myMaps(page).getByText('First route copy')).toHaveCount(0);
 });
 
-test('the example link opens the bundled page beside the others without piling up copies', async ({ page }) => {
+test('the example link opens the bundled map beside the others without piling up copies', async ({ page }) => {
   await page.goto('/editor');
-  const title = page.getByRole('textbox', { name: 'Page title' }), pages = page.locator('#page-list').getByRole('button');
+  const title = page.getByRole('textbox', { name: 'Level title' });
   await title.fill('My route'); await title.press('Tab');
   for (let visit = 0; visit < 2; visit++) {
     await page.goto('/?example=1');
-    await expect(page).toHaveURL('/editor');
+    await expect(page).toHaveURL(/\/editor\/[A-Za-z0-9]{10}$/);
     await expect(title).toHaveValue('Mind the margin');
-    await page.getByRole('tab', { name: 'Pages', exact: true }).click();
-    await expect(pages).toHaveText(['My route', 'Mind the margin']);
   }
   await title.fill('My version'); await title.press('Tab');
-  await page.reload();
-  await expect(title).toHaveValue('My version');
-  await page.getByRole('tab', { name: 'Pages', exact: true }).click();
-  await expect(pages).toHaveText(['My route', 'My version']);
+  await page.goto('/me');
+  await expect(myMaps(page)).toHaveText(['My version', 'My route']);
 });
 
 test('right-clicking a layer renames and moves it', async ({ page }) => {
-  await page.goto('/editor');
-  await addPage(page);
+  await newMap(page);
   const menuItem = name => page.getByRole('menu').getByRole('menuitem', { name });
   await layer(page, 'Layer 1').click({ button: 'right' });
   await menuItem('Rename layer').click();
@@ -917,8 +873,7 @@ test('right-clicking a layer renames and moves it', async ({ page }) => {
 });
 
 test('right-clicking an item in Layers or on the paper renames or deletes it', async ({ page }) => {
-  await page.goto('/editor');
-  await addPage(page);
+  await newMap(page);
   const menuItem = name => page.getByRole('menu').getByRole('menuitem', { name, exact: true });
   await draw(page, 4, 13); await draw(page, 8, 13);
   await page.getByRole('button', { name: 'Select Block 1, 1 cell' }).click({ button: 'right' });
@@ -972,26 +927,17 @@ test('adding a layer reveals it and dragging to the bottom scrolls past the last
   await expect(list.locator('.layer-select .name').last()).toHaveText('Layer 15');
 });
 
-test('opening a map adds a page and keeps the current page', async ({ page }) => {
-  const open = async level => page.locator('#file').setInputFiles({ name: 'map.moe', mimeType: 'application/octet-stream', buffer: Buffer.from(await encodeLevel(level)) });
+test('opening a file adds a map and keeps the current one', async ({ page }) => {
   await page.goto('/editor');
-  const title = page.getByRole('textbox', { name: 'Page title' });
-  const pagesTab = page.getByRole('tab', { name: 'Pages', exact: true }), pageList = page.locator('#page-list');
+  const title = page.getByRole('textbox', { name: 'Level title' });
   await title.fill('My draft'); await title.press('Tab');
-  await pagesTab.click();
   await page.locator('#file').setInputFiles({ name: 'other.json', mimeType: 'application/json', buffer: Buffer.from(stringifyLevel(emptyLevel()).replace('"v":1', '"v":2')) });
   await expect(page.locator('#open-status')).toContainText('Unsupported level format version: 2');
-  await expect(pageList.getByRole('button')).toHaveText(['My draft']);
-  await open(emptyLevel(32, 18, 'Friend map'));
+  await expect(title).toHaveValue('My draft');
+  await page.locator('#file').setInputFiles({ name: 'map.moe', mimeType: 'application/octet-stream', buffer: Buffer.from(await encodeLevel(emptyLevel(32, 18, 'Friend map'))) });
   await expect(title).toHaveValue('Friend map');
-  await expect(pageList.getByRole('button')).toHaveText(['My draft', 'Friend map']);
-  await pageList.getByRole('button', { name: 'My draft' }).click();
-  await expect(title).toHaveValue('My draft');
-  await expect(page.locator('.layer-row')).toHaveCount(4);
-  await page.reload();
-  await pagesTab.click();
-  await expect(title).toHaveValue('My draft');
-  await expect(pageList.getByRole('button')).toHaveText(['My draft', 'Friend map']);
+  await page.goto('/me');
+  await expect(myMaps(page)).toHaveText(['Friend map', 'My draft']);
 });
 
 test('a failed sheet tears away cleanly and its ink and traps return in the completion replay', async ({ page }) => {
@@ -1087,8 +1033,7 @@ test('the standalone game opens the bundled page and replays inside the game scr
   const now = new Date('2026-01-01T12:00:00Z');
   await page.clock.install({ time: now });
   await page.clock.pauseAt(now.getTime() + 1000);
-  await page.goto('/editor');
-  await addPage(page);
+  await newMap(page);
   await page.goto('/play/mind-the-margin');
   await expect(page.getByRole('button', { name: 'Play test' })).toBeHidden();
   const screen = page.getByRole('group', { name: 'Game screen' });
@@ -1151,6 +1096,6 @@ test('the standalone game opens the bundled page and replays inside the game scr
   await expect(replay).toBeHidden();
   await expect(page.locator('#message')).toHaveText('Try again.');
   await page.getByRole('button', { name: 'Menu' }).click();
-  await page.getByRole('link', { name: 'Level editor' }).click();
-  await expect(page.getByRole('textbox', { name: 'Page title' })).toHaveValue('Untitled page');
+  await page.getByRole('link', { name: 'Create' }).click();
+  await expect(page.getByRole('textbox', { name: 'Level title' })).toHaveValue('Untitled level');
 });

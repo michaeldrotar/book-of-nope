@@ -268,7 +268,7 @@ export function createCueSheet({ focusTrigger, preview, setRepeat, connect, disc
     return { node, update, follow: add.follow, playhead: elapsed => { for (const row of rows.values()) row.playhead(elapsed); } };
   }
 
-  const empty = el('p', { className: 'cue-empty' }, locked ? 'This page has no triggers.' : 'No cues yet. Draw a Trigger on the page, then add what it should move.');
+  const empty = el('p', { className: 'cue-empty' }, locked ? 'This level has no triggers.' : 'No cues yet. Draw a Trigger on the page, then add what it should move.');
 
   function render(level, items, activeId, selection) {
     const byId = connectionIndex(items), leftEdge = trigger => Math.min(...trigger.cells.map(cell => cell.x));

@@ -52,7 +52,7 @@ export async function usageOf(ctx, owner) {
 }
 
 export function requireRoom(usage, bytes) {
-  if (bytes > 0 && usage.bytes + bytes > LIMITS.bytes) throw new ConvexError(`Your account is full. It holds up to ${LIMITS.bytes / MB} MB. Pages in Trash count for 30 days.`);
+  if (bytes > 0 && usage.bytes + bytes > LIMITS.bytes) throw new ConvexError(`Your account is full. It holds up to ${LIMITS.bytes / MB} MB. Levels in Trash count for 30 days.`);
 }
 
 // Notes what an account gained or lost.

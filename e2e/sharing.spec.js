@@ -6,12 +6,16 @@ import { strollLevel } from './stroll.js';
 
 const mapCode = bytes => `MOE:${Buffer.from(bytes).toString('base64url')}`;
 
-const title = page => page.getByRole('textbox', { name: 'Page title' });
+const title = page => page.getByRole('textbox', { name: 'Level title' });
 const openDialog = page => page.getByRole('dialog', { name: 'Open' });
-const open = page => page.getByRole('button', { name: 'Open', exact: true }).click();
+async function open(page) {
+  const tab = page.getByRole('tab', { name: 'Level' });
+  if (await tab.isVisible()) await tab.click();
+  await page.getByRole('button', { name: /^Open a link or file/ }).click();
+}
 async function openCode(page, code) {
   await openDialog(page).getByText('Have an old code?').click();
-  await openDialog(page).getByRole('textbox', { name: 'Map or replay code' }).fill(code);
+  await openDialog(page).getByRole('textbox', { name: 'Level or replay code' }).fill(code);
   await openDialog(page).getByRole('button', { name: 'Open code' }).click();
 }
 const paste = (page, text) => page.evaluate(text => {
@@ -20,7 +24,7 @@ const paste = (page, text) => page.evaluate(text => {
   window.dispatchEvent(new ClipboardEvent('paste', { clipboardData, cancelable: true }));
 }, text);
 
-test('a map opens from a saved file and from an old code, next to the player’s own pages', async ({ browser, page }) => {
+test('a map opens from a saved file and from an old code, next to the player’s own', async ({ browser, page }) => {
   await page.goto('/editor');
   await title(page).fill('A friend’s map'); await title(page).press('Tab');
   await page.getByRole('button', { name: 'Share' }).click();
@@ -42,28 +46,28 @@ test('a map opens from a saved file and from an old code, next to the player’s
 
     await open(recipient);
     await dialog.getByRole('button', { name: 'Open link' }).click();
-    await expect(dialog.getByRole('status')).toHaveText('Paste a link to a map or a replay.');
+    await expect(dialog.getByRole('status')).toHaveText('Paste a link to a level or a replay.');
     await openCode(recipient, 'MOE:broken!');
-    await expect(dialog.getByRole('status')).toHaveText('Map code is invalid.');
+    await expect(dialog.getByRole('status')).toHaveText('Level code is invalid.');
     await recipient.keyboard.press('Escape');
 
-    // A code pasted during a play test opens as a page to edit.
+    // A code pasted during a play test opens as a map to edit.
     await recipient.getByRole('button', { name: 'Play test' }).click();
     await paste(recipient, mapCode(await encodeLevel(strollLevel('An old map'))));
     await dialog.getByRole('button', { name: 'Open code' }).click();
     await expect(title(recipient)).toHaveValue('An old map');
-    await recipient.getByRole('tab', { name: 'Pages', exact: true }).click();
-    await expect(recipient.locator('#page-list button')).toHaveText(['Mind the margin', 'A friend’s map', 'An old map']);
+    await recipient.goto('/me');
+    await expect(recipient.locator('#maps strong')).toHaveText(['An old map', 'A friend’s map']);
   } finally {
     await recipientContext.close();
   }
 });
 
-test('a map opened from the game goes to the editor', async ({ page }) => {
-  await page.goto('/play/mind-the-margin');
+test('a map opened from the replays goes to the editor', async ({ page }) => {
+  await page.goto('/replays');
   await open(page);
   await openCode(page, mapCode(await encodeLevel(strollLevel('An old map'))));
-  await expect(page).toHaveURL('/editor');
+  await expect(page).toHaveURL(/\/editor\/[A-Za-z0-9]{10}$/);
   await expect(title(page)).toHaveValue('An old map');
 });
 
@@ -81,7 +85,7 @@ test('open the same completed replay from a link, an old code and a file', async
   await page.clock.pauseAt(now.getTime() + 1000);
   await page.goto('/editor');
   await page.locator('#file').setInputFiles({ name: 'shared.moe', mimeType: 'application/octet-stream', buffer: Buffer.from(await encodeLevel(level)) });
-  await expect(page.getByRole('textbox', { name: 'Page title' })).toHaveValue(level.name);
+  await expect(page.getByRole('textbox', { name: 'Level title' })).toHaveValue(level.name);
   await page.getByRole('button', { name: 'Play test' }).click();
   const coins = page.locator('#coin-progress');
   await expect(coins).toHaveText('Coins 0/2');
@@ -130,14 +134,14 @@ test('open the same completed replay from a link, an old code and a file', async
     await expect(playfield).toHaveAccessibleDescription(level.name);
     await expect(recipient.locator('#replay-status')).toHaveText('2 runs layered together · 1 ink splat revealed.');
     await recipient.getByRole('button', { name: 'Close replay' }).click();
-    await expect(recipient.getByRole('textbox', { name: 'Page title' })).toHaveValue('Mind the margin');
+    await expect(recipient.getByRole('textbox', { name: 'Level title' })).toHaveValue('Mind the margin');
 
-    await recipient.goto('/play/mind-the-margin');
+    await recipient.goto('/replays');
     await open(recipient);
     await recipient.locator('#file').setInputFiles({ name: file.suggestedFilename(), mimeType: 'application/octet-stream', buffer: bytes });
     await expect(playfield).toHaveAccessibleDescription(level.name);
     await recipient.getByRole('button', { name: 'Close replay' }).click();
-    await expect(playfield).toHaveAccessibleDescription(/Mind the margin/);
+    await expect(recipient.getByRole('dialog', { name: 'Replays' })).toBeVisible();
   } finally {
     await recipientContext.close();
   }

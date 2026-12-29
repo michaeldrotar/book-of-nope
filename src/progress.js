@@ -1,4 +1,4 @@
-// Which levels the player has finished, kept in the browser. The starter levels have one record, and each list of maps has its own under its key.
+// Which levels the player has finished, kept in the browser. The main game has one record, and each list of maps has its own under its key.
 const PROGRESS = 'margin-of-error:progress:v1';
 const recordOf = list => list ? `${PROGRESS}:${list}` : PROGRESS;
 
@@ -20,6 +20,14 @@ export function finishLevel(id) {
   saveProgress({ done: new Set([...progress.done, id]), at: id, fresh: progress.done.has(id) ? progress.fresh : id });
 }
 
+// Published maps have one record between them, for the marks on their cards.
+const MAPS = 'maps';
+export const beatenMaps = () => readProgress(MAPS).done;
+export function finishMap(page) {
+  saveProgress({ done: new Set([...beatenMaps(), page]) }, MAPS);
+}
+
 export function finishListMap(list, page, next) {
+  finishMap(page);
   saveProgress({ done: new Set([...readProgress(list).done, page]), at: next }, list);
 }

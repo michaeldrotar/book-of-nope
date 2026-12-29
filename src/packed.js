@@ -16,7 +16,7 @@ export function tilePosition(width, height, index) {
 export const tileIndexLimit = ({ s: [width, height], m }) => (m === 1 ? 10 : 1) * width * height;
 
 function check(condition) {
-  if (!condition) throw new Error('Invalid compact map data.');
+  if (!condition) throw new Error('Invalid compact level data.');
 }
 
 function packTiles(tiles) {

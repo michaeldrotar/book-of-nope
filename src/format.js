@@ -24,10 +24,10 @@ function requireVersions(version, rules) {
 export function validateLevel(level) {
   require(record(level), 'The level is not a record.');
   requireVersions(level.version, level.rules);
-  require(string(level.name, MAX_PAGE_NAME), `Give the page a name (1–${MAX_PAGE_NAME} characters).`);
-  if (Object.hasOwn(level, 'note')) require(string(level.note, MAX_PAGE_NOTE), `Use up to ${MAX_PAGE_NOTE} characters for the page note.`);
-  if (Object.hasOwn(level, 'song')) require(SONGS.includes(level.song), 'Unknown page music.');
-  require(Number.isInteger(level.width) && Number.isInteger(level.height) && level.width >= 8 && level.height >= 6 && level.width <= MAX_DIMENSION && level.height <= MAX_DIMENSION, 'Invalid page dimensions.');
+  require(string(level.name, MAX_PAGE_NAME), `Give the level a name (1–${MAX_PAGE_NAME} characters).`);
+  if (Object.hasOwn(level, 'note')) require(string(level.note, MAX_PAGE_NOTE), `Use up to ${MAX_PAGE_NOTE} characters for the level note.`);
+  if (Object.hasOwn(level, 'song')) require(SONGS.includes(level.song), 'Unknown level music.');
+  require(Number.isInteger(level.width) && Number.isInteger(level.height) && level.width >= 8 && level.height >= 6 && level.width <= MAX_DIMENSION && level.height <= MAX_DIMENSION, 'Invalid level dimensions.');
   require(Array.isArray(level.layers) && level.layers.length > 0 && level.layers.length <= MAX_LAYERS, 'Invalid number of layers.');
   const ids = new Set(), groups = new Set(), byId = new Map(), uniqueTypes = new Set();
   const claim = id => { require(validId(id) && !ids.has(id), 'Duplicate or invalid entity ID.'); ids.add(id); };
@@ -61,7 +61,7 @@ export function validateLevel(level) {
     const targeted = new Set();
     for (const target of trigger.targets) {
       require(record(target) && byId.has(target.id) && isMovable(byId.get(target.id).type) && !targeted.has(target.id), 'A trigger has an invalid or duplicate target.');
-      require(validDestination(level, target.x, target.y), 'A trigger destination is too far outside the page.');
+      require(validDestination(level, target.x, target.y), 'A trigger destination is too far outside the level.');
       require(target.speed === undefined || speed(target.speed), 'Invalid connection speed.');
       targeted.add(target.id);
     }
@@ -149,7 +149,7 @@ export function gameplayText(level) {
 export function parseLevel(text) {
   require(typeof text === 'string' && text.length <= MAX_JSON, 'Level data is too large.');
   try { return fromWire(JSON.parse(text)); }
-  catch (error) { if (error instanceof SyntaxError) fail('The level JSON is invalid.'); throw error; }
+  catch (error) { if (error instanceof SyntaxError) fail('The level’s JSON is invalid.'); throw error; }
 }
 
 export function packLevel(level) {
@@ -164,10 +164,10 @@ export function unpackLevel(data) {
   const text = new TextDecoder('utf-8', { fatal: true }).decode(data);
   let wire;
   try { wire = JSON.parse(text); }
-  catch { fail('The level JSON is invalid.'); }
+  catch { fail('The level’s JSON is invalid.'); }
   validateHeader(wire);
   if (wire.p === undefined) return fromWire(wire);
-  require(wire.p === 1 || wire.p === 2, 'Unsupported map packing.');
+  require(wire.p === 1 || wire.p === 2, 'Unsupported level packing.');
   // Even a minimal expanded target uses eight bytes when separated by commas.
   const expanded = unpackWire(wire, Math.floor(MAX_JSON / 8));
   require(new TextEncoder().encode(JSON.stringify(expanded)).length <= MAX_JSON, 'Level data is too large.');
@@ -195,5 +195,5 @@ export async function encodeLevelCode(level) {
 }
 
 export async function decodeLevelCode(code) {
-  return decodeLevel(decodeCode(CODE_PREFIX, code, MAX_CODE_LENGTH, 'Map code'));
+  return decodeLevel(decodeCode(CODE_PREFIX, code, MAX_CODE_LENGTH, 'Level code'));
 }

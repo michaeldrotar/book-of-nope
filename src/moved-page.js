@@ -18,9 +18,9 @@ async function sendAlong() {
   $('new-address').href = target;
   let code;
   const showCopy = () => { $('by-hand').hidden = false; $('copy').hidden = $('copy-help').hidden = !code; };
-  say('Packing up your maps and progress…');
+  say('Packing up your levels and progress…');
   try { code = await pack(localStorage, await allReplays().catch(() => [])); }
-  catch { say('Your maps and progress couldn’t be packed up. They’re still safe at this address.'); showCopy(); return; }
+  catch { say('Your levels and progress couldn’t be packed up. They’re still safe at this address.'); showCopy(); return; }
   $('copy').onclick = async () => {
     try { await navigator.clipboard.writeText(code); location.assign(`${NEW}/moved`); }
     catch { say('Your browser wouldn’t copy. Copy the text below yourself, then open the new address.'); $('code').value = code; $('code').hidden = false; $('code').select(); }
@@ -37,7 +37,7 @@ async function moveIn() {
   const params = new URLSearchParams(location.hash.slice(1)), code = params.get('saved'), to = params.get('to') ?? '/';
   const goOn = () => location.replace(location.origin + (to.startsWith('/') ? to : '/'));
   const takeIn = async text => {
-    say('Bringing your maps and progress…');
+    say('Bringing your levels and progress…');
     try {
       const { saved, replays } = await unpack(text);
       mergeSaved(saved, localStorage);

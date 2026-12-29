@@ -8,6 +8,8 @@ const none = { maps: 0, published: 0, lists: 0, publishedLists: 0, replays: 0, b
 let ada, paused;
 const ben = { ...none, id: 'ben', address: 'M9TQ2CH', name: null, maps: 190, bytes: 5000, near: ['maps'] };
 const site = standIn(test, {
+  'maps:me': () => ({ name: 'Owner', address: 'P9TQ2CH-owner', key: 'P9TQ2CH', joinedAt: joined, siteOwner: true }),
+  'game:manage': () => ({ levels: [], others: [], most: 50 }),
   'maps:myProfile': () => null,
   'admin:overview': () => ({ totals: { ...none, players: 2, blocked: 0, near: 1, maps: 193, published: 1, bytes: 9000 }, limits: LIMITS, paused,
     abandoned: [{ page: 'private123', trashed: false }, { page: 'public1234', address: 'DDDDDDD-hill', title: 'Hill' }] }),
@@ -31,27 +33,27 @@ test.beforeEach(async ({ context }) => {
 
 test('the owner finds a player, blocks them and hides what they published', async ({ page }) => {
   await page.goto(`${site()}/admin`);
-  const abandoned = page.getByRole('region', { name: 'Abandoned maps' });
+  const abandoned = page.getByRole('region', { name: 'Abandoned levels' });
   await expect(abandoned).toContainText('private123');
-  await expect(abandoned.getByRole('link', { name: 'Hill' })).toHaveAttribute('href', /maps\/DDDDDDD-hill$/);
+  await expect(abandoned.getByRole('link', { name: 'Hill' })).toHaveAttribute('href', /levels\/DDDDDDD-hill$/);
   const players = page.locator('#players li');
   await expect(players).toHaveCount(2);
-  await expect(players.first()).toContainText('Player M9TQ2CH');
-  await expect(players.first()).toContainText('Near a limit: maps');
+  await expect(players.first()).toContainText('No name yet (M9TQ2CH)');
+  await expect(players.first()).toContainText('Near a limit: levels');
   await page.getByRole('button', { name: 'Blocked' }).click();
   await expect(page.getByText('Nobody is blocked.')).toBeVisible();
 
   await page.getByLabel('Find by name or link').fill('https://marginoferror.stayputgames.com/players/7WHD2XQ-ada');
   await page.getByRole('button', { name: 'Find' }).click();
   await expect(page.getByRole('heading', { name: 'Ada' })).toBeVisible();
-  await expect(page.getByText('2 private pages')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Stairs' })).toHaveAttribute('href', /\/maps\/CCCCCCC-stairs$/);
+  await expect(page.getByText('2 private levels')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Stairs' })).toHaveAttribute('href', /\/levels\/CCCCCCC-stairs$/);
   const dialog = page.getByRole('dialog');
   await page.getByRole('button', { name: 'Block', exact: true }).click();
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(page.getByRole('button', { name: 'Unblock' })).toBeHidden();
   await page.getByRole('button', { name: 'Block', exact: true }).click();
-  await dialog.getByLabel('Unpublish their maps and lists too').check();
+  await dialog.getByLabel('Unpublish their levels and lists too').check();
   await dialog.getByRole('button', { name: 'Block' }).click();
   await expect(page.getByRole('status').first()).toContainText('Blocked');
   await expect(page.getByRole('link', { name: 'Stairs' })).toBeHidden();

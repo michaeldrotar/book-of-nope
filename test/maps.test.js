@@ -55,7 +55,7 @@ test('only a beaten page can be published', async () => {
   const { ada } = setUp();
   const save = (name, base, beaten) => ada.mutation(api.maps.save, { page: PAGE, data: pageData(name), base, beaten });
   await save('Beatable', 0, false);
-  await refuses(ada.mutation(api.maps.publish, { page: PAGE, revision: 1, maker: 'Ada' }), /Beat this page/);
+  await refuses(ada.mutation(api.maps.publish, { page: PAGE, revision: 1, maker: 'Ada' }), /Beat this level/);
   await save('Beatable', 1, true);
   assert.deepEqual(await loadPage(ada), ['Beatable', 1, true], 'beating a page does not edit it');
   await save('Beatable', 1, false);
@@ -78,7 +78,7 @@ test('players see the published version until its maker beats and publishes the 
   assert.deepEqual(await listed(), ['First', 'First', 'Ada']);
   await save('Second', 1);
   assert.deepEqual(await status(), { beaten: false, live: true, changed: true });
-  await refuses(publish(2), /Beat this page/);
+  await refuses(publish(2), /Beat this level/);
   assert.deepEqual(await listed(), ['First', 'First', 'Ada']);
 
   await save('Second', 2, true);
@@ -399,4 +399,20 @@ test('an account from before the game moved is the same one at its new address',
   assert.deepEqual(await loadPage(moved), ['Old', 1, false]);
   assert.deepEqual(await moved.mutation(api.maps.save, { page: PAGE, data: pageData('New'), base: 1, beaten: false }), { revision: 2 });
   assert.equal((await guest.run(ctx => ctx.db.query('players').collect())).length, 1);
+});
+
+test('a player sees who they are and all of their own maps', async () => {
+  const { guest, ada, ben } = setUp();
+  assert.equal(await guest.query(api.maps.me), null);
+  assert.equal((await ada.query(api.maps.me)).name, null);
+  await ada.mutation(api.maps.save, { page: PAGE, data: pageData('Older'), base: 0, beaten: false });
+  await ada.mutation(api.maps.save, { page: OTHER, data: pageData('Newer'), base: 0, beaten: true });
+  await ada.mutation(api.maps.setName, { name: 'Ada' });
+  const { name, address, siteOwner } = await ada.query(api.maps.me);
+  assert.deepEqual([name, address.endsWith('-ada'), siteOwner], ['Ada', true, false]);
+  const seen = async as => (await as.query(api.maps.yours, firstPage)).page.map(({ data, beaten }) => [nameOf(data), beaten]);
+  assert.deepEqual(await seen(ada), [['Newer', true], ['Older', false]]);
+  await ada.mutation(api.maps.remove, { page: OTHER });
+  assert.deepEqual(await seen(ada), [['Older', false]]);
+  assert.deepEqual([await seen(ben), await seen(guest)], [[], []]);
 });

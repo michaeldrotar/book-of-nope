@@ -27,7 +27,7 @@ const titles = page => page.locator('#maps strong');
 const heading = (page, name) => page.getByRole('heading', { name });
 
 test('a maker’s name leads to their page and their maps', async ({ page }) => {
-  await page.goto(`${site()}/maps`);
+  await page.goto(`${site()}/levels`);
   await page.getByRole('link', { name: MAKER }).first().click();
   await expect(heading(page, MAKER)).toBeVisible();
   await expect(page).toHaveURL(`${site()}/players/${ADA}`);
@@ -36,9 +36,9 @@ test('a maker’s name leads to their page and their maps', async ({ page }) => 
   await expect(page.getByRole('region', { name: 'Credited on' })).toContainText('Saws');
   await page.getByRole('button', { name: 'Show more' }).click();
   await expect(titles(page)).toHaveText(['Stairs', 'Pit']);
-  await expect(page.getByRole('region', { name: 'Lists' }).getByRole('listitem')).toHaveText('FavouritesMind the gap.1 map');
+  await expect(page.getByRole('region', { name: 'Lists' }).getByRole('listitem')).toHaveText('Favourites1 levelMind the gap.');
   await page.getByRole('link', { name: 'Stairs' }).click();
-  await expect(page).toHaveURL(`${site()}/maps/CCCCCCC-stairs`);
+  await expect(page).toHaveURL(`${site()}/levels/CCCCCCC-stairs`);
   await page.getByRole('link', { name: MAKER }).click();
   await expect(heading(page, MAKER)).toBeVisible();
 });
@@ -47,8 +47,8 @@ test('older links and wrong names open the page and show its current address', a
   for (const [link, address] of [
     [`/players/${encodeURIComponent(MAKER)}`, `/players/${ADA}`],
     ['/players/7whd2xq-someone-else', `/players/${ADA}`],
-    ['/maps/adaadaada1', '/maps/CCCCCCC-stairs'],
-    ['/maps/CCCCCCC?from=chat', '/maps/CCCCCCC-stairs?from=chat'],
+    ['/levels/adaadaada1', '/levels/CCCCCCC-stairs'],
+    ['/levels/CCCCCCC?from=chat', '/levels/CCCCCCC-stairs?from=chat'],
     ['/editor/CCCCCCC-old-title', '/editor/CCCCCCC-stairs'],
   ]) {
     await page.goto(site() + link);
@@ -59,13 +59,13 @@ test('older links and wrong names open the page and show its current address', a
 test('an unknown player leads back to the gallery', async ({ page }) => {
   await page.goto(`${site()}/players/Nobody`);
   await expect(page.getByRole('alert')).toContainText('That player isn’t here');
-  await page.getByRole('link', { name: 'See everyone’s maps' }).click();
+  await page.getByRole('link', { name: 'See everyone’s levels' }).click();
   await expect(maps(page)).toHaveCount(3);
 });
 
 test('a player’s public replays can be searched and filtered by attempts', async ({ page }) => {
   await page.goto(`${site()}/players/${ADA}`);
-  await page.getByRole('link', { name: 'Watch public replays' }).click();
+  await page.getByRole('main').getByRole('link', { name: 'Replays' }).click();
   const library = page.getByRole('dialog', { name: 'Replays' });
   await expect(library.getByRole('listitem')).toContainText('Stairs');
   const search = library.getByRole('searchbox', { name: 'Search by level' });
@@ -73,6 +73,6 @@ test('a player’s public replays can be searched and filtered by attempts', asy
   await expect(library).toContainText('No matching replays.');
   await search.fill('Stairs');
   await expect(library.getByRole('listitem')).toContainText(MAKER);
-  await library.getByRole('combobox', { name: 'Attempts' }).selectOption({ label: 'Multiple tries' });
+  await library.getByRole('combobox', { name: 'Attempts' }).selectOption({ label: 'More than one try' });
   await expect(library).toContainText('No matching replays.');
 });

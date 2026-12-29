@@ -1,7 +1,7 @@
 import { errorText } from './cloud.js';
 import { openShares, uploadReplay } from './online-replays.js';
 import { encodeReplay } from './replay-format.js';
-import { linkOwnPage, signIn } from './session.js';
+import { refreshProfile, signIn } from './session.js';
 
 const $ = id => document.getElementById(id);
 const dialog = $('send-dialog'), status = $('send-status'), name = $('replay-name'), audience = $('replay-audience');
@@ -64,7 +64,7 @@ export function playerSharing({ shareLink, closeHistory, refresh }) {
     const request = revision, player = $('replay-maker').value.trim();
     try {
       await mine.change('chooseName', { name: player });
-      linkOwnPage().catch(() => {});
+      refreshProfile().catch(() => {});
       if (request === revision) { ready(player); if (!source) refresh(); }
     } catch (error) { if (request === revision) status.textContent = errorText(error); }
   };
@@ -79,7 +79,7 @@ export function playerSharing({ shareLink, closeHistory, refresh }) {
       const replay = await uploadReplay(bytes, recording.page, true);
       if (!replay) throw new Error('Sign in to share your replay.');
       await account.change('share', { replay, to });
-      if (request === revision) status.textContent = to ? `Sent to ${to}.` : 'Published. Everyone can find this replay in Public.';
+      if (request === revision) status.textContent = to ? `Sent to ${to}.` : 'Published. Everyone can find it on the Replays page.';
     } catch (error) { if (request === revision) status.textContent = error.data ? errorText(error) : error.message; }
     finally { for (const button of buttons) button.disabled = false; }
   }

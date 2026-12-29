@@ -39,8 +39,9 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-const title = page => page.getByRole('textbox', { name: 'Page title' });
-const add = page => page.getByRole('button', { name: 'Add to my pages' });
+const title = page => page.getByRole('textbox', { name: 'Level title' });
+const copy = page => page.getByRole('button', { name: 'Make a copy to edit' });
+const OWN = /\/editor\/[A-Za-z0-9]{10}$/;
 const saved = (page, key = GUEST) => page.evaluate(key => JSON.parse(localStorage.getItem(key)), key);
 const storage = page => page.evaluate(() => JSON.stringify(localStorage));
 async function cell(page, x, y) {
@@ -51,13 +52,15 @@ async function cell(page, x, y) {
 }
 
 test('a shared map can be looked at and beaten, and leaving it saves nothing', async ({ page }) => {
-  // This player has a page of their own that plays just like the shared map.
-  await page.addInitScript(([key, wire]) => { localStorage[key] ??= JSON.stringify({ pages: [wire], beaten: [false], active: 0 }); }, [GUEST, toWire({ ...level, name: 'Mine' })]);
-  await page.goto(`${site}/maps/${ID}`);
+  // This player has a map of their own that plays just like the shared map.
+  await page.addInitScript(([key, wire]) => { localStorage[key] ??= JSON.stringify({ pages: [wire], ids: ['mineminemi'], beaten: [false], active: 0 }); }, [GUEST, toWire({ ...level, name: 'Mine' })]);
+  await page.goto(`${site}/levels/${ID}`);
   const before = await storage(page);
-  await page.getByRole('link', { name: 'View in editor' }).click();
+  await page.getByRole('button', { name: 'More for this level' }).click();
+  await page.getByRole('link', { name: 'Look inside' }).click();
   await expect(page).toHaveURL(`${site}/editor/${ADDRESS}`);
-  await expect(page.getByRole('region', { name: 'Shared map' })).toContainText('“Stroll” · Owned by Ada');
+  await expect(page.getByRole('heading', { name: 'Stroll' })).toBeVisible();
+  await expect(page.getByText('by Ada')).toBeVisible();
 
   await page.getByRole('button', { name: /^Select Trigger 1/ }).dblclick();
   await expect(page.locator('.cue.active')).toBeVisible();
@@ -102,7 +105,7 @@ test('a shared map can’t be changed, and a copy of it can', async ({ page }) =
   // The Trigger tool shows where a block goes without letting it be dragged elsewhere.
   await page.getByRole('button', { name: /^Select Trigger 1/ }).dblclick();
   await drag(await cell(page, 12, 3), empty);
-  await expect(title(page)).not.toBeEditable();
+  await expect(title(page)).toBeHidden();
   for (const field of await page.locator('#cue-list input').all()) await expect(field).toBeDisabled();
   await expect(page.locator('#cue-list').getByRole('button', { name: /Add connection|Remove/ })).toHaveCount(0);
   const lane = await page.locator('.lane').boundingBox();
@@ -110,9 +113,9 @@ test('a shared map can’t be changed, and a copy of it can', async ({ page }) =
   expect(await contents.innerText()).toBe(before);
   expect(await saved(page)).toBeNull();
 
-  // The copy is what was published, as a new page that hasn't been beaten.
-  await add(page).click();
-  await expect(page).toHaveURL(`${site}/editor`);
+  // The copy is what was published, as a new map that hasn't been beaten.
+  await copy(page).click();
+  await expect(page).toHaveURL(OWN);
   await expect(title(page)).toHaveValue('Stroll');
   const { pages, active, beaten } = await saved(page);
   expect(pages[active]).toEqual(toWire(parseLevel(stringifyLevel(level))));
@@ -122,14 +125,14 @@ test('a shared map can’t be changed, and a copy of it can', async ({ page }) =
   await expect(title(page)).toHaveValue('My stroll');
 });
 
-test('a signed-in player adds a copy to their account’s pages, and opens their own map to edit it', async ({ page }) => {
+test('a signed-in player adds a copy to their account, and opens their own map to edit it', async ({ page }) => {
   const key = `${GUEST}:${PLAYER}`;
   await page.addInitScript(([player, key, wire]) => {
     localStorage['margin-of-error:account'] ??= player;
     localStorage[key] ??= JSON.stringify({ pages: [wire], beaten: [true], active: 0, cloud: [{ id: 'otherpage1', revision: 3, beaten: true }], removed: [] });
   }, [PLAYER, key, toWire(level)]);
   await page.goto(`${site}/editor/${ID}`);
-  await add(page).click();
+  await copy(page).click();
   await expect(title(page)).toHaveValue('Stroll copy');
   const { cloud, beaten } = await saved(page, key);
   expect(beaten).toEqual([true, false]);
@@ -144,7 +147,7 @@ test('a signed-in player adds a copy to their account’s pages, and opens their
   }, [key, ID]);
   for (const link of [ID, ADDRESS]) {
     await page.goto(`${site}/editor/${link}`);
-    await expect(page).toHaveURL(`${site}/editor`);
+    await expect(page).toHaveURL(`${site}/editor/${ID}`);
     await expect(title(page)).toHaveValue('Stroll');
     await expect(title(page)).toBeEditable();
   }
@@ -152,22 +155,23 @@ test('a signed-in player adds a copy to their account’s pages, and opens their
 
 test('a pasted map link opens in the editor or the game, wherever it was pasted', async ({ page }) => {
   const openLink = async text => {
-    await page.getByRole('button', { name: 'Open', exact: true }).click();
-    await page.getByRole('textbox', { name: 'Map or replay link' }).fill(text);
+    await page.getByRole('button', { name: /^Open a link or file/ }).click();
+    await page.getByRole('textbox', { name: 'Level or replay link' }).fill(text);
     await page.keyboard.press('Enter');
   };
   await page.goto(`${site}/editor`);
-  await openLink(`Try this: https://marginoferror.stayputgames.com/maps/${ID}`);
+  await page.getByRole('tab', { name: 'Level' }).click();
+  await openLink(`Try this: https://marginoferror.stayputgames.com/levels/${ID}`);
   await expect(page).toHaveURL(`${site}/editor/${ID}`);
-  await expect(add(page)).toBeVisible();
-  await page.goto(`${site}/play/mind-the-margin`);
-  await openLink(`${site}/maps/${ID}`);
-  await expect(page).toHaveURL(`${site}/maps/${ID}`);
+  await expect(copy(page)).toBeVisible();
+  await page.goto(`${site}/replays`);
+  await openLink(`${site}/levels/${ID}`);
+  await expect(page).toHaveURL(`${site}/levels/${ID}`);
   await expect(page.getByLabel('Level playfield')).toHaveAccessibleDescription('Stroll');
 });
 
-test('a map that is missing leads to the gallery with a message', async ({ page }) => {
+test('a map that is missing leads to the player’s own maps with a message', async ({ page }) => {
   await page.goto(`${site}/editor/gonegonego`);
-  await expect(page).toHaveURL(`${site}/maps?missing=1`);
-  await expect(page.getByRole('alert')).toHaveText(/That map isn’t here/);
+  await expect(page).toHaveURL(`${site}/me?missing=1`);
+  await expect(page.getByRole('alert')).toHaveText(/That level isn’t here/);
 });

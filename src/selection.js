@@ -188,7 +188,7 @@ function pasteOffset(level, plans) {
 export function pasteItems(level, copy, activeLayer) {
   if (!copy.layers.some(layer => layer.objects.length || layer.triggers.length)) throw new Error('There is nothing to paste.');
   const unique = new Set(objects(level).filter(o => isUnique(o.type)).map(o => o.type));
-  for (const o of objects(copy)) if (unique.has(o.type)) throw new Error(`This page already has a ${TYPE_NAMES[o.type].toLowerCase()}.`);
+  for (const o of objects(copy)) if (unique.has(o.type)) throw new Error(`This level already has a ${TYPE_NAMES[o.type].toLowerCase()}.`);
   const next = cloneLevel(level);
   let id = nextId(next);
   const occupiedCells = layer => new Set(layerItems(layer).flatMap(item => item.cells.map(c => cellKey(c.x, c.y))));

@@ -7,6 +7,7 @@ import { canEdit, canShare } from '../src/roles.js';
 import { unpackLevel } from '../src/format.js';
 import { findByAddress, newKey } from './addresses.js';
 import { removeReplay } from './replays.js';
+import { isSiteOwner } from './siteOwner.js';
 import { LIMITS, admit, findUsage, recount, sharedSaveDelay, track, usageOf } from './usage.js';
 
 const MAX_DATA = 512 * 1024;
@@ -16,7 +17,7 @@ const MAX_NAME = 24;
 export const fail = message => { throw new ConvexError(message); };
 
 function readLevel(data) {
-  if (data.byteLength > MAX_DATA) fail('This page is too large to save online.');
+  if (data.byteLength > MAX_DATA) fail('This level is too large to save online.');
   try { return unpackLevel(new Uint8Array(data)); }
   catch (error) { fail(error.message); }
 }
@@ -74,15 +75,15 @@ async function roleOf(ctx, map, player) {
 
 async function access(ctx, page, allowed) {
   const player = await currentPlayer(ctx), map = await findMap(ctx, page), role = await roleOf(ctx, map, player);
-  if (!role) fail('That page isn’t in your account.');
+  if (!role) fail('That level isn’t in your account.');
   if (!allowed(role)) fail('You don’t have permission to do that.');
   return { map, role, player };
 }
 
 async function writableOwner(ctx, map) {
-  if (!map.owner) fail('This map has no owner.');
+  if (!map.owner) fail('This level has no owner.');
   const owner = await ctx.db.get('players', map.owner);
-  if (owner.blockedAt) fail('This page’s owner is blocked.');
+  if (owner.blockedAt) fail('This level’s owner is blocked.');
   return owner;
 }
 
@@ -92,9 +93,9 @@ export const mapAddress = ({ addressKey, live }) => addressFor(addressKey, live.
 
 export const bodyOf = async (ctx, id) => (await ctx.db.get('bodies', id)).data;
 
-function summary({ page, revision, beaten, live, lastPublished, print, addressKey, sharedEditing }) {
+function summary({ page, revision, beaten, live, lastPublished, print, addressKey, sharedEditing, level }) {
   return {
-    page, revision, beaten, ...(sharedEditing && { sharedEditing }), live: !!live, changed: !!live && live.print !== print,
+    page, revision, beaten, ...(level && { inGame: true }), ...(sharedEditing && { sharedEditing }), live: !!live, changed: !!live && live.print !== print,
     ...(lastPublished && { lastPublished: true, canRestore: lastPublished.print !== print }),
     ...(live && { address: mapAddress({ live, addressKey }) }),
   };
@@ -128,10 +129,22 @@ export const mine = query({
 export const draft = query({
   args: { page: v.string() },
   handler: async (ctx, { page }) => {
-    const map = await findMap(ctx, page), role = await roleOf(ctx, map, await currentPlayer(ctx));
+    const map = await findLinkedMap(ctx, page), role = await roleOf(ctx, map, await currentPlayer(ctx));
     if (!role) return null;
     const owner = map.owner && await ctx.db.get('players', map.owner);
-    return { revision: map.revision, beaten: map.beaten, data: await bodyOf(ctx, map.draft), maker: owner?.name ?? '', makerAddress: owner?.name ? playerAddress(owner) : null };
+    return { page: map.page, role, revision: map.revision, beaten: map.beaten, data: await bodyOf(ctx, map.draft), maker: owner?.name ?? '', makerAddress: owner?.name ? playerAddress(owner) : null };
+  },
+});
+
+// The signed-in player's own maps as they last saved them, newest first, with everything a picture of each one needs.
+export const yours = query({
+  args: { paginationOpts: paginationOptsValidator },
+  handler: async (ctx, { paginationOpts }) => {
+    const player = await currentPlayer(ctx);
+    if (!player?._id) return { page: [], isDone: true, continueCursor: '' };
+    const own = ctx.db.query('maps').withIndex('by_owner', q => q.eq('owner', player._id)).filter(q => q.eq(q.field('trashedAt'), undefined));
+    const result = await own.order('desc').paginate({ ...paginationOpts, numItems: Math.min(paginationOpts.numItems, 24) });
+    return { ...result, page: await Promise.all(result.page.map(async map => ({ ...summary(map), data: await bodyOf(ctx, map.draft) }))) };
   },
 });
 
@@ -146,17 +159,17 @@ export const save = mutation({
     const print = await fingerprint(data);
     const map = await findMap(ctx, page);
     if (!map) {
-      if (!/^[A-Za-z0-9]{10}$/.test(page)) fail('That page has an invalid ID.');
+      if (!/^[A-Za-z0-9]{10}$/.test(page)) fail('That level has an invalid ID.');
       const maps = await ctx.db.query('maps').withIndex('by_owner', q => q.eq('owner', player._id)).take(MAX_MAPS);
-      if (maps.length >= MAX_MAPS) fail(`An account holds up to ${MAX_MAPS} pages. Pages in Trash count for 30 days.`);
+      if (maps.length >= MAX_MAPS) fail(`An account holds up to ${MAX_MAPS} levels. Levels in Trash count for 30 days.`);
       const draft = await ctx.db.insert('bodies', { data });
       await ctx.db.insert('maps', { owner: player._id, page, title, draft, print, revision: 1, beaten, size });
       await track(ctx, player._id, { maps: 1, bytes: size });
       return { revision: 1 };
     }
     const role = await roleOf(ctx, map, player);
-    if (!role) fail('That page isn’t in your account.');
-    if (!canEdit(role)) fail('You can play this page or make a copy.');
+    if (!role) fail('That level isn’t in your account.');
+    if (!canEdit(role)) fail('You can play this level or make a copy.');
     if (map.owner !== player._id) await writableOwner(ctx, map);
     const pace = map.sharedEditing ? { delay: sharedSaveDelay(recent) } : {};
     const same = map.print === print;
@@ -194,7 +207,7 @@ export const restore = mutation({
   handler: async (ctx, { page }) => {
     const map = await findMap(ctx, page), player = await requireWriter(ctx);
     if (!map?.trashedAt || Date.now() >= map.trashedAt + RETENTION ||
-        !canShare(await roleOf(ctx, { ...map, trashedAt: undefined }, player))) fail('You can’t restore this page.');
+        !canShare(await roleOf(ctx, { ...map, trashedAt: undefined }, player))) fail('You can’t restore this level.');
     await ctx.db.patch('maps', map._id, { trashedAt: undefined });
   },
 });
@@ -244,8 +257,8 @@ export const publish = mutation({
     const { map, player } = await access(ctx, page, canShare);
     await admit(ctx, player, 'changes', map.size);
     await writableOwner(ctx, map);
-    if (map.revision !== revision) fail('This page changed on another device. Check it and publish again.');
-    if (!map.beaten) fail('Beat this page in Play test first.');
+    if (map.revision !== revision) fail('This level changed on another device. Check it and publish again.');
+    if (!map.beaten) fail('Beat this level in Play test first.');
     await nameMaker(ctx, player, maker ?? player.name ?? '');
     if (map.live?.print === map.print) return;
     const data = await bodyOf(ctx, map.draft), body = await ctx.db.insert('bodies', { data });
@@ -265,7 +278,7 @@ export const publish = mutation({
 export async function clearLive(ctx, { _id, live }) {
   if (!live) return { published: 0, bytes: 0 };
   await updateListings(ctx, _id);
-  await ctx.db.patch('maps', _id, { live: undefined, lastPublished: live, publishedAt: undefined });
+  await ctx.db.patch('maps', _id, { live: undefined, lastPublished: live, publishedAt: undefined, level: undefined, place: undefined });
   return { published: -1, bytes: 0 };
 }
 
@@ -274,7 +287,7 @@ export const restorePublished = mutation({
   handler: async (ctx, { page, revision }) => {
     const { map, player } = await access(ctx, page, canShare);
     const previous = map.live ?? map.lastPublished;
-    if (!previous) fail('This page has never been published.');
+    if (!previous) fail('This level has never been published.');
     if (revision !== map.revision) fail('The draft changed. Review it before restoring.');
     if (map.print === previous.print) return;
     await admit(ctx, player, 'changes');
@@ -289,6 +302,7 @@ export const restorePublished = mutation({
 });
 
 export async function takeOffline(ctx, map) {
+  if (map.level) fail('This level is in the main game. Take it out in Admin first.');
   const freed = await clearLive(ctx, map);
   if (map.owner && map.live) await track(ctx, map.owner, freed);
 }
@@ -302,7 +316,7 @@ export const unpublish = mutation({
 // `page` is the last part of the map's address.
 export const takeDown = internalMutation({
   args: { page: v.string() },
-  handler: async (ctx, { page }) => takeOffline(ctx, await findLinkedMap(ctx, page) ?? fail('No such map.')),
+  handler: async (ctx, { page }) => takeOffline(ctx, await findLinkedMap(ctx, page) ?? fail('No such level.')),
 });
 
 // For the site's owner: npx convex run --deployment grateful-bandicoot-559 maps:addKeys
@@ -359,7 +373,8 @@ async function listMaps(ctx, maps, paginationOpts) {
 
 export const gallery = query({
   args: { paginationOpts: paginationOptsValidator },
-  handler: (ctx, { paginationOpts }) => listMaps(ctx, ctx.db.query('maps').withIndex('by_publishedAt', q => q.gt('publishedAt', 0)), paginationOpts),
+  // The main game's maps are played at `/play`.
+  handler: (ctx, { paginationOpts }) => listMaps(ctx, ctx.db.query('maps').withIndex('by_publishedAt', q => q.gt('publishedAt', 0)).filter(q => q.eq(q.field('level'), undefined)), paginationOpts),
 });
 
 // Published maps with a title like `text`, best matches first.
@@ -380,6 +395,17 @@ export const player = query({
     if (!found?.name) return null;
     const maps = ctx.db.query('maps').withIndex('by_owner_and_publishedAt', q => q.eq('owner', found._id).gt('publishedAt', 0));
     return { name: found.name, address: playerAddress(found), ...await listMaps(ctx, maps, paginationOpts) };
+  },
+});
+
+// Who is signed in, for the account menu and their own page. The name and address are null until they choose a name.
+export const me = query({
+  args: {},
+  handler: async ctx => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return null;
+    const { name = null, addressKey = null, _creationTime = null } = await currentPlayer(ctx);
+    return { name, address: name && addressFor(addressKey, name), key: addressKey, joinedAt: _creationTime, siteOwner: isSiteOwner(identity) };
   },
 });
 
@@ -493,6 +519,7 @@ export const credit = mutation({
 
 // Move storage to another owner. A deleted account cannot hold up succession.
 async function handOver(ctx, map, deleted = false) {
+  if (map.level && !deleted) fail('This level is in the main game. Take it out in Admin first.');
   const owners = (await grants(ctx, map._id).collect()).filter(entry => entry.role === 'owner');
   if (!deleted && !owners.length) fail('The last owner can’t leave. Make someone else an owner first.');
   const bytes = map.size + (map.live?.size ?? map.lastPublished?.size ?? 0), published = map.live ? 1 : 0;
@@ -501,12 +528,13 @@ async function handOver(ctx, map, deleted = false) {
     const usage = await usageOf(ctx, entry.player);
     if (usage.maps < MAX_MAPS && usage.bytes + bytes <= LIMITS.bytes) { owner = entry.player; break; }
   }
-  if (!owner && !deleted) fail('Another owner needs room for this map.');
+  if (!owner && !deleted) fail('Another owner needs room for this level.');
   const overLimit = !owner && owners.length > 0;
   owner ??= owners[0]?.player;
   if (owner) await updateAccess(ctx, map, owner, { role: undefined });
   await clearEditing(ctx, map._id, map.owner);
-  await ctx.db.patch('maps', map._id, { owner });
+  // The main game holds only the site owner's own maps.
+  await ctx.db.patch('maps', map._id, { owner, level: undefined, place: undefined });
   await track(ctx, map.owner, { maps: -1, bytes: -bytes, published: -published });
   if (overLimit) await recount(ctx, owner);
   else if (owner) await track(ctx, owner, { maps: 1, bytes, published });
@@ -519,7 +547,7 @@ export const share = mutation({
     const id = target._id, before = await roleOf(ctx, map, target);
     if (role && !target.name && !before) fail('Choose a named player.');
     if (role === 'owner' && before === 'owner') return;
-    if (role === 'owner' && target.blockedAt) fail('This player can’t own a map.');
+    if (role === 'owner' && target.blockedAt) fail('This player can’t own a level.');
     if (id === map.owner) await handOver(ctx, map);
     await updateAccess(ctx, map, id, { role: role ?? undefined });
     if (!map.title) await ctx.db.patch('maps', map._id, { title: readLevel(await bodyOf(ctx, map.draft)).name });

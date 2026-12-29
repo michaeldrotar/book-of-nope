@@ -16,7 +16,7 @@ let current;
 async function change(person, changes) {
   const { cloud, page } = current;
   const { role, credited } = changes, credit = credited !== undefined;
-  if (role === 'owner' && !confirm(`Make ${person.name} an owner now? They’ll have all your permissions and can remove you. Duplicate the page first if you want a private backup.`)) return;
+  if (role === 'owner' && !confirm(`Make ${person.name} an owner now? They’ll have all your permissions and can remove you. Duplicate the level first if you want a private backup.`)) return;
   if (person.you && !credit && !confirm('Give up ownership? Only another owner can make you an owner again.')) return;
   if (!person.you && role === null && !confirm(`Remove ${person.name || 'this player'}’s access?`)) return;
   $('access-options').disabled = true;
@@ -42,7 +42,7 @@ function member(person, credit = false) {
     return row;
   }
   const options = make('select', { ariaLabel: `Role for ${name || 'unnamed player'}` });
-  options.append(...choices(role), new Option(you ? 'Leave map…' : 'Remove access…', 'remove'));
+  options.append(...choices(role), new Option(you ? 'Leave level…' : 'Remove access…', 'remove'));
   options.disabled = you && current.people.filter(entry => entry.role === 'owner').length === 1;
   options.onchange = () => {
     const next = options.value;

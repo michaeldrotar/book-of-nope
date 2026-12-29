@@ -7,7 +7,7 @@ const seconds = hundredths => `${(hundredths / 100).toFixed(2)}s`;
 
 export function leaderboard(page, level, win) {
   const dialog = document.createElement('dialog');
-  dialog.className = 'panel map-code-dialog leaderboard';
+  dialog.className = 'leaderboard';
   dialog.setAttribute('aria-labelledby', 'board-heading');
   dialog.innerHTML = `
     <h2 id="board-heading">Leaderboard</h2>
@@ -16,8 +16,8 @@ export function leaderboard(page, level, win) {
     <p class="board-empty" hidden>No times posted yet.</p>
     <button type="button" hidden>Show more</button>
     <p role="status">Loading…</p>
-    <form method="dialog"><button>Close</button><button type="button" class="mode play-cta" hidden></button></form>`;
-  const rows = dialog.querySelector('ol'), more = dialog.querySelector('button'), post = dialog.querySelector('.mode'), status = dialog.querySelector('[role=status]');
+    <form method="dialog" class="actions"><button>Close</button><button type="button" class="primary" hidden></button></form>`;
+  const rows = dialog.querySelector('ol'), more = dialog.querySelector('button'), post = dialog.querySelector('.primary'), status = dialog.querySelector('[role=status]');
   dialog.querySelector('p').textContent = level.name;
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);
@@ -52,7 +52,7 @@ export function leaderboard(page, level, win) {
       post.onclick = () => { dialog.close(); signIn('leaderboard'); };
     } else if (!profile) {
       status.textContent = 'Choose your public name to post times.';
-      post.textContent = 'Set player name';
+      post.textContent = 'Choose a player name';
       post.onclick = () => chooseName('', () => offer().catch(showError));
     } else if (win) {
       status.textContent = `Post your time publicly as ${profile.name}. Your replay stays private.`;

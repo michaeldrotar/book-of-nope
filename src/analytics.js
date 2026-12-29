@@ -73,7 +73,7 @@ export function usedController() { input = playInput = 'controller'; }
 
 // One visit to a level, from its start until it's beaten or left. `level` is a starter level's ID, and other maps have none.
 let visit = null;
-const starterNumber = level => Object.keys(PAGES).filter(path => path.startsWith('/play/')).indexOf(`/play/${level}`) + 1;
+const starterNumber = level => Object.keys(PAGES).filter(path => path.startsWith('/play/')).indexOf(`/play/${level}`) + 1 || undefined;
 export function startLevel(level) {
   const about = level && { level, number: starterNumber(level), beaten_before: readProgress().done.has(level) };
   visit = { level, about, tries: 0, seconds: 0, deaths: {}, over: false };

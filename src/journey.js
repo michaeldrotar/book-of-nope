@@ -1,13 +1,16 @@
 // Where a level leads. `button` is the way on from its ending and `onward` is where that goes, `out` is where leaving it early goes,
-// and `finish` remembers the win.
+// `name` says where that is, and `finish` remembers the win.
 import { keyIn } from './addresses.js';
 import { listLink, mapLink } from './cloud.js';
-import { finishLevel, finishListMap } from './progress.js';
+import { finishLevel, finishListMap, finishMap } from './progress.js';
 
-export const starterJourney = id => ({ button: 'open-map', onward: '/play', out: '/play', finish: () => finishLevel(id) });
+export const starterJourney = id => ({ button: 'open-map', onward: '/play', out: '/play', name: 'Level map', finish: () => finishLevel(id) });
+
+// A map that is played by itself, from the gallery or a link.
+export const mapJourney = page => ({ button: 'open-maps', onward: '/levels', out: '/levels', name: 'All levels', finish: () => finishMap(page) });
 
 // `next` is the address of the map that comes after `page` in the list, if there is one.
-export const listJourney = (page, { address, next }) => ({
-  button: next ? 'next-map' : 'open-list', onward: next ? mapLink(next, address) : listLink(address), out: listLink(address),
+export const listJourney = (page, { address, next, name }) => ({
+  button: next ? 'next-map' : 'open-list', onward: next ? mapLink(next, address) : listLink(address), out: listLink(address), name,
   finish: () => finishListMap(keyIn(address), page, next),
 });

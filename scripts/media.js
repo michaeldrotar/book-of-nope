@@ -1,5 +1,5 @@
-// Records public/media/demo.mp4 and demo.jpg, its first frame: a page is played and lost, played
-// again and won, then built from a blank page in the editor.
+// Records public/media/demo.mp4 and demo.jpg, its first frame: a map is played and lost, played
+// again and won, then built from a blank one in the editor.
 //   npm i --no-save playwright ffmpeg-static
 //   npm run media
 // Uses the installed Chrome, and starts the game itself. Time and chance go only as the recording
@@ -43,12 +43,12 @@ function holdTime() {
   }
 }
 
-/** Builds the page in the editor, then plays it. Gives the pictures of both, and what the camera needs to know. */
+/** Builds the map in the editor, then plays it. Gives the pictures of both, and what the camera needs to know. */
 async function film(browser, url) {
   const page = await browser.newPage({ viewport: { width: 1400, height: 1240 }, deviceScaleFactor: 2 })
   page.on('pageerror', (error) => console.error(error.message))
   await page.addInitScript(holdTime)
-  await page.goto(`${url}editor`)
+  await page.goto(`${url}editor?new=1`)
   await page.waitForSelector('#palette button')
   await page.waitForTimeout(2500)
   const cdp = await page.context().newCDPSession(page)
@@ -78,11 +78,9 @@ async function film(browser, url) {
   }
   const id = (name) => `document.getElementById('${name}')`
 
-  // A new page with a title, a note and four sheets.
+  // A blank map gets a title, a note and four sheets.
   await tick()
-  await click(id('pages-tab'))
-  await click(id('add-page'))
-  await tick()
+  await click(id('map-tab'))
   for (const [field, text] of [['title', 'Mind the margin'], ['page-note', 'Walk to the door. That\'s it. Promise.']]) {
     await click(id(field))
     await ev(`${id(field)}.select()`)
@@ -102,7 +100,7 @@ async function film(browser, url) {
   await tick()
 
   // Filming.
-  const clip = { x: 20, y: 60, width: 1100, height: 900 }
+  const clip = { x: 0, y: 92, width: 1400, height: 900 }
   const building = []
   const marks = {}
   let paper
@@ -390,7 +388,7 @@ async function* cut(browser, { clip, building, marks, playing }) {
   const { paper } = building[0]
   const cells = (x, y, width) => [paper.x + x * paper.cell, paper.y + y * paper.cell, width * paper.cell]
   const WHOLE = cells(0, 0, 32)
-  const WIDE = [20, 68, 1098]
+  const WIDE = [10, 94, 1380]
   // When each move of the camera starts, how many frames it takes, and where it ends.
   const moves = [
     [start.blank + 2, 13, WIDE], [start.ends + 4, 13, cells(7.6, 4, 24.4)], [start.wire1 - 3, 14, cells(1.4, 11.4, 19.4)],

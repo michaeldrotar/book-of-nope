@@ -28,7 +28,7 @@ async function play(page) {
     localStorage.setItem('margin-of-error:progress:v1', '{"done":["baby-steps"],"at":"baby-steps"}');
   }, stringifyLevel(strollLevel('Sunday walk')));
   await page.goto(`${OLD}/editor`);
-  await page.getByRole('button', { name: '▶ Play test' }).click();
+  await page.getByRole('button', { name: 'Play test' }).click();
   await page.keyboard.down('ArrowRight');
   const star = page.getByRole('button', { name: 'Star replay', exact: true });
   await star.click();
@@ -38,7 +38,7 @@ async function play(page) {
 async function expectEverything(page) {
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('margin-of-error:progress:v1')).done)).toEqual(['baby-steps']);
   await page.goto(`${NEW}/editor`);
-  await expect(page.getByRole('textbox', { name: 'Page title' })).toHaveValue('Sunday walk');
+  await expect(page.getByRole('textbox', { name: 'Level title' })).toHaveValue('Sunday walk');
   await page.goto(`${NEW}/replays`);
   await library(page).getByRole('button', { name: 'Starred' }).click();
   await expect(library(page).getByRole('listitem')).toHaveCount(1);

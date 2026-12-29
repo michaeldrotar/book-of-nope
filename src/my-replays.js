@@ -10,11 +10,11 @@ const search = $('history-search'), player = $('history-player'), tries = $('his
 const tabs = [...dialog.querySelectorAll('[data-scope]')];
 const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const hints = {
-  recent: 'Your last 50 finishes in this browser. Star a replay to keep it longer.',
-  starred: 'Kept in this browser until you unstar them or clear site data. Sharing is optional.',
-  public: 'Replays published by players. Enter an exact player name to see their runs.',
-  received: 'Replays other players sent to you by name.',
-  sent: 'Replays you published or sent to a player. Stop sharing here without losing your star.',
+  public: 'Finished runs that players published, every attempt included.',
+  recent: 'Your last 50 finishes in this browser. Star one to keep it longer and share it.',
+  starred: 'Kept in this browser until you unstar them or clear site data.',
+  received: 'Replays that other players sent to you.',
+  sent: 'Replays you published or sent to a player.',
 };
 
 function showStar(button, starred) {
@@ -23,8 +23,8 @@ function showStar(button, starred) {
   button.title = starred ? 'Unstar replay' : 'Star replay';
 }
 
-export function myReplays({ watch, shareLink, pause, leave }) {
-  let current, scope = 'recent', revision = 0, timer;
+export function myReplays({ watch, shareLink, pause }) {
+  let current, scope = cloudReady ? 'public' : 'recent', revision = 0, timer;
   const local = () => ['recent', 'starred'].includes(scope);
   const sharing = playerSharing({ shareLink, closeHistory: () => dialog.close('login'), refresh: () => load() });
   function share(source) {
@@ -87,7 +87,7 @@ export function myReplays({ watch, shareLink, pause, leave }) {
   }
 
   async function remove(entry) {
-    if (!confirm(scope === 'sent' ? 'Stop sharing this replay here?' : 'Remove this replay from Shared with me?')) return;
+    if (!confirm(scope === 'sent' ? 'Stop sharing this replay here?' : 'Remove this replay from the ones sent to you?')) return;
     try {
       await (await openShares()).change('remove', { share: entry.share });
       load();
@@ -149,7 +149,7 @@ export function myReplays({ watch, shareLink, pause, leave }) {
       rows.append(...items.map(row));
       status.textContent = rows.childElementCount ? '' : text || tries.value || player.value ? 'No matching replays.'
         : scope === 'recent' ? 'Finish a level to see your first replay here.'
-        : scope === 'starred' ? 'Star a replay in Recent to keep it here.' : 'No replays here yet.';
+        : scope === 'starred' ? 'Star one of your replays to keep it here.' : 'No replays here yet.';
     } catch (error) {
       if (request === revision) status.textContent = local() ? 'Couldn’t open replays in this browser.' : errorText(error);
     }
@@ -161,15 +161,19 @@ export function myReplays({ watch, shareLink, pause, leave }) {
     $('history-help').textContent = hints[scope];
     player.hidden = local();
     player.value = name;
+    // A reload or a shared link then shows the same replays.
+    if (onOwnPage()) history.replaceState(null, '', `/replays?${new URLSearchParams({ view, ...(name && { player: name }) })}`);
     load();
   }
 
-  function open(view = scope, name = player.value) {
+  const onOwnPage = () => document.body.classList.contains('library');
+  function open(view, name = player.value) {
     if (dialog.open) return;
+    if (!tabs.some(tab => tab.dataset.scope === view && !tab.hidden)) view = scope;
     pause();
     dialog.returnValue = '';
     // On its own page the library sits under the header, so the rest of the site stays in reach.
-    if (document.body.classList.contains('library')) dialog.show(); else dialog.showModal();
+    if (onOwnPage()) dialog.setAttribute('open', ''); else dialog.showModal();
     select(view, name);
   }
 
@@ -183,14 +187,13 @@ export function myReplays({ watch, shareLink, pause, leave }) {
     timer = setTimeout(() => load(), local() ? 0 : 250);
   };
   tries.onchange = () => load();
-  $('replays').onclick = () => open();
   star.onclick = () => toggle(star, current.entry);
   dialog.onclose = () => {
     clearTimeout(timer);
     revision++;
-    if (!dialog.returnValue) leave();
   };
+  $('open-replay').hidden = false;
   const resume = cloudReady && resumeReplays();
   if (resume && Object.hasOwn(hints, resume)) scope = resume;
-  return { open, remember, showCurrent, share, resume, isOpen: () => dialog.open || sharing.isOpen() };
+  return { open, remember, showCurrent, share, resume, close: () => dialog.close('watch'), isOpen: () => dialog.open || sharing.isOpen() };
 }

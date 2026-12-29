@@ -20,7 +20,7 @@ function account(delay = 20) {
       maps.set(id, { revision, text, beaten });
       return { revision };
     },
-    async remove(id) { maps.delete(id); },
+    async remove(id) { if (maps.get(id)?.text === 'fixed') throw Object.assign(new Error(), { data: 'Not this one.' }); maps.delete(id); },
   };
   return {
     texts: () => [...maps.values()].map(({ text }) => text).sort(),
@@ -141,6 +141,17 @@ test('a refused page is reported without holding up the others', async () => {
   await laptop.sync();
   assert.deepEqual(cloud.texts(), ['small']);
   assert.deepEqual(laptop.statuses.at(-1), ['refused', 'Too large.']);
+});
+
+test('a refused deletion brings the page back and does not hold up the others', async () => {
+  const cloud = account(), laptop = cloud.device(draft('fixed'), draft('one'));
+  await laptop.sync();
+  const [gone] = laptop.pages.splice(0, 1);
+  laptop.notebook.removed.add(gone.cloud.id);
+  laptop.pages[0].text = 'two';
+  await laptop.sync();
+  assert.deepEqual(cloud.texts(), ['fixed', 'two']);
+  assert.deepEqual(laptop.texts(), ['fixed', 'two']);
 });
 
 test('a failed save is tried again', async () => {

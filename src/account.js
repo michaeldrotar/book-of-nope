@@ -74,8 +74,6 @@ export async function openAccount() {
       };
     },
     restorePublished: (page, revision) => client.mutation(maps.restorePublished, { page, revision }),
-    restore: page => client.mutation(maps.restore, { page }),
-    leave: page => client.mutation(maps.leave, { page }),
     remove: page => client.mutation(maps.remove, { page }),
     publish: details => client.mutation(maps.publish, details),
     unpublish: page => client.mutation(maps.unpublish, { page }),

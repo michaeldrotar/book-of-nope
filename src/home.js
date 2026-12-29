@@ -3,14 +3,21 @@ import demoFile from './demo.moe-replay?url';
 import { drawBrushIcon } from './draw.js';
 import { TYPES } from './level.js';
 import { decodeReplay } from './replay-format.js';
-import { cloudReady } from './cloud.js';
+import { mapCard } from './cards.js';
+import { cloudReady, loadGallery } from './cloud.js';
+import { beatenMaps } from './progress.js';
 import { showSite } from './site.js';
 import { closeUp, lesson, lightTable, playthrough } from './scenes.js';
 
 const $ = id => document.getElementById(id);
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-$('maps-link').hidden = !cloudReady;
 showSite();
+if (cloudReady) loadGallery().then(({ items }) => {
+  if (!items.length) return;
+  const beaten = beatenMaps();
+  $('maps').append(...items.slice(0, 4).map(map => mapCard(map, { finished: beaten.has(map.page) })));
+  document.querySelector('.newest').hidden = false;
+}).catch(() => { /* The page is complete without them. */ });
 const motion = $('motion'), rewind = $('rewind'), torn = $('torn');
 
 // The canvas text needs the font as well, but a slow font should not hold up the pictures.

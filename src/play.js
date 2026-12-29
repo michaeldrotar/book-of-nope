@@ -1,28 +1,29 @@
-// The page at `/play`: a map that the blob travels across to reach the starter levels.
+// The page at `/play`: a drawn world that the blob travels across to reach the main game's maps.
 import '@fontsource/caveat/latin-700.css';
 import './play.css';
 import { STEP } from './engine.js';
 import { watchPad, heldActions } from './gamepad.js';
+import { loadMainGame } from './main-game.js';
 import { readProgress, saveProgress } from './progress.js';
-import { ZONES } from './routes.js';
+import { accountMenuOpen } from './session.js';
 import { showSite } from './site.js';
-import { starterLevel } from './starters.js';
 import { UNLOCK_TIME, drawWorld } from './world-art.js';
-import { layoutWorld, middle, nextStop, openStops, standAt } from './world.js';
+import { layoutWorld, middle, nextStop, openStops, standAt, zonesFor } from './world.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('world'), ctx = canvas.getContext('2d'), stage = $('stage'), play = $('play-level');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const MIN_CELL = 28, MAX_CELL = 48, DRAG = 8;
+const MIN_CELL = 26, MAX_CELL = 48, DRAG = 8;
 const DRAW_TIME = .6, SHAKE_TIME = .4, ENTER_TIME = .55, HURRY = 3, NEARLY_THERE = 1.2;
 const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Home: 'first', End: 'last', Enter: 'go', Space: 'go' };
 
 showSite();
 
-const world = layoutWorld(ZONES), { stops } = world;
+const levels = await loadMainGame(), about = new Map(levels.map(level => [level.id, level]));
+const { stops } = layoutWorld(zonesFor(levels.map(({ id }) => id)));
 for (const stop of stops) {
-  const { name, note } = starterLevel(stop.id);
-  Object.assign(stop, { title: name, note });
+  const { title, note } = about.get(stop.id);
+  Object.assign(stop, { title, note });
 }
 const stopAt = id => stops.find(stop => stop.id === id);
 
@@ -49,7 +50,7 @@ function begin() {
   run = reveal = shake = leaving = wanted = null; panned = false;
   at = open.has(progress.at) ? progress.at : nextStop(stops, open, progress.done) ?? stops[0].id;
   blob = standAt(stopAt(at));
-  const to = progress.fresh && stops[stopAt(progress.fresh).number]?.id;
+  const to = stops[stopAt(progress.fresh)?.number]?.id;
   delete progress.fresh;
   if (to && !progress.done.has(to)) {
     if (reducedMotion.matches) arrive(to);
@@ -202,9 +203,9 @@ function frame(now) {
 
 window.addEventListener('keydown', event => {
   const action = KEYS[event.code];
-  if (!action || event.metaKey || event.ctrlKey || event.altKey) return;
-  // A focused link or button answers Enter itself.
-  if (action === 'go' && event.target.closest('a, button')) { if (event.code === 'Enter') return; }
+  if (!action || event.metaKey || event.ctrlKey || event.altKey || accountMenuOpen()) return;
+  // The strip answers its own keys, and a focused link or button answers Enter itself.
+  if (action === 'go' && event.target.closest(event.code === 'Enter' ? 'a, button, stay-put-header' : 'stay-put-header')) return;
   event.preventDefault();
   if (action === 'go' && !event.repeat && event.target.closest('a, button')) event.target.click();
   else act(action, event.repeat);
