@@ -156,7 +156,7 @@ Finishing a level opens the way to the next one. Red ticks mark finished levels,
 
 ### Change the main game
 
-The site’s owner changes the main game in [Admin](http://127.0.0.1:4173/admin). **Bring the main game into your account** makes its levels ordinary published levels of the owner’s, once. From then on:
+The site’s owner changes the main game in [Admin](http://127.0.0.1:4173/admin). Its levels are the owner’s own published levels.
 
 - Edit one like any other level and publish it to change the game.
 - Drag a level or use its arrows to move it, and **Take out** removes it from the game while it stays published.
@@ -167,7 +167,7 @@ A level keeps its `/play/<id>` address, everyone’s progress and its leaderboar
 
 ### The levels that come with the site
 
-These are the main game until the owner brings it into their account, and whenever the database can’t be reached.
+These are the main game whenever the database can’t be reached, or while the owner has no levels in it.
 
 - Each file in [src/levels](src/levels) is an ordinary level that **Open a link or file** in the editor opens as it is. The file name is the level's ID, which its address and saved progress use. [src/starters.js](src/starters.js) lists the files.
 - Each file in [src/zones](src/zones) is one zone of the main game. `page` is the scenery, which is also an ordinary level, and `levels` gives the IDs in order from left to right with the cell each door stands in. The blob crosses the page by the game's own rules, with the spikes, springs and gaps that are on it. `jumps` lists where the blob jumps on the way right and on the way left, in cells from the left edge. `npm test` checks that it can get between all the doors. `ZONES` in [src/routes.js](src/routes.js) lists the zones in order. When the owner’s game has a different number of levels, [src/world.js](src/world.js) spreads their doors over the same scenery.

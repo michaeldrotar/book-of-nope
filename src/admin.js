@@ -78,20 +78,14 @@ async function openGame() {
   async function show() {
     const { levels, others, most } = await game.ask('manage');
     maps = levels.map(({ level: id, ...map }) => ({ id, ...openMap(map) }));
-    $('set-up').hidden = !!maps.length;
     $('game-about').textContent = maps.length
       ? `${maps.length} of up to ${most} levels, in the order that players meet them. Edit one like any other level, and publish it to change the game. Drag a level to move it.`
-      : 'The game plays the levels that came with the site. Bring them into your account to edit them, put them in another order and add your own.';
+      : 'The game plays the levels that come with the site until you add one of your own.';
     place.replaceChildren(...maps.map(gameCard));
-    $('add-to-game').hidden = !maps.length || !others.length || maps.length >= most;
+    $('add-to-game').hidden = !others.length || maps.length >= most;
     $('game-others').replaceChildren(...others.map(({ page, title }) => new Option(title, page)));
   }
   sortByDragging(place, { ready: () => maps.length > 1, moved: (item, to) => act('move', { level: item.dataset.id, to: to.dataset.id }, 'Moved.') });
-  $('set-up').addEventListener('click', async () => {
-    $('set-up').disabled = true;
-    await act('setUp', {}, 'The main game is in your account.');
-    $('set-up').disabled = false;
-  });
   $('add-to-game').addEventListener('submit', event => { event.preventDefault(); act('add', { page: $('game-others').value }, 'Added at the end of the game.'); });
   await show();
 }
