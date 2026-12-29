@@ -97,7 +97,7 @@ Choose **Look inside** in the **⋯** menu of a published level to see how it wa
 
 [stay-put-games](https://github.com/michaeldrotar/stay-put-games#publishing) publishes `main` to [marginoferror.stayputgames.com](https://marginoferror.stayputgames.com) every night.
 
-[Admin](http://127.0.0.1:4173/admin) is for the site’s owner, who also finds it in their account menu. It puts the levels of [the main game](#change-the-main-game) in order. It shows how much everyone has saved, whether or not they have a name or anything published, and who is near a limit. Find a player there to block them, unpublish their levels and lists, or delete a replay. It gives the number and size of someone’s private levels, never their titles or drawings.
+[Admin](http://127.0.0.1:4173/admin) is for the site’s owner, who also finds it in their account menu. To anyone else, and to the owner while signed out, the live page looks like an address with nothing there. It puts the levels of [the main game](#change-the-main-game) in order. It shows how much everyone has saved, whether or not they have a name or anything published, and who is near a limit. Find a player there to block them, unpublish their levels and lists, or delete a replay. It gives the number and size of someone’s private levels, never their titles or drawings.
 
 - A blocked player can’t save, publish or upload. They can still play, and open, unpublish or delete what they have.
 - **Pause all saving** stops saves for everyone. Work stays on each player’s device and is sent once saving resumes.

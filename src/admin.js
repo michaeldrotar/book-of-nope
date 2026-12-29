@@ -162,7 +162,7 @@ async function openPlayer(owner, address) {
     const { id, limits, account, joinedAt, blockedAt, published, publishedLists, publicMaps, privateMaps, publicLists, privateLists, onlineReplays } = player, name = nameOf(player);
     // A new name changes the address, and the key in it stays.
     address = player.address;
-    $('heading').textContent = name; document.title = `${name} — Admin`;
+    $('heading').textContent = name; document.title = `${name} - Admin`;
     $('about').textContent = [player.name ? null : 'Hasn’t chosen a name', `Joined ${day(joinedAt)}`, blockedAt && `Blocked ${day(blockedAt)}`, `Clerk ID ${account}`].filter(Boolean).join(' · ');
     $('usage').replaceChildren(...Object.entries(COUNTED).map(([kind, label]) => used(label, player[kind], limits[kind], kind === 'bytes' ? size : undefined)));
     $('block').hidden = !!blockedAt; $('unblock').hidden = !blockedAt;
@@ -199,21 +199,25 @@ function askedFor() {
   return text && decodeURIComponent(text.replace(/[?#].*$/, '').match(/\/players\/([^/]+)/)?.[1] ?? encodeURIComponent(text));
 }
 
+// The page stays hidden until the server answers, which it only does for the owner. To anyone else it looks like Vercel's answer for an address with nothing there.
+// A copy on this computer says what is missing instead.
+function close(text, ...next) {
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { document.body.hidden = false; status.replaceChildren(text, ...next); }
+  else document.documentElement.innerHTML = '<head><meta name="color-scheme" content="light dark"></head><body><pre style="white-space: pre-wrap">The page could not be found\n\nNOT_FOUND</pre></body>';
+}
+
 showSite();
-if (!cloudReady) status.textContent = 'Accounts aren’t set up here.';
+if (!cloudReady) close('Accounts aren’t set up here.');
 else openSession().then(clerk => {
   let player;
   followUser(clerk, async user => {
     if (player !== undefined) { location.reload(); return; }
     player = user;
-    if (!user) {
-      status.textContent = 'Sign in with the owner’s account. ';
-      status.append(make('button', { type: 'button', className: 'primary', onclick: () => signIn('admin') }, 'Sign in'));
-      return;
-    }
+    if (!user) return close('Sign in with the owner’s account. ', make('button', { type: 'button', className: 'primary', onclick: () => signIn('admin') }, 'Sign in'));
     try {
-      const owner = await openAs(api.admin), address = askedFor();
+      const { ask, change } = await openAs(api.admin), address = askedFor();
+      const owner = { change, ask: async (...question) => { const answer = await ask(...question); document.body.hidden = false; return answer; } };
       await (address ? openPlayer(owner, address) : openSite(owner));
-    } catch (error) { status.textContent = errorText(error); }
+    } catch (error) { close(errorText(error)); }
   });
-}).catch(() => { status.textContent = 'Sign-in could not load. Reload the page to try again.'; });
+}).catch(() => close('Sign-in could not load. Reload the page to try again.'));

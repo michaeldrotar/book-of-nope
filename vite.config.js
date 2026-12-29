@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
-import { FOOTER, HEADER, PAGES, pageAddress, pageAt } from './src/routes.js';
+import { FOOTER, HEADER, PAGES, pageAddress, pageAt, starterAt } from './src/routes.js';
+import { starterLevel } from './src/starters.js';
 
 // Search engines and link previews need absolute URLs.
 const siteUrl = 'https://marginoferror.stayputgames.com';
@@ -53,7 +54,8 @@ const pageFilesPlugin = {
     const emit = (name, source) => this.emitFile({ type: 'asset', fileName: `${name}.html`, source });
     for (const [path, page] of Object.entries(PAGES)) {
       // The files for the starter map, the gallery, the lists, the player's own page, the privacy page and the admin page already have the right names.
-      if (!['play', 'levels', 'lists', 'me', 'privacy', 'admin'].includes(page)) emit(path.slice(1) || 'index', files[page] ?? files.index.replaceAll(`"${siteUrl}/"`, `"${siteUrl}${path}"`));
+      if (!['play', 'levels', 'lists', 'me', 'privacy', 'admin'].includes(page)) emit(path.slice(1) || 'index', files[page] ?? files.index.replaceAll(`"${siteUrl}/"`, `"${siteUrl}${path}"`)
+        .replaceAll('Margin of Error - a hand-drawn trick platformer', `${page === 'editor' ? 'Level editor' : starterLevel(starterAt({ pathname: path })).name} - Margin of Error`));
     }
     // A map or replay that was shared as a link is only for the people who have it.
     for (const name of ['map', 'replays', 'level']) emit(name, files.index.replace(/<link rel="canonical"[^>]*>/, '<meta name="robots" content="noindex">'));

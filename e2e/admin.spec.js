@@ -69,3 +69,15 @@ test('the owner pauses saving and turns it back on', async ({ page }) => {
   await page.getByRole('button', { name: 'Resume saving' }).click();
   await expect(page.getByRole('button', { name: 'Pause all saving' })).toBeVisible();
 });
+
+for (const [who, user] of [['a guest', null], ['another player', { id: 'user_ada' }]]) test(`${who} finds nothing there`, async ({ page, context }) => {
+  const live = 'https://marginoferror.stayputgames.com';
+  await context.route(`${live}/**`, async route => route.fulfill({ response: await route.fetch({ url: route.request().url().replace(live, site()) }) }));
+  await context.route('https://clerk.stayputgames.com/**', route => route.fulfill({ contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' }, body: `window.Clerk = {
+    user: ${JSON.stringify(user)}, session: ${user && "{ getToken: async () => 'e30.e30.e30' }"}, async load() {}, addListener() {}, mountUserButton() {},
+  };` }));
+  await context.route('https://database.test/**', route => route.fulfill({ json: { status: 'error', errorMessage: 'Refused', errorData: 'This page is only for the site’s owner.', logLines: [] }, headers: { 'access-control-allow-origin': '*' } }));
+  await page.goto(`${live}/admin`);
+  await expect(page.locator('body')).toHaveText(/^The page could not be found\s+NOT_FOUND$/);
+  await expect(page).toHaveTitle('');
+});

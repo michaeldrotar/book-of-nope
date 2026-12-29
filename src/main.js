@@ -1491,7 +1491,7 @@ function openLinkedReplay() {
   if (!replayPage) return;
   const text = location.hash || location.pathname !== '/replays' ? location.href : '';
   if (!text) {
-    document.title = 'Replays — Margin of Error';
+    document.title = 'Replays - Margin of Error';
     library.open(params.get('view'), params.get('player') ?? '');
     return;
   }
@@ -2049,7 +2049,7 @@ function showRecap(page, runs, source) {
 function openSharedReplay({ level: page, runs, page: id, link, entry, fromLibrary }) {
   replayReturn = { mode, recap, discardedHidden: discarded.hidden, ...replayReturn, page: id };
   mode = 'play'; discarded.hidden = true; keys.clear();
-  if (replayPage) document.title = `${page.name} replay — Margin of Error`;
+  if (replayPage) document.title = `${page.name} replay - Margin of Error`;
   showRecap(page, runs, { entry, link, page: id, own: !!entry, fromLibrary });
 }
 // Swaps the page's own level for the one in the replay. The editor keeps the player's pages, so it doesn't offer this.
@@ -2068,7 +2068,7 @@ function closeSharedReplay() {
   replayReturn = null; keys.clear();
   refresh(); placeEndingButtons();
   if (fromLibrary) {
-    if (document.body.classList.contains('library')) document.title = 'Replays — Margin of Error';
+    if (document.body.classList.contains('library')) document.title = 'Replays - Margin of Error';
     library.open();
   }
 }
@@ -2317,7 +2317,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 if (sharedMap) {
-  document.title = `${sharedMap.title} — Margin of Error`;
+  document.title = `${sharedMap.title} - Margin of Error`;
   showMapPeople($('map-maker'), sharedMap);
   if (!sharedMap.draft) showLink((viewing ? viewLink : mapLink)(sharedMap.address));
 }
@@ -2333,7 +2333,7 @@ if (viewing) {
   pageNote.readOnly = pageSong.disabled = true;
 }
 if (standalone) {
-  if (starter) document.title = `${level.name} — Margin of Error`;
+  if (starter) document.title = `${level.name} - Margin of Error`;
   enterPlay();
   // A replay's page shows someone else's run until the player chooses to play its map.
   if (!replayPage) startLevel(starter);

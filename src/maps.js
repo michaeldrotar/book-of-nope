@@ -24,7 +24,7 @@ function showPlayer({ name, address }) {
   $('player-replays').href = '/replays?' + new URLSearchParams({ view: 'public', player: name });
   $('share-player').addEventListener('click', () => shareLink(playerLink(address), name));
   $('player-actions').hidden = false;
-  document.title = `${name} — Margin of Error`;
+  document.title = `${name} - Margin of Error`;
   showLink(playerLink(address));
   if (lastPlayer()) openProfile().then(me => { $('edit-profile').hidden = me?.address !== address; }).catch(() => {});
 }
