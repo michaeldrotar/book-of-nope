@@ -16,7 +16,7 @@ const site = standIn(test, {
 
 const cards = page => page.locator('#maps li');
 async function win(page, title, next) {
-  await expect(page).toHaveTitle(`${title} — Margin of Error`);
+  await expect(page).toHaveTitle(`${title} - Margin of Error`);
   await page.keyboard.down('ArrowRight');
   await expect(page.getByRole('button', { name: next })).toBeVisible();
   await page.keyboard.up('ArrowRight');
