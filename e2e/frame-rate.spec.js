@@ -1,23 +1,10 @@
 import { test, expect, devices } from '@playwright/test';
 import runs from '../test/starter-runs.json' with { type: 'json' };
+import { fastScreen, playRun } from './fast-screen.js';
 
 const { defaultBrowserType, ...phone } = devices['iPhone 13'];
-const FAST = 1000 / 120;
 test.beforeEach(({ context }) => context.route('**/api/query', route => route.abort()));
 
-// A made-up screen that shows 120 frames a second, one at a time. `watch` counts the frames that the game draws.
-const fastScreen = (page, gap = FAST) => page.addInitScript(gap => {
-  let now = 1000, waiting = [], drew = false;
-  performance.now = () => now;
-  window.requestAnimationFrame = run => waiting.push(run);
-  const { fill } = CanvasRenderingContext2D.prototype;
-  CanvasRenderingContext2D.prototype.fill = function (...args) { drew = true; return fill.apply(this, args); };
-  window.watch = frames => {
-    let drawn = 0;
-    for (let i = 0; i < frames; i++) { now += gap; drew = false; for (const run of waiting.splice(0)) run(now); drawn += drew; }
-    return drawn;
-  };
-}, gap);
 const drawn = page => page.evaluate(() => window.watch(120));
 const settings = page => page.getByRole('button', { name: 'Settings' }), full = page => page.getByRole('checkbox', { name: 'Full frame rate' });
 const limit = page => page.getByRole('checkbox', { name: 'Limit frame rate in background' });
@@ -70,11 +57,7 @@ for (const [name, choices, rate] of [['60', [], 60], ['120', ['full-frame-rate']
   await fastScreen(page); await save(page, ...choices);
   await page.goto('/play/sharp-pencils'); await otherWindow(page, true);
   await expect.poll(() => drawn(page)).toBe(rate);
-  await page.evaluate(run => {
-    const held = new Set(), press = (code, down) => { if (held.has(code) !== down) { held[down ? 'add' : 'delete'](code); window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code })); } };
-    for (const [pressed, ticks] of run) { press('ArrowLeft', pressed % 3 === 0); press('ArrowRight', pressed % 3 === 2); press('Space', pressed >= 3); window.watch(ticks); }
-    window.watch(60);
-  }, runs['sharp-pencils']);
+  await playRun(page, runs['sharp-pencils']);
   await expect(page.getByRole('button', { name: 'Skip to final sheet' })).toBeVisible();
 });
 

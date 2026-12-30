@@ -13,6 +13,7 @@ const KEPT = [
   'returning', 'signed_in', 'from', 'what', 'name', 'at',
   'level', 'number', 'beaten_before', 'tries', 'seconds', 'input', 'last_death', 'deaths', 'died_fall', 'died_edge', 'died_crush', 'died_spike', 'died_buzzsaw',
   'tools', 'features', 'strokes', 'play_tests', 'active_minutes',
+  'fps', 'slow_share',
 ];
 const CAMPAIGN = ['utm_source', 'utm_medium', 'utm_campaign'];
 

@@ -3,6 +3,7 @@
 import { cleanEvent, mayCount } from './counting-rules.js';
 import { readProgress } from './progress.js';
 import { PAGES } from './routes.js';
+import { active, takeSmoothness } from './smoothness.js';
 
 const KEY = import.meta.env.VITE_POSTHOG_KEY;
 // `VITE_SHOW_EVENTS=1 npm run dev` lists the events on the page instead of sending them.
@@ -15,6 +16,7 @@ function isOptedOut() {
   catch { return true; }
 }
 const counting = () => (SHOW || !!KEY && mayCount(location, navigator)) && !isOptedOut();
+const counted = counting();
 
 async function connect() {
   // The game comes first, so this waits for a quiet moment.
@@ -69,7 +71,7 @@ export function setSignedIn(value) { signedIn = value; }
 let input, playInput;
 addEventListener('keydown', () => { input = playInput = 'keyboard'; }, { capture: true, passive: true });
 addEventListener('pointerdown', ({ pointerType }) => { input = pointerType; if (pointerType !== 'mouse') playInput = pointerType; }, { capture: true, passive: true });
-export function usedController() { input = playInput = 'controller'; }
+export function usedController() { input = playInput = 'controller'; if (counted) active(); }
 
 // One visit to a level, from its start until it's beaten or left. `level` is a starter level's ID, and other maps have none.
 let visit = null;
@@ -91,11 +93,14 @@ export function endTry({ outcome, duration, ending }) {
 }
 // The game passes in how to end the try that's still going when the player leaves.
 let endLastTry = () => {};
-export function whenLeaving(endTry) { endLastTry = endTry; }
+export function whenLeaving(endTry) {
+  endLastTry = endTry;
+  if (counted) for (const type of ['keydown', 'pointerdown', 'pointermove']) addEventListener(type, active, { capture: true, passive: true });
+}
 function endLevel(event, options) {
   const { about, tries, seconds, deaths, last_death, input } = visit;
   visit.over = true;
-  track(event, { ...about, tries, seconds: Math.round(seconds), deaths: Object.values(deaths).reduce((sum, count) => sum + count, 0), ...deaths, last_death, input }, options);
+  track(event, { ...about, tries, seconds: Math.round(seconds), deaths: Object.values(deaths).reduce((sum, count) => sum + count, 0), ...deaths, last_death, input, ...takeSmoothness() }, options);
 }
 
 // One visit to the editor. The steps from drawing to publishing each count once, and the rest goes in one summary.
@@ -119,7 +124,7 @@ function endEditing() {
   const { tools, features, minutes, strokes, play_tests, input } = editing;
   if (!features.size) return;
   editing = newEditing();
-  track('editor_left', { tools: [...tools], features: [...features], strokes, play_tests, active_minutes: minutes.size, input }, { leaving: true });
+  track('editor_left', { tools: [...tools], features: [...features], strokes, play_tests, active_minutes: minutes.size, input, ...takeSmoothness() }, { leaving: true });
 }
 
 let problems = 0, errors = 0;
