@@ -12,16 +12,22 @@ const star = (r, inner = .45, turn = -Math.PI / 2) => Array.from({ length: 11 },
 const dot = (p, x, y, rx, ry = rx, color = p.color) => p.fill(arc(x, y, rx, ry, 0, TAU, 12), color);
 // The part of a saw's blade that its face covers.
 export const SAW_HUB = arc(0, 0, .29, .29, 0, TAU, 12);
+const DOOR_EYES = [.57, .46, .07], SAW_EYES = [0, -.04, .078], SAW_GAP = 1.3;
 const inColor = (p, color, draw) => { const old = p.color; p.color = color; draw(); p.color = old; };
 
-// A pair of eyes that opens with `wake` and looks along `look`. `mean` lowers the brows.
+// Where the pupils of a pair of eyes go, as `eyes` draws them.
+const pupils = (x, y, size, { wake = 1, look = REST, gap = 1.25 }) => {
+  const far = Math.max(1, Math.hypot(look.x, look.y)), dx = look.x / far * size * .38, dy = look.y / far * size * .4;
+  return [-1, 1].map(s => [x + s * size * gap + dx, y + dy * wake, size * .42, size * .48 * wake]);
+};
+// A pair of eyes that opens with `wake` and looks along `look`. `mean` lowers the brows. A null `look` leaves the pupils out.
 function eyes(p, x, y, size, { wake = 1, look = REST, mean = 0, gap = 1.25 }) {
   if (wake < .05) return;
-  const far = Math.hypot(look.x, look.y) || 1, dx = look.x / Math.max(1, far) * size * .38, dy = look.y / Math.max(1, far) * size * .4;
+  const dots = look && pupils(x, y, size, { wake, look, gap });
   for (const s of [-1, 1]) {
     const cx = x + s * size * gap, rx = size * (s < 0 ? 1 : .9), ry = size * 1.15 * wake;
     dot(p, cx, y, rx, ry, p.paper); p.line(arc(cx, y, rx, ry, -1.4, 5.1), { w: .03, tone: .9, wob: .004, taper: .3 });
-    dot(p, cx + dx, y + dy * wake, size * .42, size * .48 * wake);
+    if (dots) dot(p, ...dots[s < 0 ? 0 : 1]);
     if (mean) p.line([[cx + s * size * 1.15, y - size * (1.5 * wake + .2)], [cx - s * size * .9, y - size * (1.5 * wake - 1.05 * mean)]], { w: .055, tone: 1, wob: .003, taper: .2 });
   }
 }
@@ -116,7 +122,7 @@ export default {
     p.fill(frame);
     if (open > .02) {
       p.shade([[.2, .98], [.2, .28], [.5, .1], [.8, .28], [.8, .98]], .5); p.scrub([[.22, .98], [.22, .24], [.5, .12], [.78, .24], [.78, .98]], 1.9, .06, { w: .045, tone: .8 });
-      eyes(p, .57, .46, .07, { wake: wake * clamp(open * 2 - 1), look });
+      eyes(p, ...DOOR_EYES, { wake: wake * clamp(open * 2 - 1), look });
     }
     p.line(frame, { w: .06, tone: .95, wob: .014, taper: .3 }); p.line([[.08, .985], [.93, .98]], { w: .045, tone: .75 });
     const x = hinge + reach, leaf = [[hinge, .985], [hinge, .28], [hinge + reach * .45, .13 - tilt * .3], [x, .28 - tilt], [x, .985 + tilt * .3]];
@@ -132,6 +138,9 @@ export default {
       dot(p, 0, .08, .03, .035); p.line([[0, .09], [0, .17]], { w: .035, tone: .95 });
     }));
   },
+  // The pupils that `door` and `saw` leave out, for one that stands open or turns in place.
+  doorLook(p, look) { for (const pupil of pupils(...DOOR_EYES, { look })) dot(p, ...pupil); },
+  sawLook(p, angle, look) { p.with(.5, .5, this.sawTilt(angle), 1, 1, () => { for (const pupil of pupils(...SAW_EYES, { look, gap: SAW_GAP })) dot(p, ...pupil); }); },
   coin(p, { spin = 0, pop }) {
     if (pop !== undefined) {
       const r = .2 + ease(pop) * .34, size = .2 + .1 * Math.sin(clamp(pop * 1.6) * Math.PI);
@@ -168,7 +177,7 @@ export default {
   },
   sawFace(p, angle, { look = REST, rush = 0 } = {}) {
     p.fill(SAW_HUB); p.line(arc(0, 0, .285, .285, -.5, 6.2), { w: .034, tone: .75, wob: .012 });
-    eyes(p, 0, -.04, .078, { look, mean: 1, gap: 1.3 });
+    eyes(p, ...SAW_EYES, { look, mean: 1, gap: SAW_GAP });
     const bite = .02 + .035 * rush * (1 + Math.sin(angle * 5)), jaw = [-.15, -.09, -.03, .03, .09, .15];
     for (const s of rush ? [-1, 1] : [1]) p.line(jaw.map((x, i) => [x, .145 + s * bite * (i % 5 ? (s < 0 ? .45 : 1) : .3) + (i % 2 ? -.018 : .018)]), { w: .034, tone: .95, smooth: false, wob: .003 });
   },

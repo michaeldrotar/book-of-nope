@@ -217,6 +217,35 @@ function stamp(ctx, key, { x, y, w = 1, h = 1, reach = .5 }, { frame = 0, tint, 
   ctx.drawImage(picture, Math.round(e + (x - reach) * cell), Math.round(f + (y - reach) * cell)); ctx.restore();
 }
 
+// Saws and coins that never moved from their cells turn alike, so a page that shows one more than once draws it once a frame
+// and copies it. The copies come from one sheet, which keeps a place for each. A saw's pupils follow the blob, so they are left out.
+const TWIN = { x: -.1, y: -.1, w: 1.2, h: 1.2 };
+const twinOf = (o, stage) => stage && !stage.movers.has(o.id) && (o.type === TYPES.BUZZSAW ? `saw:${o.id % 4}` : o.type === TYPES.COIN && `coin:${o.id % 4}:${o.home.x}`);
+let twinSheet;
+function drawTwins(ctx, tiles, { frame, clock, stage }) {
+  const kinds = new Map(), places = new Map();
+  for (const o of tiles) { const twin = twinOf(o, stage); if (twin) kinds.set(twin, kinds.has(twin) ? { ...kinds.get(twin), many: true } : { o }); }
+  const drawn = [...kinds].filter(([, { many }]) => many);
+  if (!drawn.length) return places;
+  const cell = ctx.getTransform().a * CELL, size = Math.ceil(TWIN.w * cell), across = Math.ceil(Math.sqrt(drawn.length));
+  twinSheet ??= document.createElement('canvas').getContext('2d');
+  const { canvas } = twinSheet, wide = across * size, high = Math.ceil(drawn.length / across) * size;
+  if (canvas.width < wide || canvas.height < high) { canvas.width = Math.max(wide, canvas.width); canvas.height = Math.max(high, canvas.height); }
+  twinSheet.clearRect(0, 0, wide, high);
+  for (const [i, [twin, { o }]] of drawn.entries()) {
+    const x = i % across * size, y = Math.floor(i / across) * size;
+    tileArt(new Pencil(twinSheet, { cell, x: x - TWIN.x * cell, y: y - TWIN.y * cell, frame, boil: doodle.boil }), o.type, { seed: o.id % 4, angle: sawAngle(clock), spin: coinSpin(clock, o), look: null });
+    places.set(twin, { x, y, size });
+  }
+  return places;
+}
+function copyTwin(ctx, o, { x, y, size }) {
+  const { a, e, f } = ctx.getTransform(), cell = a * CELL;
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(twinSheet.canvas, x, y, size, size, Math.round(e + (o.x + TWIN.x) * cell), Math.round(f + (o.y + TWIN.y) * cell), size, size); ctx.restore();
+}
+const sawAngle = clock => .2 + clock * 7, coinSpin = (clock, o) => clock && clock * 2.6 + home(o).x;
+
 // Draws one tile in the cell at the origin. `sway` leans and squashes a tile that is moving, or has just stopped.
 function tileArt(p, type, { sway = REST, seed = 1, ...state }) {
   if (Math.abs(sway.x) + Math.abs(sway.y) > .004) return p.with(.5, 1, sway.x * .5, 1 + sway.y * .45, 1 - sway.y * .7, () => p.with(-.5, -1, 0, 1, 1, () => tileArt(p, type, { ...state, seed })));
@@ -321,7 +350,7 @@ function drawLedges(ctx, ledges, style, moodOf, { stage, player, clock = 0 }) {
 }
 
 // `tint` recolours the pencil and `paper` whatever it leaves blank. A `stage` acts out a playtest.
-function drawObjects(ctx, list, { edit = false, frame = 0, tint = LEAD, paper = PAPER, clock = 0, doorLocked, ground, stage, game, leaving, posed } = {}) {
+function drawObjects(ctx, list, { edit = false, frame = 0, tint = LEAD, paper = PAPER, clock = 0, doorLocked, ground, stage, game, leaving, posed, twins } = {}) {
   const style = { frame, tint, paper, posed }, known = new Map();
   const moodOf = o => { if (!known.has(o)) known.set(o, stage ? mood(stage, game, o) : { wake: posed ? snap(o.wake ?? 0, 1 / WAKE_STEPS) : o.wake ?? 0 }); return known.get(o); };
   const blocks = list.filter(o => o.type === TYPES.BLOCK), ledges = list.filter(o => o.type === TYPES.ONE_WAY);
@@ -335,25 +364,34 @@ function drawObjects(ctx, list, { edit = false, frame = 0, tint = LEAD, paper = 
       ctx.save(); ctx.globalAlpha *= .72; stamp(ctx, 'blob', o, style, p => tileArt(p, type, {})); ctx.restore();
       cellOutline(ctx, x, y, BLUE, true); continue;
     }
-    const state = moodOf(o), seed = id % 4;
-    let live = state.wake > 0 || Math.abs(state.sway?.x ?? 0) + Math.abs(state.sway?.y ?? 0) > .004, kind = type;
-    if (posed && type === TYPES.BUZZSAW) { stampSaw(o, seed, .2 + clock * 7, style); continue; }
-    if (type === TYPES.BUZZSAW) { state.angle = .2 + clock * 7; live ||= stage || clock; }
+    const state = moodOf(o), seed = id % 4, twin = twins?.size && twins.get(twinOf(o, stage));
+    if (twin) {
+      copyTwin(ctx, o, twin);
+      if (type === TYPES.BUZZSAW) sketch(ctx, REST, style, p => p.with(x, y, 0, 1, 1, () => doodle.sawLook(p, sawAngle(clock), state.look)));
+      continue;
+    }
+    let live = state.wake > 0 || Math.abs(state.sway?.x ?? 0) + Math.abs(state.sway?.y ?? 0) > .004, kind = type, look;
+    if (posed && type === TYPES.BUZZSAW) { stampSaw(o, seed, sawAngle(clock), style); continue; }
+    if (type === TYPES.BUZZSAW) { state.angle = sawAngle(clock); live ||= stage || clock; }
     else if (type === TYPES.COIN) {
-      state.spin = clock && clock * 2.6 + home(o).x; live ||= clock;
+      state.spin = coinSpin(clock, o); live ||= clock;
       if (posed) { const turn = loop(state.spin, 48); state.spin = turn.angle; kind = `coin${turn.step}`; }
     }
     else if (isSpring(type) && stage) { const since = sinceBounce(stage, id); if (since >= 0 && since < .95) { Object.assign(state, sprung(since)); live = true; } }
     else if (type === TYPES.EXIT && !edit) {
       if (stage) {
         const { sway: lag = REST } = state, door = doorway(stage.unlocked === null ? -1 : stage.time - stage.unlocked, leaving);
-        Object.assign(state, door, { sway: { x: lag.x + door.sway.x, y: lag.y + door.sway.y } }); live = true;
+        Object.assign(state, door, { sway: { x: lag.x + door.sway.x, y: lag.y + door.sway.y } });
+        // A door that stands open or locked is one picture, apart from the pupils that follow the blob.
+        if (!live && !door.sway.x && !door.sway.y && (door.locked ? !door.unlock : door.open === 1)) { kind = door.locked ? 'locked' : 'watching'; look = !door.locked && state.look; state.look = null; }
+        else live = true;
       } else if (doorLocked) { state.locked = true; kind = 'locked'; }
       else { Object.assign(state, OPEN); kind = 'open'; }
     }
     if (posed) stamp(ctx, `${kind}:${seed}:${state.wake}`, o, style, p => tileArt(p, type, { ...state, seed }));
     else if (live) sketch(ctx, { x: x - .7, y: y - .7, w: 2.4, h: 2.4 }, style, p => p.with(x, y, 0, 1, 1, () => tileArt(p, type, { ...state, seed })));
     else stamp(ctx, `${kind}:${seed}`, o, style, p => tileArt(p, type, { ...state, seed }));
+    if (look) sketch(ctx, REST, style, p => p.with(x, y, 0, 1, 1, () => doodle.doorLook(p, look)));
   }
   return ride;
 }
@@ -737,6 +775,7 @@ export function drawPage(ctx, level, options = {}) {
   }
   if (recap) { style.posed = true; sprites.begin(ctx, CELL); }
   else if (sprites.sheets.length) { sprites.clear(); driedInk = undefined; }
+  if (stage && !recap) style.twins = drawTwins(ctx, lists.flat(), style);
   let ride = 0;
   for (const [row, layer] of sheets.entries()) {
     ctx.save();
