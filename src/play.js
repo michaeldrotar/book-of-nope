@@ -7,7 +7,7 @@ import { loadMainGame } from './main-game.js';
 import { openLoop } from './pace.js';
 import { readProgress, saveProgress } from './progress.js';
 import { accountMenuOpen } from './session.js';
-import { addSettings } from './frame-rate.js';
+import { addSettings, limitedInBackground } from './frame-rate.js';
 import { showSite } from './site.js';
 import { UNLOCK_TIME, drawWorld } from './world-art.js';
 import { layoutWorld, middle, nextStop, openStops, standAt, zonesFor } from './world.js';
@@ -17,7 +17,7 @@ const canvas = $('world'), ctx = canvas.getContext('2d'), stage = $('stage'), pl
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const MIN_CELL = 26, MAX_CELL = 48, DRAG = 8;
 const DRAW_TIME = .6, SHAKE_TIME = .4, ENTER_TIME = .55, HURRY = 3, NEARLY_THERE = 1.2;
-const loop = openLoop(frame);
+const loop = openLoop(frame, limitedInBackground);
 const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Home: 'first', End: 'last', Enter: 'go', Space: 'go' };
 
 showSite();
@@ -141,13 +141,15 @@ function place(x, y) {
   view.x = clampView(x, view.width, width); view.y = clampView(y, view.height, height);
 }
 function centre({ x, y }) { place(x - view.width / 2, y - 1 - view.height / 2); }
+// A canvas that changes size is blank until it is drawn again.
+let cleared = false;
 function resize() {
   const { clientWidth: w, clientHeight: h } = stage, scale = Math.min(2, devicePixelRatio || 1);
   if (!w || !h) return;
   // The page is as tall as the screen when that leaves tiles a good size, and the view follows the blob along it.
   cell = Math.max(MIN_CELL, Math.min(MAX_CELL, h / stopAt(at).zone.scenery.height));
   const width = Math.round(w * scale), height = Math.round(h * scale);
-  if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
+  if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; cleared = true; }
   view.width = w / cell; view.height = canvas.height / canvas.width * view.width;
   centre(blob); invalidate();
 }
@@ -199,7 +201,7 @@ function draw() {
 
 const padPresses = watchPad();
 let last = performance.now();
-function frame(now) {
+function frame(now, draws) {
   const elapsed = Math.min(.05, Math.max(0, (now - last) / 1000)); last = now;
   const pressed = padPresses();
   const waiting = inSettings();
@@ -208,7 +210,7 @@ function frame(now) {
     if (!pressed.size) for (const action of heldActions()) act(action, true);
   }
   if (!reducedMotion.matches && !waiting) { advance(elapsed); dirty = true; }
-  if (dirty) { dirty = false; draw(); }
+  if (dirty && (draws || cleared)) { dirty = cleared = false; draw(); }
   return dirty || gamepad() || !reducedMotion.matches ? 0 : Infinity;
 }
 for (const type of ['keydown', 'pointerdown', 'gamepadconnected']) window.addEventListener(type, loop.wake, true);
