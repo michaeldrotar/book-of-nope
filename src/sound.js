@@ -1,4 +1,6 @@
 // Decides when the game's sounds and music play, and how loudly.
+import { sharedKey } from 'stubworks/keys';
+import { openSound as openGate } from 'stubworks/sound';
 import { openChoice } from './choice.js';
 import { DEATH_CAUSE, STEP } from './engine.js';
 import { SONGS } from './level.js';
@@ -36,11 +38,11 @@ export function replayCues({ runs, timings, notes, intro }) {
   return [...cues, ...Array.from(tripped.values(), time => ({ sound: 'trigger', time }))];
 }
 
-// Where sounds go in on an audio context. `volumes` are the player's two volume settings, and `replays` is for the
+// Where sounds go in on their way to `out`. `volumes` are the player's two volume settings, and `replays` is for the
 // attempts that replay together, at half volume.
-export function openMixer(context) {
+function openMixer(context, out) {
   const channel = (gain, to) => { const node = new GainNode(context, { gain }); node.connect(to); return node; };
-  const music = channel(1, context.destination), effects = channel(1, context.destination);
+  const music = channel(1, out), effects = channel(1, out);
   return { volumes: { music, effects }, music: channel(.35, music), effects, replays: channel(.5, effects) };
 }
 export const slightPitch = () => 1 + (Math.random() - .5) * .08;
@@ -81,11 +83,10 @@ export function openSound({ onSilence = () => {} } = {}) {
     const { bottom, right } = opener.getBoundingClientRect();
     panel.style.top = `${bottom + 6}px`; panel.style.left = `${Math.max(8, right - panel.offsetWidth)}px`;
   });
-  let playing = false, song = SONGS[0], context, mixer, current, stopping;
+  let playing = false, song = SONGS[0], context, gate, mixer, current;
   const volumeOf = kind => settings.silenced || settings[kind].muted ? 0 : settings[kind].volume;
   const audible = () => Object.keys(KINDS).some(volumeOf);
   const inBackground = openChoice('sound-in-background', 'Play sound in background', 'Keeps the sound on while you use another window.');
-  const present = () => inBackground.on || (!document.hidden && document.hasFocus());
 
   function loopOf(id) {
     if (!loops.has(id)) loops.set(id, MUSIC[id].render(MUSIC_RATE));
@@ -116,40 +117,31 @@ export function openSound({ onSilence = () => {} } = {}) {
   }
   // Sound runs while someone can hear a game, and otherwise pauses where it is.
   function follow(unmuted = false) {
-    const shown = playing && !document.hidden, near = present(), on = playing && near && audible();
     // Has the song ready for when M brings it back.
-    if (shown && settings.silenced && !settings.music.muted) loopOf(song);
+    if (playing && settings.silenced && !settings.music.muted) loopOf(song);
     if (!context) {
-      if (!on || !window.AudioContext) return;
-      context = new AudioContext(); mixer = openMixer(context);
+      if (!playing || !audible() || !window.AudioContext) return;
+      context = new AudioContext();
+      // Muted sounds end first, or the rest of them would be heard when the sound comes back.
+      gate = openGate(context, { audible: () => playing && audible(), background: () => inBackground.on, linger: () => playing ? LAST_SOUND : .1 });
+      gate.out.connect(context.destination); mixer = openMixer(context, gate.out);
       for (const kind in KINDS) mixer.volumes[kind].gain.value = volumeOf(kind) / 100;
     }
+    gate.follow();
     const now = context.currentTime;
     for (const kind in KINDS) {
-      const { gain } = mixer.volumes[kind], volume = near ? volumeOf(kind) / 100 : 0;
+      const { gain } = mixer.volumes[kind], volume = volumeOf(kind) / 100;
       // Going silent is as quick as it can be without a click.
       gain.cancelScheduledValues(now);
       gain.setTargetAtTime(volume, now, volume ? UNMUTE_FADE / 5 : .003);
       if (!volume) gain.setValueAtTime(0, now + .015);
     }
-    if (on && volumeOf('music')) playSong(unmuted);
-    clearTimeout(stopping);
-    const stop = () => context.suspend().catch(() => {});
-    if (on) context.resume().catch(() => {});
-    // Muted sounds end first, or the rest of them would be heard when the sound comes back.
-    else if (shown && context.state === 'running') stopping = setTimeout(stop, LAST_SOUND * 1000);
-    else stop();
+    if (playing && volumeOf('music')) playSong(unmuted);
   }
-  // Browsers only start audio during a key press, a click or the end of a tap.
-  for (const type of ['keydown', 'mousedown', 'pointerup', 'touchend']) {
-    window.addEventListener(type, () => { if (context?.state !== 'running') follow(); }, true);
-  }
-  document.addEventListener('visibilitychange', () => follow());
-  for (const type of ['blur', 'focus']) window.addEventListener(type, () => follow());
 
   function play(name, { delay = 0, channel = 'effects' } = {}) {
     // Paused audio would save these up and play them all at once.
-    if (!present() || !volumeOf('effects') || !context || (context.state !== 'running' && context.currentTime > 0)) return;
+    if (!gate?.open || !volumeOf('effects') || (context.state !== 'running' && context.currentTime > 0)) return;
     if (context.currentTime - played.get(name) < REPEAT_GAP) return;
     played.set(name, context.currentTime);
     SOUNDS[name](context, mixer[channel], context.currentTime + delay, slightPitch());
@@ -171,11 +163,7 @@ export function openSound({ onSilence = () => {} } = {}) {
     });
     onSilence(settings.silenced);
   }
-  window.addEventListener('keydown', event => {
-    if (event.code !== 'KeyM' || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
-    if (event.composedPath()[0].closest?.('input:not([type=range], [type=checkbox]), textarea, select, [contenteditable]')) return;
-    silence();
-  }, true);
+  window.addEventListener('keydown', event => { if (sharedKey(event) === 'mute') silence(); }, true);
 
   function addControl(kind) {
     const { label, on, off } = KINDS[kind], box = document.createElement('div');

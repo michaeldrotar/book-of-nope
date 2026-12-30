@@ -1,11 +1,15 @@
 // The player's choices of how often to draw.
+import { sharedKey } from 'stubworks/keys';
+import { BUTTON } from 'stubworks/pad';
 import { openChoice } from './choice.js';
 import { attachMenu, moveFocus } from './menu.js';
 
 const full = openChoice('full-frame-rate', 'Full frame rate', 'Smoother on screens faster than 60&nbsp;Hz. Uses more battery.');
 const limit = openChoice('limit-in-background', 'Limit frame rate in background', 'Draws 30 frames a second while you use another window. Saves battery.');
-export const fullFrameRate = () => full.on;
-export const limitedInBackground = () => limit.on && !document.hasFocus();
+export const rate = { full: () => full.on, limit: () => limit.on };
+
+// Where the player has just pointed a controller. Holding on doesn't count again.
+export const turned = pad => pad.repeats ? null : pad.moved;
 
 // Puts a settings button at the end of the header, where the map and the levels both have it. `way` gives the address that leaves
 // a level, if one is being played. Returns the button, its menu and `steer`, which a controller works the open menu with.
@@ -21,13 +25,14 @@ export function addSettings(way = () => null) {
   // Gives the keys back to the game.
   menu.addEventListener('toggle', event => { if (event.newState !== 'open') opener.blur(); });
   // The press of Escape that opened it doesn't close it by being held.
-  menu.addEventListener('keydown', event => { if (event.key === 'Escape' && event.repeat) event.preventDefault(); });
+  menu.addEventListener('keydown', sharedKey);
   // A controller has no pointer, so its place in the menu always shows.
   menu.addEventListener('beforetoggle', () => menu.classList.remove('steered'));
-  function steer(pressed) {
-    if (pressed.has('menu') || pressed.has('back')) menu.hidePopover();
-    else if (pressed.has('up') || pressed.has('down')) { menu.classList.add('steered'); moveFocus(menu, pressed.has('down')); }
-    else if (pressed.has('go') && document.activeElement !== menu && menu.contains(document.activeElement)) document.activeElement.click();
+  function steer(pad) {
+    const { pressed } = pad, way = turned(pad);
+    if (pressed[BUTTON.menu] || pressed[BUTTON.right]) menu.hidePopover();
+    else if (way === 'up' || way === 'down') { menu.classList.add('steered'); moveFocus(menu, way === 'down'); }
+    else if (pressed[BUTTON.bottom] && document.activeElement !== menu && menu.contains(document.activeElement)) document.activeElement.click();
   }
   return { opener, menu, steer };
 }

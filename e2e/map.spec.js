@@ -118,7 +118,7 @@ const A = 0, B = 1, START = 9, UP = 12, DOWN = 13;
 // Connects a made-up controller. A press lasts for a few frames.
 async function controller(page) {
   await page.addInitScript(() => {
-    window.pad = { axes: [0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) };
+    window.pad = { id: 'Pad', connected: true, axes: [0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) };
     navigator.getGamepads = () => [null, window.pad];
   });
   const hold = (button, pressed) => page.evaluate(([button, pressed]) => { window.pad.buttons[button].pressed = pressed; }, [button, pressed]);
