@@ -32,6 +32,10 @@ function pathsOf(zone) {
   if (!routes.has(zone)) routes.set(zone, trails(zone));
   return routes.get(zone);
 }
+function boxOf({ marks }) {
+  const xs = marks.map(({ x }) => x), ys = marks.map(({ y }) => y - LIFT), x = Math.min(...xs) - .5, y = Math.min(...ys) - .5;
+  return { x, y, w: Math.max(...xs) + .5 - x, h: Math.max(...ys) + .5 - y };
+}
 
 function drawPath(p, path, drawn) {
   for (const [i, points] of dashesOf(path).entries()) {
@@ -85,8 +89,10 @@ export function drawWorld(ctx, zone, { view, clock, still, states, blob: { game,
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     const p = pencil(ctx, ...at(0, 0));
     for (const path of pathsOf(zone)) {
-      const xs = path.marks.map(({ x }) => x), left = Math.min(...xs) - .5;
-      if (shows({ x: left, y: view.y, w: Math.max(...xs) + .5 - left, h: 1 })) drawPath(p, path, states.get(path.to.id).inked);
+      const box = boxOf(path), inked = clamp(states.get(path.to.id).inked);
+      if (!shows(box)) continue;
+      if (inked > 0 && inked < 1) drawPath(p, path, inked);
+      else stamp(`path:${path.to.number}:${inked}:${boil}`, box, (ctx, x, y) => drawPath(pencil(ctx, x, y), path, inked));
     }
     for (const stop of zone.stops) {
       const state = states.get(stop.id), { number, title } = stop, open = state.unlocked >= 0, x = middle(stop), y = stop.y, door = { x: x - 1.6, y: y - 1, w: 3.2, h: 2.8 };
