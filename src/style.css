@@ -37,7 +37,8 @@ canvas{display:block;width:100%;height:auto;touch-action:none;user-select:none}
 .sound-panel:popover-open{gap:6px}
 .sound-panel div{display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;gap:8px}
 .sound-panel button{justify-content:center;min-height:44px;padding:0}
-.sound-panel input{height:40px;margin:0;touch-action:none}
+.sound-panel [type=range]{height:40px;margin:0;touch-action:none}
+.sound-panel .setting{padding-inline:11px}
 .sound-panel svg,.sound>button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 body:not(.playing) .sound{display:none}
 
