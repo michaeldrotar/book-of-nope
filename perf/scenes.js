@@ -4,7 +4,7 @@
 // The largest page the editor makes, 64 by 64 cells, with a trap of each kind on all of its 54 ledges. It is in the format
 // that the browser saves levels in: [id, kind, 64 * y + x, group].
 const BLOCK = 0, SPIKE = 1, DOOR = 5, START = 6, LEDGE = 7, SPRING = 8, SAW = 20, COIN = 21;
-function hugeLevel() {
+export function hugeLevel() {
   const ink = [], traps = [], more = [];
   let id = 3;
   const put = (layer, kind, x, y) => layer.push([++id, kind, 64 * y + x, id]);
