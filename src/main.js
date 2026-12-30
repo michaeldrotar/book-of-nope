@@ -103,6 +103,9 @@ let message = viewing ? 'Select anything to see how it works, or play test it.' 
 let inTheWay = [];
 const sound = openSound({ onSilence: silenced => setMessage(silenced ? 'Sound muted.' : 'Sound on.') }), loop = openLoop(frame);
 $('topline').querySelector('.topline-actions').append(sound.controls);
+// Whether this page plays a level, which a page of replays does once the player picks one to play.
+const playsLevel = () => standalone && !replayReturn && (!replayPage || playingReplayMap);
+const settings = addSettings(() => playsLevel() && $('back').href);
 
 async function openSharedMap() {
   const list = standalone && listAround(location);
@@ -967,6 +970,8 @@ function showTopline() {
   $('back-name').textContent = name;
   if (link) $('back').href = link;
   $('back').hidden = !link;
+  // Escape leaves the editor's playtest, an ending and a shared replay instead.
+  if (playsLevel() && !recap) settings.opener.setAttribute('aria-keyshortcuts', 'Escape'); else settings.opener.removeAttribute('aria-keyshortcuts');
   $('shown-title').hidden = !(replaying || viewing);
   $('shown-title').textContent = replaying ? `Replay of ${recap?.level.name ?? level.name}` : level.name;
   $('map-maker').hidden = !(played || viewing) || !$('map-maker').childElementCount;
@@ -1947,7 +1952,7 @@ function enterPlay() {
   attempts = []; recap = null; tear = null; discarded.hidden = true;
   if (!standalone) playTested();
   const goal = game.coinCount ? 'Collect every coin to unlock the door.' : 'Reach the door.';
-  message = document.body.classList.contains('touch-input') ? goal : `${goal} ← → / A D · Space / ↑ / W jump · R retry · M mute.`; refresh(); $('play-mode').blur();
+  message = document.body.classList.contains('touch-input') ? goal : `${goal} ← → / A D · Space / ↑ / W jump · R retry · M mute · Esc ${standalone ? 'settings' : 'edit'}.`; refresh(); $('play-mode').blur();
 }
 function exitPlay() {
   if (replayReturn) { if (!replayPage || recap.fromLibrary) closeSharedReplay(); return; }
@@ -2136,7 +2141,11 @@ window.addEventListener('keydown', event => {
       if (!event.repeat) goOn();
     }
     if (event.code === 'KeyR' && !event.repeat && !replayReturn) { event.preventDefault(); retry(); }
-    if (event.code === 'Escape') exitPlay(); return;
+    if (event.code === 'Escape') {
+      if (!playsLevel() || recap) exitPlay();
+      else if (!event.repeat) { event.preventDefault(); settings.menu.showPopover(); }
+    }
+    return;
   }
   if (event.code === 'Escape') {
     if (tool === 'trigger' && gesture) {
@@ -2365,7 +2374,7 @@ if (standalone) {
 }
 if (library.resume) library.open();
 else openLinkedReplay();
-showSite(); addSettings();
+showSite();
 if (!standalone && cloudReady) {
   if (!viewing) startAccount();
   // Someone who turns out to be signed in may have this map in their account.

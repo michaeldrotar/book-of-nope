@@ -34,6 +34,7 @@ test('a guest plays through a list, and the browser remembers how far they got',
   await page.keyboard.press('Enter');
   await expect(page).toHaveTitle(/^Two/);
   await page.keyboard.press('Escape');
+  await page.getByRole('link', { name: 'Leave level' }).click();
   await expect(page).toHaveURL(`${site()}/lists/${ADDRESS}`);
   await expect(page.getByText('✓ Beaten')).toHaveCount(1);
   await expect(page.getByRole('link', { name: 'Carry on' })).toHaveAttribute('href', /DDDDDDD-two/);
