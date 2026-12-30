@@ -972,8 +972,7 @@ function showTopline() {
   $('back-name').textContent = name;
   if (link) $('back').href = link;
   $('back').hidden = !link;
-  // Escape leaves the editor's playtest, an ending and a shared replay instead.
-  if (playsLevel() && !recap) settings.opener.setAttribute('aria-keyshortcuts', 'Escape'); else settings.opener.removeAttribute('aria-keyshortcuts');
+  if (opensSettings()) settings.opener.setAttribute('aria-keyshortcuts', 'Escape'); else settings.opener.removeAttribute('aria-keyshortcuts');
   $('shown-title').hidden = !(replaying || viewing);
   $('shown-title').textContent = replaying ? `Replay of ${recap?.level.name ?? level.name}` : level.name;
   $('map-maker').hidden = !(played || viewing) || !$('map-maker').childElementCount;
@@ -1966,6 +1965,8 @@ function exitPlay() {
   if (playingToPublish && isBeaten(activePage())) showPublish();
   playingToPublish = false;
 }
+// Whether Esc and Start hold a level behind the settings. They leave a playtest, an ending or a replay instead.
+const opensSettings = () => playsLevel() && !recap;
 function endAttempt(outcome) {
   const run = finishAttempt(attempt, game, outcome, attempts.length, Math.floor(Math.random() * (MAX_SPLAT + 1)));
   endTry(run);
@@ -2144,7 +2145,7 @@ window.addEventListener('keydown', event => {
     }
     if (event.code === 'KeyR' && !event.repeat && !replayReturn) { event.preventDefault(); retry(); }
     if (event.code === 'Escape') {
-      if (!playsLevel() || recap) exitPlay();
+      if (!opensSettings()) exitPlay();
       else if (!event.repeat) { event.preventDefault(); settings.menu.showPopover(); }
     }
     return;
@@ -2207,6 +2208,7 @@ for (const button of document.querySelectorAll('[data-input]')) {
 }
 function input() {
   const pad = gamepad(), axis = pad?.axes[0] || 0, result = { left: axis < -.3 || !!pad?.buttons[14]?.pressed, right: axis > .3 || !!pad?.buttons[15]?.pressed, jump: !!pad?.buttons[0]?.pressed };
+  result.jump &&= !spent;
   if (result.left || result.right || result.jump) { touchInput(false); usedController(); }
   for (const key of keys) result[bindings[key] || key] = true;
   return result;
@@ -2217,12 +2219,17 @@ const dialogOpen = () => !!document.querySelector('dialog[open], .cl-modalBackdr
 const held = () => dialogOpen() || accountMenuOpen() || !!document.querySelector('.sound-panel:popover-open');
 const followSound = () => sound.during(mode === 'play' && !dialogOpen(), recap?.level ?? level);
 const padPresses = watchPad();
+// A press that chose something in the settings isn't a jump, however long it lasts.
+let spent = false;
 function playWithPad() {
   const pressed = padPresses();
-  if (!pressed.size || mode !== 'play' || waiting) return;
+  spent &&= !!gamepad()?.buttons[0]?.pressed;
+  if (!pressed.size || mode !== 'play') return;
+  if (settings.menu.matches(':popover-open')) { spent ||= pressed.has('go'); settings.steer(pressed); return; }
+  if (held()) return;
   if (pressed.has('go') && recap) goOn();
   if (pressed.has('retry')) retry();
-  if (pressed.has('map') && journey) location.href = journey.out;
+  if (pressed.has('menu')) { if (opensSettings()) settings.menu.showPopover(); else exitPlay(); }
 }
 let last = performance.now(), accumulator = 0, waiting = false, rested = false, draws = true;
 function discardPage() {
@@ -2259,8 +2266,9 @@ function pause() {
 function frame(now, due) {
   // The time a page spent resting doesn't count.
   const elapsed = Math.min(rested ? FRAME : .08, Math.max(0, (now - last) / 1000)); last = now;
+  playWithPad();
   waiting = mode === 'play' && held();
-  playWithPad(); followSound();
+  followSound();
   draws = due || cleared; cleared = false;
   if (mode === 'play') {
     if (recap) {

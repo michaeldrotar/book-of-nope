@@ -31,11 +31,14 @@ export function attachMenu(button, items) {
   menu.addEventListener('keydown', event => {
     event.stopPropagation();
     if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
-    event.preventDefault();
-    const entries = [...menu.querySelectorAll('a, button, input')], at = entries.indexOf(document.activeElement);
-    entries.at(event.key === 'ArrowDown' ? (at + 1) % entries.length : Math.max(at, 0) - 1)?.focus();
+    event.preventDefault(); moveFocus(menu, event.key === 'ArrowDown');
   });
   return menu;
+}
+// Goes to the next or the previous entry of a menu, and around at the ends.
+export function moveFocus(menu, down) {
+  const entries = [...menu.querySelectorAll('a, button, input')], at = entries.indexOf(document.activeElement);
+  entries.at(down ? (at + 1) % entries.length : Math.max(at, 0) - 1)?.focus();
 }
 
 let hide;

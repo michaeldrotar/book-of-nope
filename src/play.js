@@ -23,6 +23,8 @@ const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'righ
 showSite();
 const settings = addSettings(), inSettings = () => settings.menu.matches(':popover-open');
 settings.opener.setAttribute('aria-keyshortcuts', 'Escape');
+// Esc and Start open the settings unless something else is open.
+const settingsClear = () => !accountMenuOpen() && !document.querySelector('dialog[open], .cl-modalBackdrop, :popover-open');
 
 const levels = await loadMainGame(), about = new Map(levels.map(level => [level.id, level]));
 const { stops } = layoutWorld(zonesFor(levels.map(({ id }) => id)));
@@ -204,6 +206,8 @@ let last = performance.now();
 function frame(now, draws) {
   const elapsed = Math.min(.05, Math.max(0, (now - last) / 1000)); last = now;
   const pressed = padPresses();
+  if (inSettings()) settings.steer(pressed);
+  else if (pressed.has('menu') && settingsClear()) settings.menu.showPopover();
   const waiting = inSettings();
   if (!waiting) {
     for (const action of pressed) act(action);
@@ -216,7 +220,7 @@ function frame(now, draws) {
 for (const type of ['keydown', 'pointerdown', 'gamepadconnected']) window.addEventListener(type, loop.wake, true);
 
 window.addEventListener('keydown', event => {
-  if (event.code === 'Escape' && !event.repeat && !event.defaultPrevented && !accountMenuOpen() && !document.querySelector('dialog[open], .cl-modalBackdrop, :popover-open')) {
+  if (event.code === 'Escape' && !event.repeat && !event.defaultPrevented && settingsClear()) {
     event.preventDefault(); settings.menu.showPopover(); return;
   }
   const action = KEYS[event.code];
