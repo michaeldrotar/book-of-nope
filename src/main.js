@@ -39,7 +39,7 @@ import { createSync, placeholder, SHARED_DELAY, unsaved } from './sync.js';
 import { blankLevel, deviceNotebook, findPage, firstLevel, idOf, isBeaten as beatenIn, pageDraft, notebookKey, readNotebook, removeFromDevice, writeNotebook } from './notebook.js';
 import { attachMenu, shareLink } from './menu.js';
 import { loadMainLevel } from './main-game.js';
-import { addSettings } from './frame-rate.js';
+import { addSettings, limitedInBackground } from './frame-rate.js';
 import { showSite } from './site.js';
 import { openLoop } from './pace.js';
 import { openPad } from './pad.js';
@@ -101,7 +101,7 @@ let preview = null;
 let sidePanel = 'layers';
 let message = viewing ? 'Select anything to see how it works, or play test it.' : 'Draw a floor, a door and an ink blob, then play test it.', fileBusy = false;
 let inTheWay = [];
-const sound = openSound({ onSilence: silenced => setMessage(silenced ? 'Sound muted.' : 'Sound on.') }), loop = openLoop(frame);
+const sound = openSound({ onSilence: silenced => setMessage(silenced ? 'Sound muted.' : 'Sound on.') }), loop = openLoop(frame, limitedInBackground);
 $('topline').querySelector('.topline-actions').append(sound.controls);
 // Whether this page plays a level, which a page of replays does once the player picks one to play.
 const playsLevel = () => standalone && !replayReturn && (!replayPage || playingReplayMap);
@@ -202,6 +202,8 @@ function validLayer() {
 function hiddenInView() {
   return new Set(layerView === 'solo' ? level.layers.filter(l => l.id !== activeLayer).map(l => l.id) : []);
 }
+// A canvas that changes size is blank until it is drawn again.
+let cleared = false;
 function resizeCanvas(page) {
   let x = 0, y = 0, right = page.width, bottom = page.height;
   if (mode === 'edit') {
@@ -220,7 +222,7 @@ function resizeCanvas(page) {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const pixelsPerCell = CELL * dpr * Math.min(1, MAX_DIMENSION / Math.max(canvasView.width, canvasView.height));
   const w = canvasView.width * pixelsPerCell, h = canvasView.height * pixelsPerCell;
-  if (canvas.width !== Math.round(w) || canvas.height !== Math.round(h)) { canvas.width = Math.round(w); canvas.height = Math.round(h); }
+  if (canvas.width !== Math.round(w) || canvas.height !== Math.round(h)) { canvas.width = Math.round(w); canvas.height = Math.round(h); cleared = true; }
   canvas.style.aspectRatio = `${canvasView.width} / ${canvasView.height}`;
   $('paper-wrap').style.setProperty('--aspect', canvasView.width / canvasView.height);
   invalidate();
@@ -2222,7 +2224,7 @@ function playWithPad() {
   if (pressed.has('retry')) retry();
   if (pressed.has('map') && journey) location.href = journey.out;
 }
-let last = performance.now(), accumulator = 0, waiting = false, rested = false;
+let last = performance.now(), accumulator = 0, waiting = false, rested = false, draws = true;
 function discardPage() {
   discarded.width = canvas.width; discarded.height = canvas.height;
   discarded.getContext('2d').drawImage(canvas, 0, 0); discarded.hidden = false;
@@ -2230,6 +2232,7 @@ function discardPage() {
   sound.play('tear');
 }
 function drawPlaytest({ deathStain } = {}) {
+  if (!draws) return;
   const still = reducedMotion.matches;
   drawPage(ctx, level, { mode, game, stage, animationTime: still ? 0 : last / 1000,
     deathStain: deathStain && (still ? deathStain : { ...deathStain, age: tear.time }) });
@@ -2253,11 +2256,12 @@ function pause() {
   if (waiting && !recap) return accountMenuOpen() || document.querySelector('.cl-modalBackdrop') ? 0 : GLANCE;
   return recap && recap.time >= recap.total && !dirty && !(recap.focused && recap.circle < 1) ? GLANCE : 0;
 }
-function frame(now) {
+function frame(now, due) {
   // The time a page spent resting doesn't count.
   const elapsed = Math.min(rested ? FRAME : .08, Math.max(0, (now - last) / 1000)); last = now;
   waiting = mode === 'play' && held();
   playWithPad(); followSound();
+  draws = due || cleared; cleared = false;
   if (mode === 'play') {
     if (recap) {
       const circling = recap.focused && recap.circle < 1;
@@ -2269,8 +2273,8 @@ function frame(now) {
         sound.replay(recap.cues, previous, recap.time);
         if (recap.beats.some(boundary => previous < boundary && recap.time >= boundary)) refreshRecap();
         if (circling) recap.circle = Math.min(1, recap.circle + elapsed / CIRCLE_TIME);
-        drawRecap();
-        dirty = false;
+        if (draws) drawRecap();
+        dirty = !draws;
       }
     } else if (tear && !waiting) animateTear(elapsed);
     else if (!tear && game?.status === 'playing' && !waiting) {
@@ -2292,14 +2296,14 @@ function frame(now) {
         deaths++; tear = { phase: 'splash', time: 0, stain: endAttempt('dead').stain };
         $('deaths').textContent = deaths; setMessage(game.reason);
       } else if (game.status === 'won') startRecap();
-      if (recap) drawRecap();
-      else drawPlaytest({ deathStain: tear?.stain });
-      dirty = false;
+      if (recap) { if (draws) drawRecap(); } else drawPlaytest({ deathStain: tear?.stain });
+      dirty = !draws;
     }
   } else {
     accumulator = 0;
     const shown = preview ? previewLevel(now) : level;
-    if (preview) {
+    if (!draws) dirty = true;
+    else if (preview) {
       drawPage(ctx, shown, { mode, hidden: hiddenInView(), activeLayer, layerView, view: canvasView, trigger: preview.trigger, triggerTool: true });
     } else if (dirty) {
       const trigger = currentTrigger(), triggerTool = tool === 'trigger';

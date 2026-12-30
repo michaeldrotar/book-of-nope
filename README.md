@@ -214,7 +214,7 @@ The ink blob shuffles along the ground and squashes and stretches as it jumps an
 
 ### Frame rate
 
-The game draws about 60 frames a second, which saves battery on faster screens. **Settings**, at the end of the header on the map and in the levels, has **Full frame rate**, which draws every frame the screen offers. The browser remembers it. The game plays at the same speed either way.
+The game draws about 60 frames a second, which saves battery on faster screens. **Settings**, at the end of the header on the map and in the levels, has **Full frame rate**, which draws every frame the screen offers. **Limit frame rate in background**, also there and off by default, draws about 30 frames a second while you use another window, even with **Full frame rate** on. The browser remembers both. The game plays at the same speed either way.
 
 ### Sound
 
