@@ -73,9 +73,30 @@ test('presses made on the way are kept, and End and Home cross the whole map', a
   await expect(page).toHaveURL('/play/solid-ground');
 });
 
-test('Escape leaves a level for the map', async ({ page }) => {
-  await page.goto('/play/buzz-off');
+test('Escape holds a level or the map behind the settings, and a level can be left from there', async ({ page }) => {
+  const settings = page.getByRole('group', { name: 'Settings' }), picture = () => page.locator('#page').evaluate(canvas => canvas.toDataURL());
+  await finished(page, ['baby-steps'], 'baby-steps');
+  await page.goto('/play');
   await page.keyboard.press('Escape');
+  await expect(settings).toBeVisible();
+  await page.keyboard.press('End'); await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  await expect(settings).toBeHidden();
+  await expect(here(page)).toHaveText('1. Baby steps');
+  await expect(page.locator('body')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL('/play/baby-steps');
+  await page.keyboard.press('Escape');
+  await expect(settings).toBeVisible();
+  const held = await picture();
+  await page.keyboard.press('ArrowRight', { delay: 200 });
+  expect(await picture()).toBe(held);
+  await page.keyboard.press('Escape');
+  await expect(settings).toBeHidden();
+  await page.keyboard.press('ArrowRight', { delay: 200 });
+  expect(await picture()).not.toBe(held);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter');
   await expect(page).toHaveURL('/play');
 });
 

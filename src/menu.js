@@ -32,8 +32,8 @@ export function attachMenu(button, items) {
     event.stopPropagation();
     if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
     event.preventDefault();
-    const entries = [...menu.querySelectorAll('a, button')], step = event.key === 'ArrowDown' ? 1 : -1;
-    entries.at((entries.indexOf(document.activeElement) + step) % entries.length)?.focus();
+    const entries = [...menu.querySelectorAll('a, button, input')], at = entries.indexOf(document.activeElement);
+    entries.at(event.key === 'ArrowDown' ? (at + 1) % entries.length : Math.max(at, 0) - 1)?.focus();
   });
   return menu;
 }

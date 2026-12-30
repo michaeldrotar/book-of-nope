@@ -20,7 +20,9 @@ const DRAW_TIME = .6, SHAKE_TIME = .4, ENTER_TIME = .55, HURRY = 3, NEARLY_THERE
 const loop = openLoop(frame);
 const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Home: 'first', End: 'last', Enter: 'go', Space: 'go' };
 
-showSite(); addSettings();
+showSite();
+const settings = addSettings(), inSettings = () => settings.menu.matches(':popover-open');
+settings.opener.setAttribute('aria-keyshortcuts', 'Escape');
 
 const levels = await loadMainGame(), about = new Map(levels.map(level => [level.id, level]));
 const { stops } = layoutWorld(zonesFor(levels.map(({ id }) => id)));
@@ -200,17 +202,23 @@ let last = performance.now();
 function frame(now) {
   const elapsed = Math.min(.05, Math.max(0, (now - last) / 1000)); last = now;
   const pressed = padPresses();
-  for (const action of pressed) act(action);
-  if (!pressed.size) for (const action of heldActions()) act(action, true);
-  if (!reducedMotion.matches) { advance(elapsed); dirty = true; }
+  const waiting = inSettings();
+  if (!waiting) {
+    for (const action of pressed) act(action);
+    if (!pressed.size) for (const action of heldActions()) act(action, true);
+  }
+  if (!reducedMotion.matches && !waiting) { advance(elapsed); dirty = true; }
   if (dirty) { dirty = false; draw(); }
   return dirty || gamepad() || !reducedMotion.matches ? 0 : Infinity;
 }
 for (const type of ['keydown', 'pointerdown', 'gamepadconnected']) window.addEventListener(type, loop.wake, true);
 
 window.addEventListener('keydown', event => {
+  if (event.code === 'Escape' && !event.repeat && !event.defaultPrevented && !accountMenuOpen() && !document.querySelector('dialog[open], .cl-modalBackdrop, :popover-open')) {
+    event.preventDefault(); settings.menu.showPopover(); return;
+  }
   const action = KEYS[event.code];
-  if (!action || event.metaKey || event.ctrlKey || event.altKey || accountMenuOpen()) return;
+  if (!action || event.metaKey || event.ctrlKey || event.altKey || accountMenuOpen() || inSettings()) return;
   // The strip answers its own keys, and a focused link or button answers Enter itself.
   if (action === 'go' && event.target.closest(event.code === 'Enter' ? 'a, button, stay-put-header' : 'stay-put-header')) return;
   event.preventDefault();
