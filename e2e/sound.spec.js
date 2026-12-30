@@ -130,20 +130,22 @@ test.describe('on a phone', () => {
   });
 });
 
+// Notes how loud the page is, every few milliseconds of what it plays.
+const measureLoudness = (page, volumes) => page.addInitScript(volumes => {
+  localStorage['margin-of-error:sound:v1'] ??= JSON.stringify(volumes);
+  const { connect } = AudioNode.prototype, meters = new Map();
+  AudioNode.prototype.connect = function (to, ...rest) {
+    if (to instanceof AudioDestinationNode && this.context instanceof AudioContext) {
+      if (!meters.has(to)) meters.set(to, new AnalyserNode(this.context, { fftSize: 2048 }));
+      connect.call(this, meters.get(to));
+    }
+    return connect.call(this, to, ...rest);
+  };
+  window.loudness = () => Math.max(0, ...[...meters.values()].filter(({ context }) => context.state === 'running').flatMap(meter => { const heard = new Float32Array(2048); meter.getFloatTimeDomainData(heard); return [...heard].map(Math.abs); }));
+}, volumes);
+
 test('M silences the music and the effects at once, and brings back what was on', async ({ page }) => {
-  // Notes how loud the page is, every few milliseconds of what it plays.
-  await page.addInitScript(() => {
-    localStorage.setItem('margin-of-error:sound:v1', JSON.stringify({ music: { volume: 100 }, effects: { volume: 40 } }));
-    const { connect } = AudioNode.prototype, meters = new Map();
-    AudioNode.prototype.connect = function (to, ...rest) {
-      if (to instanceof AudioDestinationNode && this.context instanceof AudioContext) {
-        if (!meters.has(to)) meters.set(to, new AnalyserNode(this.context, { fftSize: 2048 }));
-        connect.call(this, meters.get(to));
-      }
-      return connect.call(this, to, ...rest);
-    };
-    window.loudness = () => Math.max(0, ...[...meters.values()].flatMap(meter => { const heard = new Float32Array(2048); meter.getFloatTimeDomainData(heard); return [...heard].map(Math.abs); }));
-  });
+  await measureLoudness(page, { music: { volume: 100 }, effects: { volume: 40 } });
   const loudness = () => page.evaluate(() => window.loudness()), slider = name => page.getByRole('slider', { name });
   const button = page.getByRole('button', { name: 'Sound', exact: true });
   const volumes = async (music, effects) => { await expect(slider('Music volume')).toHaveValue(music); await expect(slider('Sound effects volume')).toHaveValue(effects); };
@@ -180,4 +182,36 @@ test('M types in a level’s name', async ({ page }) => {
   await page.getByRole('button', { name: 'Play test' }).click();
   await page.getByRole('button', { name: 'Sound', exact: true }).click();
   await expect(page.getByRole('slider', { name: 'Music volume' })).not.toHaveValue('0');
+});
+
+test('another window or tab silences the game until the player asks to hear it there', async ({ page }) => {
+  await measureLoudness(page, { music: { volume: 100 }, effects: { volume: 40 } });
+  const loudness = () => page.evaluate(() => window.loudness()), choice = page.getByRole('checkbox', { name: 'Play sound in background' });
+  const silent = async why => { await page.waitForTimeout(150); expect(await loudness(), why).toBe(0); };
+  const heard = why => expect.poll(loudness, why).toBeGreaterThan(0);
+  // Playwright's pages always have the focus and can always be seen.
+  const use = where => page.evaluate(where => {
+    const hidden = where === 'another tab';
+    document.hasFocus = () => where === 'this window';
+    if (hidden !== document.hidden) { Object.defineProperty(document, 'hidden', { value: hidden, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }
+    window.dispatchEvent(new Event(where === 'this window' ? 'focus' : 'blur'));
+  }, where);
+  await page.goto('/play/mind-the-margin');
+  await page.keyboard.press('Space');
+  await heard();
+  await use('another window'); await silent('off to begin with');
+  await use('this window'); await heard('back with the window');
+  await use('another tab'); await silent('nothing from a hidden tab');
+  await use('this window'); await heard();
+
+  await page.getByRole('button', { name: 'Sound', exact: true }).focus(); await page.keyboard.press('Enter');
+  await expect(choice).not.toBeChecked();
+  await choice.focus(); await page.keyboard.press('Space'); await page.keyboard.press('Escape');
+  await page.reload();
+  await page.keyboard.press('Space');
+  await heard();
+  await use('another window'); await page.waitForTimeout(150); await heard('the browser remembers');
+  await use('another tab'); await page.waitForTimeout(150); await heard();
+  await use('another window');
+  await page.keyboard.press('m'); await silent('muted wins');
 });
