@@ -1,6 +1,8 @@
 import { gunzipSync } from 'node:zlib';
 import { test as base, expect, chromium } from '@playwright/test';
 import { build, preview } from 'vite';
+import runs from '../test/starter-runs.json' with { type: 'json' };
+import { fastScreen, playRun } from './fast-screen.js';
 
 base.describe.configure({ mode: 'parallel' });
 const PERSON = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36';
@@ -59,6 +61,24 @@ test('a level visit sends one start and one summary, with the try that was still
   await visit(page, `${LIVE}/play/baby-steps`, async () => { await tryTwice(page); await page.keyboard.down('d'); await page.waitForTimeout(300); await page.mouse.click(2, 2); });
   expect(sent.map(({ event }) => event).sort()).toEqual(['$pageview', 'level_left', 'level_started']);
   expect(named('level_left')[0]).toMatchObject({ level: 'baby-steps', number: 1, tries: 3, deaths: 0, input: 'keyboard', page: 'level' });
+});
+
+for (const [event, path, play] of [
+  ['level_left', '/play/baby-steps', page => page.keyboard.press('d')],
+  ['editor_left', '/editor', async page => { await page.locator('#palette button', { hasText: 'Coin' }).click(); await page.locator('#page').click({ position: { x: 60, y: 60 } }); }],
+]) test(`${event} tells how smoothly the page ran`, async ({ page }) => {
+  await visit(page, LIVE + path, async () => { await play(page); await page.waitForTimeout(3500); });
+  expect(named(event)[0]).toMatchObject({ fps: expect.any(Number), slow_share: expect.any(Number) });
+});
+
+test('level_beaten tells how smoothly the page ran', async ({ page }) => {
+  await fastScreen(page);
+  await visit(page, `${LIVE}/play/baby-steps`, async () => {
+    // Counting frames starts two seconds after the first press.
+    await page.keyboard.press('Shift'); await page.waitForTimeout(2200);
+    await playRun(page, runs['baby-steps']);
+  });
+  expect(named('level_beaten')).toEqual([expect.objectContaining({ level: 'baby-steps', fps: 120, slow_share: 0 })]);
 });
 
 test('a visit to a player sends no names, addresses or replays', async ({ page }) => {

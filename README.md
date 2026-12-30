@@ -140,10 +140,11 @@ The game was at playmarginoferror.com, and browsers keep pages, progress and rep
 
 ## Count how the game gets played
 
-[PostHog](https://posthog.com) counts visits, tries at each level, editor use, sign-ins, sharing and errors. A production build needs PostHog's public project key in `VITE_POSTHOG_KEY`, and nothing is counted without it. The project needs **Cookieless tracking** turned on in its Web analytics settings, or PostHog throws the events away. [vercel.json](vercel.json) passes `/ingest` on the site to PostHog.
+[PostHog](https://posthog.com) counts visits, tries at each level, editor use, how smoothly the game runs, sign-ins, sharing and errors. A production build needs PostHog's public project key in `VITE_POSTHOG_KEY`, and nothing is counted without it. The project needs **Cookieless tracking** turned on in its Web analytics settings, or PostHog throws the events away. [vercel.json](vercel.json) passes `/ingest` on the site to PostHog.
 
 - [src/counting-rules.js](src/counting-rules.js) decides who is counted and what an event may hold. Only `marginoferror.stayputgames.com` counts, so local copies, tests and previews send nothing. A browser that sends Do Not Track or Global Privacy Control, or whose player turned counting off when `/privacy` had a button for it, isn't counted. A property that isn't on the list there is dropped, and addresses lose their names, IDs, queries and everything after the `#`.
 - [src/analytics.js](src/analytics.js) sends the events. The rest of the game calls it with one line each.
+- `level_beaten`, `level_left` and `editor_left` hold the average frame rate, `fps`, and the share of seconds under 30 frames, `slow_share`. [src/smoothness.js](src/smoothness.js) counts the screen's frames for one second in every ten while someone plays, so a page that rests isn't slow.
 - Never send email addresses, player names, level contents or replays. When you add something new, update [privacy.html](privacy.html) too.
 
 To watch the events without sending them, run `VITE_SHOW_EVENTS=1 npm run dev`. They're listed at the bottom right of every page.
