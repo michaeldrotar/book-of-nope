@@ -106,7 +106,8 @@ const sound = openSound({ onSilence: silenced => setMessage(silenced ? 'Sound mu
 $('topline').querySelector('.topline-actions').append(sound.controls);
 // Whether this page plays a level, which a page of replays does once the player picks one to play.
 const playsLevel = () => standalone && !replayReturn && (!replayPage || playingReplayMap);
-const settings = addSettings(() => playsLevel() && $('back').href);
+const playTesting = () => !standalone && mode === 'play' && !replayReturn;
+const settings = addSettings(() => playsLevel() ? { label: 'Leave level', href: $('back').href } : playTesting() && { label: 'Leave play test', act: exitPlay });
 
 async function openSharedMap() {
   const list = standalone && listAround(location);
@@ -1954,7 +1955,7 @@ function enterPlay() {
   attempts = []; recap = null; tear = null; discarded.hidden = true;
   if (!standalone) playTested();
   const goal = game.coinCount ? 'Collect every coin to unlock the door.' : 'Reach the door.';
-  message = document.body.classList.contains('touch-input') ? goal : `${goal} ← → / A D · Space / ↑ / W jump · R retry · M mute · Esc ${standalone ? 'settings' : 'edit'}.`; refresh(); $('play-mode').blur();
+  message = document.body.classList.contains('touch-input') ? goal : `${goal} ← → / A D · Space / ↑ / W jump · R retry · M mute · Esc settings.`; refresh(); $('play-mode').blur();
 }
 function exitPlay() {
   if (replayReturn) { if (!replayPage || recap.fromLibrary) closeSharedReplay(); return; }
@@ -1966,8 +1967,8 @@ function exitPlay() {
   if (playingToPublish && isBeaten(activePage())) showPublish();
   playingToPublish = false;
 }
-// Whether Esc and Start hold a level behind the settings. They leave a playtest, an ending or a replay instead.
-const opensSettings = () => playsLevel() && !recap;
+// Whether Esc and Start hold a level behind the settings. They leave an ending or a replay instead.
+const opensSettings = () => (playsLevel() || playTesting()) && !recap;
 function endAttempt(outcome) {
   const run = finishAttempt(attempt, game, outcome, attempts.length, Math.floor(Math.random() * (MAX_SPLAT + 1)));
   endTry(run);
