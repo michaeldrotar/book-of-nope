@@ -23,6 +23,15 @@ function pencilLine(ctx, points, color = GRAPHITE, width = 1.5, seed = 1) {
   ctx.beginPath(); points.forEach(([x, y], i) => { const dx = (rng() - .5) * .9, dy = (rng() - .5) * .9; if (!i) ctx.moveTo(x + dx, y + dy); else ctx.lineTo(x + dx, y + dy); }); ctx.stroke();
 }
 
+// The words keep their places until they, the page or the font change. A font that has just loaded measures differently.
+let headingCache;
+function headingOf(ctx, { name, note }, width, height) {
+  ctx.save(); ctx.font = handFont(40);
+  const key = [name, note, width, height, ctx.measureText(name || note || '').width].join('\n');
+  ctx.restore();
+  if (headingCache?.key !== key) headingCache = { key, ...layoutHeading(ctx, { name, note }, width, height) };
+  return headingCache;
+}
 function layoutHeading(ctx, { name, note }, width, height) {
   const unit = Math.min(width / 960, height / 315);
   const left = Math.max(58, 64 * unit), available = width - left - 20 * unit;
@@ -149,7 +158,7 @@ function movementArrow(ctx, from, to) {
 
 // ---------- hand-drawn tiles ----------
 const REST = { x: 0, y: 0 }, OPEN = doorway(Infinity);
-const remember = (cache, limit, key, make) => {
+export const remember = (cache, limit, key, make) => {
   let value = cache.get(key);
   if (value) cache.delete(key);
   else { value = make(); if (cache.size >= limit) cache.delete(cache.keys().next().value); }
@@ -226,35 +235,39 @@ function blobArt(p, { facing = 1, vx = 0, sway, ...pose }) {
 }
 
 const cellName = ({ x, y }) => `${x},${y}`;
+const spot = ({ x, y }) => x * 8192 + y;
 const atRest = ({ x, y }) => Number.isInteger(x) && Number.isInteger(y);
 // Every resting block on the page is one shape on one sheet, so no seam can reveal a concealed trap.
 const SPILL = .2, grounds = new Map();
 function groundSheet(ctx, cells, { frame = 0, tint, paper }) {
-  const { a } = ctx.getTransform(), cell = a * CELL, filled = new Set(cells.map(cellName));
-  return remember(grounds, 16, `${cell}:${frame}:${tint}:${paper}:${[...filled].join(' ')}`, () => {
+  const { a } = ctx.getTransform(), cell = a * CELL;
+  return remember(grounds, 16, `${cell}:${frame}:${tint}:${paper}:${cells.map(spot)}`, () => {
+    const filled = new Set(cells.map(cellName));
     const xs = cells.map(c => c.x), ys = cells.map(c => c.y), x = Math.min(...xs) - SPILL, y = Math.min(...ys) - SPILL;
     const canvas = document.createElement('canvas');
     canvas.width = Math.ceil((Math.max(...xs) + 1 + SPILL - x) * cell); canvas.height = Math.ceil((Math.max(...ys) + 1 + SPILL - y) * cell);
     const unique = [...new Map(cells.map(c => [cellName(c), { x: c.x, y: c.y }])).values()];
     doodle.blocks(new Pencil(canvas.getContext('2d'), { cell, x: -x * cell, y: -y * cell, frame, boil: doodle.boil, color: tint, paper }), massOf(unique));
-    return { canvas, x, y, filled };
+    return { canvas, x, y, filled, cuts: new Map() };
   });
 }
 // Copies one layer's blocks from the sheet, cutting along whole pixels where they meet another layer's.
-function drawGround(ctx, { canvas, x, y, filled }, cells) {
-  const { a, e, f } = ctx.getTransform(), cell = a * CELL, left = Math.round(e + x * cell), top = Math.round(f + y * cell);
-  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
-  if (new Set(cells.map(cellName)).size < filled.size) {
-    ctx.beginPath();
+function drawGround(ctx, { canvas, x, y, filled, cuts }, cells) {
+  const { a, e, f } = ctx.getTransform(), cell = a * CELL, name = String(cells.map(spot));
+  const cut = remember(cuts, 32, name, () => {
+    if (new Set(cells.map(cellName)).size === filled.size) return { path: null };
+    const path = new Path2D();
     for (const c of cells) {
       const edge = (dx, dy) => filled.has(`${c.x + dx},${c.y + dy}`) ? 0 : SPILL;
-      const [x0, x1] = [c.x - edge(-1, 0), c.x + 1 + edge(1, 0)].map(v => left + Math.round((v - x) * cell));
-      const [y0, y1] = [c.y - edge(0, -1), c.y + 1 + edge(0, 1)].map(v => top + Math.round((v - y) * cell));
-      ctx.rect(x0, y0, x1 - x0, y1 - y0);
+      const [x0, x1] = [c.x - edge(-1, 0), c.x + 1 + edge(1, 0)].map(v => Math.round((v - x) * cell));
+      const [y0, y1] = [c.y - edge(0, -1), c.y + 1 + edge(0, 1)].map(v => Math.round((v - y) * cell));
+      path.rect(x0, y0, x1 - x0, y1 - y0);
     }
-    ctx.clip();
-  }
-  ctx.drawImage(canvas, left, top); ctx.restore();
+    return { path };
+  });
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, Math.round(e + x * cell), Math.round(f + y * cell));
+  if (cut.path) ctx.clip(cut.path);
+  ctx.drawImage(canvas, 0, 0); ctx.restore();
 }
 
 // Tiles that share a motion move as one drawing.
@@ -330,7 +343,7 @@ function drawObjects(ctx, list, { edit = false, frame = 0, tint = LEAD, paper = 
       state.spin = clock && clock * 2.6 + home(o).x; live ||= clock;
       if (posed) { const turn = loop(state.spin, 48); state.spin = turn.angle; kind = `coin${turn.step}`; }
     }
-    else if (isSpring(type) && stage) { const since = sinceBounce(stage, id); if (since < .95) { Object.assign(state, sprung(since)); live = true; } }
+    else if (isSpring(type) && stage) { const since = sinceBounce(stage, id); if (since >= 0 && since < .95) { Object.assign(state, sprung(since)); live = true; } }
     else if (type === TYPES.EXIT && !edit) {
       if (stage) {
         const { sway: lag = REST } = state, door = doorway(stage.unlocked === null ? -1 : stage.time - stage.unlocked, leaving);
@@ -466,7 +479,6 @@ export function drawBrushIcon(canvas, type, time) {
   });
 }
 
-const spot = ({ x, y }) => x * 8192 + y;
 function drawReplayLayer(ctx, objects, recap, style) {
   const winner = recap.sheetCount - 1;
   const base = [], divergent = [], sheets = [];
@@ -571,7 +583,19 @@ function firstTryStars(ctx, ink, progress) {
   }
 }
 
+// Once the stamp has left its mark, the mark is one picture.
+let stampMark;
 function stampPage(ctx, box, unit, progress, tries) {
+  const { a, e, f } = ctx.getTransform(), key = [a, box.x, box.y, unit, tries].join();
+  if (progress < 1 || !Number.isInteger(e) || !Number.isInteger(f)) { stampMark = null; drawStamp(ctx, box, unit, progress, tries); return; }
+  const [left, top, right, bottom] = [box.x - box.w * .1, box.y - box.h * .5, box.x + box.w * 1.1, box.y + box.h * 1.5].map(value => Math.round(value * a));
+  if (stampMark?.key !== key) {
+    const canvas = document.createElement('canvas'), ink = canvas.getContext('2d'); canvas.width = right - left; canvas.height = bottom - top;
+    ink.setTransform(a, 0, 0, a, -left, -top); drawStamp(ink, box, unit, progress, tries); stampMark = { key, canvas };
+  }
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(stampMark.canvas, e + left, f + top); ctx.restore();
+}
+function drawStamp(ctx, box, unit, progress, tries) {
   const firstTry = tries === 1, ink = firstTry ? '#98651e' : '#a6453e';
   ctx.save();
   ctx.translate(box.x + box.w / 2, box.y + box.h / 2);
@@ -686,7 +710,7 @@ export function drawPage(ctx, level, options = {}) {
     const snap = ending.staple >= .51 ? Math.max(0, 1 - (ending.staple - .51) / .22) : 0;
     ctx.translate(0, ending.layout.unit * (2 * thud + snap));
   }
-  const heading = layoutHeading(ctx, level, w, h);
+  const heading = headingOf(ctx, level, w, h);
   const left = view.x * CELL, top = view.y * CELL, right = left + view.width * CELL, bottom = top + view.height * CELL;
   if (!playing) { ctx.fillStyle = '#ded8cc'; ctx.fillRect(left, top, right - left, bottom - top); }
   drawPaper(ctx, level.width, level.height, playing ? Math.ceil(heading.bottom / CELL) * CELL : 0);
