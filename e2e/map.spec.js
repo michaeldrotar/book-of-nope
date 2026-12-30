@@ -170,13 +170,24 @@ test('a controller opens the settings with Start and works them without moving t
   await expect(page).toHaveURL('/play');
 });
 
-test('Start leaves a playtest, as Escape does', async ({ page }) => {
+test('Start and Escape hold a play test behind the settings, where it can be left', async ({ page }) => {
+  const settings = page.getByRole('group', { name: 'Settings' }), leave = page.getByRole('button', { name: 'Leave play test' }), body = page.locator('body');
   const { press } = await controller(page);
   await page.goto('/editor?example=1');
-  await page.getByRole('button', { name: 'Play test' }).click();
-  await expect(page.locator('body')).toHaveClass(/playing/);
-  await press(START);
-  await expect(page.locator('body')).not.toHaveClass(/playing/);
+  for (const [open, choose] of [
+    [() => press(START), async () => { await press(UP); await expect(leave).toBeFocused(); await press(A); }],
+    [() => page.keyboard.press('Escape'), async () => { await page.keyboard.press('ArrowUp'); await expect(leave).toBeFocused(); await page.keyboard.press('Enter'); }],
+  ]) {
+    await page.getByRole('button', { name: 'Play test', exact: true }).click();
+    await open(); await expect(settings).toBeVisible();
+    await open(); await expect(settings).toBeHidden();
+    await expect(body).toBeFocused(); await expect(body).toHaveClass(/playing/);
+    await open(); await choose();
+    await expect(settings).toBeHidden();
+    await expect(body).not.toHaveClass(/playing/);
+  }
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await expect(leave, 'there is nothing to leave').toHaveCount(0);
 });
 
 test('a controller travels the map and enters a level', async ({ page }) => {
