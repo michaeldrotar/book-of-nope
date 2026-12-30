@@ -29,3 +29,9 @@ test('a page that rests waits as long as it asked, unless it is woken', t => {
   loop.wake();
   assert.deepEqual(pass(100), [160]);
 });
+
+test('a screen faster than 100 frames a second gets every other frame', t => {
+  const { loop, pass } = watch(t, [0], 8);
+  loop.wake();
+  assert.deepEqual(pass(60), [8, 24, 40, 56]);
+});

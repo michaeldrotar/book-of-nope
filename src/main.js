@@ -39,6 +39,7 @@ import { createSync, placeholder, SHARED_DELAY, unsaved } from './sync.js';
 import { blankLevel, deviceNotebook, findPage, firstLevel, idOf, isBeaten as beatenIn, pageDraft, notebookKey, readNotebook, removeFromDevice, writeNotebook } from './notebook.js';
 import { attachMenu, shareLink } from './menu.js';
 import { loadMainLevel } from './main-game.js';
+import { addSettings } from './frame-rate.js';
 import { showSite } from './site.js';
 import { openLoop } from './pace.js';
 import { openPad } from './pad.js';
@@ -2364,7 +2365,7 @@ if (standalone) {
 }
 if (library.resume) library.open();
 else openLinkedReplay();
-showSite();
+showSite(); addSettings();
 if (!standalone && cloudReady) {
   if (!viewing) startAccount();
   // Someone who turns out to be signed in may have this map in their account.

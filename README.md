@@ -212,6 +212,10 @@ Use A/D or left/right to move, Space/W/up to jump, and R to retry. Escape return
 
 The ink blob shuffles along the ground and squashes and stretches as it jumps and lands, and tiles wake up while a trigger moves them. With reduced motion turned on, everything holds a still pose. A death leaves a brief ink spill, shaped differently each time, on the discarded sheet, then the next attempt starts on clean paper. Finishing the page stamps it and replays the attempts as translucent ghosts with moving traps and handwritten reactions. All ghosts appear at the start. The winning ghost moves first and finishes last, with the other ghosts starting up to 10 milliseconds apart. The replay skips still moments within each run. Multiple attempts are stapled together. Select **Replay** to watch the ending, **Try again** to restart the level, or **Skip** during the replay to see the finished page.
 
+### Frame rate
+
+The game draws about 60 frames a second, which saves battery on faster screens. **Settings**, at the end of the header on the map and in the levels, has **Full frame rate**, which draws every frame the screen offers. The browser remembers it. The game plays at the same speed either way.
+
 ### Sound
 
 Each level picks one of three songs, which plays quietly behind the game and keeps going between attempts. A level that doesn't pick one plays Tiptoe. Shared levels and replays keep their song.
