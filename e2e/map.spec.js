@@ -86,6 +86,7 @@ test('Escape holds a level or the map behind the settings, and a level can be le
   await expect(page.locator('body')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL('/play/baby-steps');
+  await expect(page.getByRole('button', { name: 'Settings' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(settings).toBeVisible();
   const held = await picture();
