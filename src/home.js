@@ -5,6 +5,7 @@ import { TYPES } from './level.js';
 import { decodeReplay } from './replay-format.js';
 import { mapCard } from './cards.js';
 import { cloudReady, loadGallery } from './cloud.js';
+import { openLoop } from './pace.js';
 import { beatenMaps } from './progress.js';
 import { showSite } from './site.js';
 import { closeUp, lesson, lightTable, playthrough } from './scenes.js';
@@ -32,7 +33,7 @@ function tearPage() {
   // Showing it again restarts the animation.
   torn.hidden = false;
 }
-torn.addEventListener('animationend', () => { torn.hidden = true; });
+torn.addEventListener('animationend', () => { torn.hidden = true; torn.width = torn.height = 0; });
 
 const attempts = lightTable(demo);
 const scenes = [
@@ -70,23 +71,24 @@ function nearest() {
 }
 
 function frame(now) {
-  if (!moving) return;
+  if (!moving) return Infinity;
   const elapsed = Math.min(.08, Math.max(0, (now - last) / 1000)); last = now;
   const row = nearest();
   if (!row.includes(current)) current = row[0];
   if (current) {
     const held = current.scene === attempts && (rewind.matches(':active') || rewind.matches(':focus-visible'));
-    const done = !held && current.scene.advance(elapsed);
-    draw(current);
+    const before = current.scene.holding, done = !held && current.scene.advance(elapsed);
+    if (!before || !current.scene.holding) draw(current);
     if (!held && current.scene === attempts) rewind.value = attempts.at * 1000;
     if (done) current = row[(row.indexOf(current) + 1) % row.length];
   }
-  requestAnimationFrame(frame);
+  return 0;
 }
+const loop = openLoop(frame);
 
 function setMotion(on) {
   moving = on; motion.textContent = on ? 'Pause' : 'Play the demo';
-  if (on) { last = performance.now(); requestAnimationFrame(frame); }
+  if (on) { last = performance.now(); loop.wake(); }
 }
 motion.addEventListener('click', () => setMotion(!moving));
 function followPreference() {
