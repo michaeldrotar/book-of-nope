@@ -101,7 +101,7 @@ let preview = null;
 let sidePanel = 'layers';
 let message = viewing ? 'Select anything to see how it works, or play test it.' : 'Draw a floor, a door and an ink blob, then play test it.', fileBusy = false;
 let inTheWay = [];
-const sound = openSound(), loop = openLoop(frame);
+const sound = openSound({ onSilence: silenced => setMessage(silenced ? 'Sound muted.' : 'Sound on.') }), loop = openLoop(frame);
 $('topline').querySelector('.topline-actions').append(sound.controls);
 
 async function openSharedMap() {
@@ -1947,7 +1947,7 @@ function enterPlay() {
   attempts = []; recap = null; tear = null; discarded.hidden = true;
   if (!standalone) playTested();
   const goal = game.coinCount ? 'Collect every coin to unlock the door.' : 'Reach the door.';
-  message = document.body.classList.contains('touch-input') ? goal : `${goal} ← → / A D · Space / ↑ / W jump · R retry.`; refresh(); $('play-mode').blur();
+  message = document.body.classList.contains('touch-input') ? goal : `${goal} ← → / A D · Space / ↑ / W jump · R retry · M mute.`; refresh(); $('play-mode').blur();
 }
 function exitPlay() {
   if (replayReturn) { if (!replayPage || recap.fromLibrary) closeSharedReplay(); return; }

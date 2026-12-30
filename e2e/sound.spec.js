@@ -129,3 +129,55 @@ test.describe('on a phone', () => {
     await expect.poll(heard, 'the music starts').toBe(withoutMusic + 1);
   });
 });
+
+test('M silences the music and the effects at once, and brings back what was on', async ({ page }) => {
+  // Notes how loud the page is, every few milliseconds of what it plays.
+  await page.addInitScript(() => {
+    localStorage.setItem('margin-of-error:sound:v1', JSON.stringify({ music: { volume: 100 }, effects: { volume: 40 } }));
+    const { connect } = AudioNode.prototype, meters = new Map();
+    AudioNode.prototype.connect = function (to, ...rest) {
+      if (to instanceof AudioDestinationNode && this.context instanceof AudioContext) {
+        if (!meters.has(to)) meters.set(to, new AnalyserNode(this.context, { fftSize: 2048 }));
+        connect.call(this, meters.get(to));
+      }
+      return connect.call(this, to, ...rest);
+    };
+    window.loudness = () => Math.max(0, ...[...meters.values()].flatMap(meter => { const heard = new Float32Array(2048); meter.getFloatTimeDomainData(heard); return [...heard].map(Math.abs); }));
+  });
+  const loudness = () => page.evaluate(() => window.loudness()), slider = name => page.getByRole('slider', { name });
+  const button = page.getByRole('button', { name: 'Sound', exact: true });
+  const volumes = async (music, effects) => { await expect(slider('Music volume')).toHaveValue(music); await expect(slider('Sound effects volume')).toHaveValue(effects); };
+  await page.goto('/play/mind-the-margin');
+  await page.keyboard.press('Space');
+  await expect.poll(loudness).toBeGreaterThan(.02);
+  await page.keyboard.press('Space');
+  await page.keyboard.press('m');
+  await page.waitForTimeout(100);
+  expect(await loudness()).toBe(0);
+  await button.click();
+  await volumes('0', '0');
+  await page.keyboard.press('m');
+  await volumes('100', '40');
+  await expect.poll(loudness).toBeGreaterThan(.02);
+  for (const keys of ['Control+m', 'Alt+m', 'Meta+m']) await page.keyboard.press(keys);
+  await volumes('100', '40');
+  await page.keyboard.down('m'); await page.keyboard.down('m'); await page.keyboard.up('m');
+  await volumes('0', '0');
+  // Turning one on by hand leaves the other muted, and M returns to that. The browser remembers what M silenced.
+  await page.getByRole('button', { name: 'Turn music on' }).click();
+  await volumes('100', '0');
+  await page.keyboard.press('m');
+  await volumes('0', '0');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('margin-of-error:sound:v1')))).toMatchObject({ silenced: true, music: { volume: 100, muted: false }, effects: { volume: 40, muted: true } });
+});
+
+test('M types in a level’s name', async ({ page }) => {
+  await page.goto('/editor');
+  const title = page.getByRole('textbox', { name: 'Level title' });
+  await title.fill('');
+  await title.press('m');
+  await expect(title).toHaveValue('m');
+  await page.getByRole('button', { name: 'Play test' }).click();
+  await page.getByRole('button', { name: 'Sound', exact: true }).click();
+  await expect(page.getByRole('slider', { name: 'Music volume' })).not.toHaveValue('0');
+});
