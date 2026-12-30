@@ -53,7 +53,11 @@ button.danger.primary:hover:not(:disabled){background:#8f3c33}
 .site-nav a{border-radius:var(--radius);color:var(--blue);font:inherit;text-decoration:none;white-space:nowrap}
 .site-nav a:hover{background:var(--well)}
 .site-nav [aria-current]{color:var(--ink)}
-.site-nav+.site-menu{margin-left:auto}
+.site-nav+:is(.site-menu,.settings){margin-left:auto}
+.settings>button{width:44px;height:44px;padding:0}
+.setting{display:flex;gap:12px;min-height:44px;padding:8px 10px;cursor:pointer}
+.setting input{flex:none;width:22px;height:22px;margin-top:2px}
+.setting small{display:block;margin-top:4px;color:var(--muted);font-size:20px}
 .site-menu{width:44px;height:44px;padding:0;border:0;background:none}
 .site-menu svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
 @media(min-width:760px) and (min-height:501px){

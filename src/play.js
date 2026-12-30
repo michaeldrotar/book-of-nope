@@ -7,6 +7,7 @@ import { loadMainGame } from './main-game.js';
 import { openLoop } from './pace.js';
 import { readProgress, saveProgress } from './progress.js';
 import { accountMenuOpen } from './session.js';
+import { addSettings } from './frame-rate.js';
 import { showSite } from './site.js';
 import { UNLOCK_TIME, drawWorld } from './world-art.js';
 import { layoutWorld, middle, nextStop, openStops, standAt, zonesFor } from './world.js';
@@ -19,7 +20,7 @@ const DRAW_TIME = .6, SHAKE_TIME = .4, ENTER_TIME = .55, HURRY = 3, NEARLY_THERE
 const loop = openLoop(frame);
 const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Home: 'first', End: 'last', Enter: 'go', Space: 'go' };
 
-showSite();
+showSite(); addSettings();
 
 const levels = await loadMainGame(), about = new Map(levels.map(level => [level.id, level]));
 const { stops } = layoutWorld(zonesFor(levels.map(({ id }) => id)));
