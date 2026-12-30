@@ -113,13 +113,74 @@ test('beating the map of a shared replay does not finish a map of the main game'
   await expect(page.getByText('0 of 10 done')).toBeVisible();
 });
 
-test('a controller travels the map and enters a level', async ({ page }) => {
-  await finished(page, ['baby-steps', 'solid-ground'], 'baby-steps');
+const A = 0, B = 1, START = 9, UP = 12, DOWN = 13;
+// Connects a made-up controller. A press lasts for a few frames.
+async function controller(page) {
   await page.addInitScript(() => {
     window.pad = { axes: [0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) };
     navigator.getGamepads = () => [null, window.pad];
   });
   const hold = (button, pressed) => page.evaluate(([button, pressed]) => { window.pad.buttons[button].pressed = pressed; }, [button, pressed]);
+  return { hold, press: async button => { await hold(button, true); await page.waitForTimeout(60); await hold(button, false); await page.waitForTimeout(60); } };
+}
+
+test('a controller opens the settings with Start and works them without moving the game', async ({ page }) => {
+  const settings = page.getByRole('group', { name: 'Settings' }), full = page.getByRole('checkbox', { name: 'Full frame rate' }), last = page.getByRole('link', { name: 'Leave level' }), opener = page.getByRole('button', { name: 'Settings' });
+  const picture = () => page.locator('#page').evaluate(canvas => canvas.toDataURL());
+  // Every jump leaves a puff of ink, and nothing else on this page moves with reduced motion.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const { hold, press } = await controller(page);
+  await page.goto('/play');
+  await expect(opener).toBeVisible();
+  await hold(START, true);
+  await expect(settings).toBeVisible();
+  await page.waitForTimeout(200);
+  await expect(settings, 'holding Start counts once').toBeVisible();
+  await hold(START, false);
+  await press(B);
+  await expect(settings).toBeHidden();
+  await expect(page).toHaveURL('/play');
+
+  await page.goto('/play/baby-steps');
+  await expect(opener).toBeVisible();
+  const still = await picture();
+  await press(START);
+  await expect(settings).toBeVisible();
+  await press(DOWN);
+  await expect(full).toBeFocused(); await expect(full).toHaveCSS('outline-style', 'solid');
+  await hold(A, true);
+  await expect(full).toBeChecked();
+  await press(START);
+  await expect(settings).toBeHidden();
+  await page.waitForTimeout(150);
+  expect(await picture(), 'the press that chose something is not a jump').toBe(still);
+  await hold(A, false); await page.waitForTimeout(60); await hold(A, true);
+  await expect.poll(picture, 'the next one is').not.toBe(still);
+  await hold(A, false);
+  await expect.poll(picture, 'it lands').toBe(still);
+  await press(START); await press(DOWN); await press(A);
+  await expect(full).not.toBeChecked();
+  await page.evaluate(() => { document.querySelector('.menu:popover-open').hidePopover(); window.pad.buttons[0].pressed = true; });
+  await expect.poll(picture, 'one that starts as the settings close is a jump').not.toBe(still);
+  await hold(A, false);
+  await press(START); await press(UP);
+  await expect(last).toBeFocused();
+  await hold(A, true);
+  await expect(page).toHaveURL('/play');
+});
+
+test('Start leaves a playtest, as Escape does', async ({ page }) => {
+  const { press } = await controller(page);
+  await page.goto('/editor?example=1');
+  await page.getByRole('button', { name: 'Play test' }).click();
+  await expect(page.locator('body')).toHaveClass(/playing/);
+  await press(START);
+  await expect(page.locator('body')).not.toHaveClass(/playing/);
+});
+
+test('a controller travels the map and enters a level', async ({ page }) => {
+  await finished(page, ['baby-steps', 'solid-ground'], 'baby-steps');
+  const { hold } = await controller(page);
   await page.goto('/play');
   await expect(here(page)).toHaveText('1. Baby steps');
   await hold(15, true);

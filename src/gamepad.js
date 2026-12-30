@@ -1,5 +1,5 @@
 // Controller buttons that act once for each press. The numbers follow the standard gamepad layout.
-const ACTIONS = { 0: 'go', 3: 'retry', 4: 'first', 5: 'last', 9: 'map', 14: 'left', 15: 'right' };
+const ACTIONS = { 0: 'go', 1: 'back', 3: 'retry', 4: 'first', 5: 'last', 9: 'menu', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
 const TILT = .5;
 
 export function gamepad() {

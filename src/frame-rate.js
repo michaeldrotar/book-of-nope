@@ -1,5 +1,5 @@
 // The player's choices of how often to draw. They stay on this device.
-import { attachMenu } from './menu.js';
+import { attachMenu, moveFocus } from './menu.js';
 
 const read = key => { try { return localStorage.getItem(key) === 'on'; } catch { return false; /* Storage may be blocked. */ } };
 const choice = (id, label, help) => { const key = `margin-of-error:${id}`; return { id, key, label, help, on: read(key) }; };
@@ -25,7 +25,7 @@ function settingRow(choice) {
 }
 
 // Puts a settings button at the end of the header, where the map and the levels both have it. `way` gives the address that leaves
-// a level, if one is being played. Returns the button and its menu.
+// a level, if one is being played. Returns the button, its menu and `steer`, which a controller works the open menu with.
 export function addSettings(way = () => null) {
   const box = document.createElement('div'), rows = choices.map(settingRow);
   box.className = 'settings';
@@ -39,5 +39,12 @@ export function addSettings(way = () => null) {
   menu.addEventListener('toggle', event => { if (event.newState !== 'open') opener.blur(); });
   // The press of Escape that opened it doesn't close it by being held.
   menu.addEventListener('keydown', event => { if (event.key === 'Escape' && event.repeat) event.preventDefault(); });
-  return { opener, menu };
+  // A controller has no pointer, so its place in the menu always shows.
+  menu.addEventListener('beforetoggle', () => menu.classList.remove('steered'));
+  function steer(pressed) {
+    if (pressed.has('menu') || pressed.has('back')) menu.hidePopover();
+    else if (pressed.has('up') || pressed.has('down')) { menu.classList.add('steered'); moveFocus(menu, pressed.has('down')); }
+    else if (pressed.has('go') && document.activeElement !== menu && menu.contains(document.activeElement)) document.activeElement.click();
+  }
+  return { opener, menu, steer };
 }
