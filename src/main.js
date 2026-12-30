@@ -1,6 +1,9 @@
 import '@fontsource/caveat/latin-700.css';
 import './style.css';
 import './tear.css';
+import { sharedKey } from 'stubworks/keys';
+import { openLoop } from 'stubworks/loop';
+import { BUTTON, openPads } from 'stubworks/pad';
 import {
   TYPES, TYPE_NAMES, MAX_DIMENSION, MAX_ITEM_NAME, MAX_LAYERS, MAX_PAGE_NOTE, cloneLevel, nextId, addLayer,
   layerById, triggers, occupied, objectKey, triggerKey, triggerItemKey, cellKey, findObject,
@@ -39,12 +42,10 @@ import { createSync, placeholder, SHARED_DELAY, unsaved } from './sync.js';
 import { blankLevel, deviceNotebook, findPage, firstLevel, idOf, isBeaten as beatenIn, pageDraft, notebookKey, readNotebook, removeFromDevice, writeNotebook } from './notebook.js';
 import { attachMenu, shareLink } from './menu.js';
 import { loadMainLevel } from './main-game.js';
-import { addSettings, limitedInBackground } from './frame-rate.js';
+import { addSettings, rate } from './frame-rate.js';
 import { showSite } from './site.js';
-import { openLoop } from './pace.js';
 import { openPad } from './pad.js';
 import { sampleLevel } from './starters.js';
-import { gamepad, watchPad } from './gamepad.js';
 import { drew, endTry, failed, playTested, startLevel, startLevelAgain, step, track, used, usedController, whenLeaving } from './analytics.js';
 
 const $ = id => document.getElementById(id);
@@ -101,7 +102,7 @@ let preview = null;
 let sidePanel = 'layers';
 let message = viewing ? 'Select anything to see how it works, or play test it.' : 'Draw a floor, a door and an ink blob, then play test it.', fileBusy = false;
 let inTheWay = [];
-const sound = openSound({ onSilence: silenced => setMessage(silenced ? 'Sound muted.' : 'Sound on.') }), loop = openLoop(frame, limitedInBackground);
+const sound = openSound({ onSilence: silenced => setMessage(silenced ? 'Sound muted.' : 'Sound on.') }), loop = openLoop(frame, rate);
 $('topline').querySelector('.topline-actions').append(sound.controls);
 // Whether this page plays a level, which a page of replays does once the player picks one to play.
 const playsLevel = () => standalone && !replayReturn && (!replayPage || playingReplayMap);
@@ -2144,9 +2145,9 @@ window.addEventListener('keydown', event => {
       if (!event.repeat) goOn();
     }
     if (event.code === 'KeyR' && !event.repeat && !replayReturn) { event.preventDefault(); retry(); }
-    if (event.code === 'Escape') {
+    if (sharedKey(event) === 'menu') {
       if (!opensSettings()) exitPlay();
-      else if (!event.repeat) { event.preventDefault(); settings.menu.showPopover(); }
+      else { event.preventDefault(); settings.menu.showPopover(); }
     }
     return;
   }
@@ -2207,8 +2208,7 @@ for (const button of document.querySelectorAll('[data-input]')) {
   for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) button.addEventListener(name, () => press(false));
 }
 function input() {
-  const pad = gamepad(), axis = pad?.axes[0] || 0, result = { left: axis < -.3 || !!pad?.buttons[14]?.pressed, right: axis > .3 || !!pad?.buttons[15]?.pressed, jump: !!pad?.buttons[0]?.pressed };
-  result.jump &&= !spent;
+  const { x = 0, down = [] } = pad ?? {}, result = { left: x < -.3 || !!down[14], right: x > .3 || !!down[15], jump: !!down[BUTTON.bottom] && !spent };
   if (result.left || result.right || result.jump) { touchInput(false); usedController(); }
   for (const key of keys) result[bindings[key] || key] = true;
   return result;
@@ -2218,18 +2218,19 @@ const dialogOpen = () => !!document.querySelector('dialog[open], .cl-modalBackdr
 // The sound's own panel holds the game but not the sound, so that a change can be heard.
 const held = () => dialogOpen() || accountMenuOpen() || !!document.querySelector('.sound-panel:popover-open');
 const followSound = () => sound.during(mode === 'play' && !dialogOpen(), recap?.level ?? level);
-const padPresses = watchPad();
+const pads = openPads();
+let pad = null;
 // A press that chose something in the settings isn't a jump, however long it lasts.
 let spent = false;
 function playWithPad() {
-  const pressed = padPresses();
-  spent &&= !!gamepad()?.buttons[0]?.pressed;
-  if (!pressed.size || mode !== 'play') return;
-  if (settings.menu.matches(':popover-open')) { spent ||= pressed.has('go'); settings.steer(pressed); return; }
-  if (held()) return;
-  if (pressed.has('go') && recap) goOn();
-  if (pressed.has('retry')) retry();
-  if (pressed.has('menu')) { if (opensSettings()) settings.menu.showPopover(); else exitPlay(); }
+  spent &&= !!pad?.down[BUTTON.bottom];
+  if (!pad || mode !== 'play') return;
+  const { pressed } = pad;
+  if (settings.menu.matches(':popover-open')) { spent ||= pressed[BUTTON.bottom]; settings.steer(pad); return; }
+  if (!pad.acts || held()) return;
+  if (pressed[BUTTON.bottom] && recap) goOn();
+  if (pressed[BUTTON.top]) retry();
+  if (pressed[BUTTON.menu]) { if (opensSettings()) settings.menu.showPopover(); else exitPlay(); }
 }
 let last = performance.now(), accumulator = 0, waiting = false, rested = false, draws = true;
 function discardPage() {
@@ -2259,13 +2260,14 @@ function animateTear(elapsed) {
 const GLANCE = 100, FRAME = 1 / 60;
 function pause() {
   if (mode !== 'play') return preview || dirty ? 0 : Infinity;
-  if (gamepad()) return 0;
+  if (pads.connected) return 0;
   if (waiting && !recap) return accountMenuOpen() || document.querySelector('.cl-modalBackdrop') ? 0 : GLANCE;
   return recap && recap.time >= recap.total && !dirty && !(recap.focused && recap.circle < 1) ? GLANCE : 0;
 }
 function frame(now, due) {
   // The time a page spent resting doesn't count.
   const elapsed = Math.min(rested ? FRAME : .08, Math.max(0, (now - last) / 1000)); last = now;
+  pad = pads.read(now);
   playWithPad();
   waiting = mode === 'play' && held();
   followSound();

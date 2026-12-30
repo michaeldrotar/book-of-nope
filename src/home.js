@@ -1,11 +1,12 @@
 import './tear.css';
+import { openLoop } from 'stubworks/loop';
 import demoFile from './demo.moe-replay?url';
 import { drawBrushIcon } from './draw.js';
 import { TYPES } from './level.js';
 import { decodeReplay } from './replay-format.js';
 import { mapCard } from './cards.js';
 import { cloudReady, loadGallery } from './cloud.js';
-import { openLoop } from './pace.js';
+import { rate } from './frame-rate.js';
 import { beatenMaps } from './progress.js';
 import { showSite } from './site.js';
 import { closeUp, lesson, lightTable, playthrough } from './scenes.js';
@@ -84,7 +85,7 @@ function frame(now) {
   }
   return 0;
 }
-const loop = openLoop(frame);
+const loop = openLoop(frame, { full: rate.full });
 
 function setMotion(on) {
   moving = on; motion.textContent = on ? 'Pause' : 'Play the demo';

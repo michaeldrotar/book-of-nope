@@ -61,6 +61,19 @@ for (const [name, choices, rate] of [['60', [], 60], ['120', ['full-frame-rate']
   await expect(page.getByRole('button', { name: 'Skip to final sheet' })).toBeVisible();
 });
 
+for (const [name, path, reducedMotion] of [['editor', '/editor', 'no-preference'], ['map', '/play', 'reduce'], ['homepage', '/', 'reduce']]) test(`the ${name} rests while nothing changes`, async ({ page }) => {
+  await page.addInitScript(() => {
+    const { requestAnimationFrame } = window;
+    window.asked = 0;
+    window.requestAnimationFrame = run => { window.asked++; return requestAnimationFrame.call(window, run); };
+  });
+  await page.emulateMedia({ reducedMotion });
+  await page.goto(path);
+  await page.waitForLoadState('networkidle');
+  const asked = () => page.evaluate(async () => { const before = window.asked; await new Promise(done => setTimeout(done, 500)); return window.asked - before; });
+  await expect.poll(asked).toBe(0);
+});
+
 test.describe('on a phone', () => {
   test.use(phone);
   test('the settings are easy to tap, and their words fit the narrowest screens', async ({ page }) => {

@@ -127,13 +127,17 @@ function endEditing() {
   track('editor_left', { tools: [...tools], features: [...features], strokes, play_tests, active_minutes: minutes.size, input, ...takeSmoothness() }, { leaving: true });
 }
 
-let problems = 0, errors = 0;
+let problems = 0;
+const errors = new Set();
 // Something that didn't work, and that the player was told about.
 export function failed(what) { if (problems++ < MOST_ERRORS) track('problem', { what }); }
-// An error's message can quote a map or an address, so only its kind and its place in the code are sent.
+// An error's message can quote a map or an address, so only its kind and its place in the code are sent. One that comes back in
+// every frame is sent once.
 function crashed(error) {
   const line = error?.stack?.split('\n').find(line => line.includes(location.origin)), at = line?.match(/([\w.-]+\.js)[^\s:]*(:\d+:\d+)/);
-  if (at && errors++ < MOST_ERRORS) track('error', { name: String(error.name).replace(/\W/g, '').slice(0, 40), at: at[1] + at[2] });
+  if (!at || errors.has(at[0]) || errors.size >= MOST_ERRORS) return;
+  errors.add(at[0]);
+  track('error', { name: String(error.name).replace(/\W/g, '').slice(0, 40), at: at[1] + at[2] });
 }
 
 if (KEY || SHOW) {

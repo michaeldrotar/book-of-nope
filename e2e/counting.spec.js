@@ -100,6 +100,14 @@ test('drawing sends the step and a summary, and nothing that was written', async
   expect(JSON.stringify(sent)).not.toMatch(/secret|maze/i);
 });
 
+test('an error in every frame is sent once', async ({ page }) => {
+  await visit(page, `${LIVE}/play`, async () => {
+    await page.evaluate(() => { CanvasRenderingContext2D.prototype.drawImage = () => { throw new TypeError('Broken'); }; });
+    await page.waitForTimeout(500);
+  });
+  expect(named('error')).toEqual([expect.objectContaining({ name: 'TypeError', at: expect.stringMatching(/\.js:\d+:\d+$/) })]);
+});
+
 test('nothing is sent for a player who turned counting off', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('margin-of-error:uncounted', '1'));
   await visit(page, `${LIVE}/play/baby-steps`, () => tryTwice(page));

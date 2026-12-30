@@ -1,13 +1,14 @@
 // The page at `/play`: a drawn world that the blob travels across to reach the main game's maps.
 import '@fontsource/caveat/latin-700.css';
 import './play.css';
+import { sharedKey } from 'stubworks/keys';
+import { openLoop } from 'stubworks/loop';
+import { BUTTON, openPads } from 'stubworks/pad';
 import { STEP } from './engine.js';
-import { gamepad, watchPad, heldActions } from './gamepad.js';
 import { loadMainGame } from './main-game.js';
-import { openLoop } from './pace.js';
 import { readProgress, saveProgress } from './progress.js';
 import { accountMenuOpen } from './session.js';
-import { addSettings, limitedInBackground } from './frame-rate.js';
+import { addSettings, rate, turned } from './frame-rate.js';
 import { showSite } from './site.js';
 import { UNLOCK_TIME, drawWorld } from './world-art.js';
 import { layoutWorld, middle, nextStop, openStops, standAt, zonesFor } from './world.js';
@@ -17,8 +18,9 @@ const canvas = $('world'), ctx = canvas.getContext('2d'), stage = $('stage'), pl
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const MIN_CELL = 26, MAX_CELL = 48, DRAG = 8;
 const DRAW_TIME = .6, SHAKE_TIME = .4, ENTER_TIME = .55, HURRY = 3, NEARLY_THERE = 1.2;
-const loop = openLoop(frame, limitedInBackground);
+const loop = openLoop(frame, rate);
 const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Home: 'first', End: 'last', Enter: 'go', Space: 'go' };
+const BUTTONS = [[BUTTON.bottom, 'go'], [BUTTON.leftShoulder, 'first'], [BUTTON.rightShoulder, 'last']];
 
 showSite();
 const settings = addSettings(), inSettings = () => settings.menu.matches(':popover-open');
@@ -201,26 +203,27 @@ function draw() {
   }
 }
 
-const padPresses = watchPad();
+const pads = openPads();
+function playWithPad(pad) {
+  if (inSettings()) { settings.steer(pad); return; }
+  if (pad.pressed[BUTTON.menu] && settingsClear()) { settings.menu.showPopover(); return; }
+  for (const [button, action] of BUTTONS) if (pad.pressed[button]) act(action);
+  if (pad.way) act(pad.way, !turned(pad));
+}
 let last = performance.now();
 function frame(now, draws) {
   const elapsed = Math.min(.05, Math.max(0, (now - last) / 1000)); last = now;
-  const pressed = padPresses();
-  if (inSettings()) settings.steer(pressed);
-  else if (pressed.has('menu') && settingsClear()) settings.menu.showPopover();
+  const pad = pads.read(now);
+  if (pad) playWithPad(pad);
   const waiting = inSettings();
-  if (!waiting) {
-    for (const action of pressed) act(action);
-    if (!pressed.size) for (const action of heldActions()) act(action, true);
-  }
   if (!reducedMotion.matches && !waiting) { advance(elapsed); dirty = true; }
   if (dirty && (draws || cleared)) { dirty = cleared = false; draw(); }
-  return dirty || gamepad() || !reducedMotion.matches ? 0 : Infinity;
+  return dirty || pads.connected || !reducedMotion.matches ? 0 : Infinity;
 }
 for (const type of ['keydown', 'pointerdown', 'gamepadconnected']) window.addEventListener(type, loop.wake, true);
 
 window.addEventListener('keydown', event => {
-  if (event.code === 'Escape' && !event.repeat && !event.defaultPrevented && settingsClear()) {
+  if (sharedKey(event) === 'menu' && !event.defaultPrevented && settingsClear()) {
     event.preventDefault(); settings.menu.showPopover(); return;
   }
   const action = KEYS[event.code];
