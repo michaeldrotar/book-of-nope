@@ -90,6 +90,8 @@ export function lightTable({ level, runs }) {
       if (time < plan.total + ENDING_HOLD) return false;
       time = 0; return true;
     },
+    // The last picture holds for a while before the replay starts over.
+    get holding() { return time >= plan.total; },
     draw(ctx) { drawEnding(ctx, level, plan, Math.min(time, plan.total), { still, layout: endingLayout(level, ctx.canvas.clientWidth) }); },
   };
 }

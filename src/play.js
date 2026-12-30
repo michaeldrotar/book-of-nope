@@ -2,8 +2,9 @@
 import '@fontsource/caveat/latin-700.css';
 import './play.css';
 import { STEP } from './engine.js';
-import { watchPad, heldActions } from './gamepad.js';
+import { gamepad, watchPad, heldActions } from './gamepad.js';
 import { loadMainGame } from './main-game.js';
+import { openLoop } from './pace.js';
 import { readProgress, saveProgress } from './progress.js';
 import { accountMenuOpen } from './session.js';
 import { showSite } from './site.js';
@@ -15,6 +16,7 @@ const canvas = $('world'), ctx = canvas.getContext('2d'), stage = $('stage'), pl
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const MIN_CELL = 26, MAX_CELL = 48, DRAG = 8;
 const DRAW_TIME = .6, SHAKE_TIME = .4, ENTER_TIME = .55, HURRY = 3, NEARLY_THERE = 1.2;
+const loop = openLoop(frame);
 const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Home: 'first', End: 'last', Enter: 'go', Space: 'go' };
 
 showSite();
@@ -42,7 +44,7 @@ const links = new Map(stops.map(stop => {
   return [stop.id, link];
 }));
 
-function invalidate() { dirty = true; }
+function invalidate() { dirty = true; loop.wake(); }
 const isOpen = id => open.has(id) && !(reveal && reveal.to === id);
 
 function begin() {
@@ -141,7 +143,8 @@ function resize() {
   if (!w || !h) return;
   // The page is as tall as the screen when that leaves tiles a good size, and the view follows the blob along it.
   cell = Math.max(MIN_CELL, Math.min(MAX_CELL, h / stopAt(at).zone.scenery.height));
-  canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale);
+  const width = Math.round(w * scale), height = Math.round(h * scale);
+  if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
   view.width = w / cell; view.height = canvas.height / canvas.width * view.width;
   centre(blob); invalidate();
 }
@@ -174,6 +177,7 @@ function advance(elapsed) {
   }
 }
 
+const placed = new Map();
 function draw() {
   const { done } = progress, next = nextStop(stops, open, done), { zone } = stopAt(at);
   const states = new Map(zone.stops.map(({ id }) => {
@@ -185,7 +189,8 @@ function draw() {
   for (const stop of stops) {
     const link = links.get(stop.id), size = Math.max(44, cell * 1.5);
     link.hidden = stop.zone !== zone;
-    link.style.cssText = `width:${size}px;height:${size}px;transform:translate(${(middle(stop) - view.x) * cell - size / 2}px,${(stop.y + .5 - view.y) * cell - size / 2}px)`;
+    const style = `width:${size}px;height:${size}px;transform:translate(${(middle(stop) - view.x) * cell - size / 2}px,${(stop.y + .5 - view.y) * cell - size / 2}px)`;
+    if (style !== placed.get(link)) { link.style.cssText = style; placed.set(link, style); }
   }
 }
 
@@ -198,8 +203,9 @@ function frame(now) {
   if (!pressed.size) for (const action of heldActions()) act(action, true);
   if (!reducedMotion.matches) { advance(elapsed); dirty = true; }
   if (dirty) { dirty = false; draw(); }
-  requestAnimationFrame(frame);
+  return dirty || gamepad() || !reducedMotion.matches ? 0 : Infinity;
 }
+for (const type of ['keydown', 'pointerdown', 'gamepadconnected']) window.addEventListener(type, loop.wake, true);
 
 window.addEventListener('keydown', event => {
   const action = KEYS[event.code];
@@ -238,4 +244,4 @@ reducedMotion.addEventListener('change', begin);
 // The browser may bring this page back as it was left, before a level was finished.
 window.addEventListener('pageshow', event => { if (event.persisted) begin(); });
 document.fonts.load('700 40px Caveat').then(invalidate, () => {});
-requestAnimationFrame(frame);
+loop.wake();

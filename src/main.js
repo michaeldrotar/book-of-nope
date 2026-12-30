@@ -40,6 +40,7 @@ import { blankLevel, deviceNotebook, findPage, firstLevel, idOf, isBeaten as bea
 import { attachMenu, shareLink } from './menu.js';
 import { loadMainLevel } from './main-game.js';
 import { showSite } from './site.js';
+import { openLoop } from './pace.js';
 import { openPad } from './pad.js';
 import { sampleLevel } from './starters.js';
 import { gamepad, watchPad } from './gamepad.js';
@@ -99,7 +100,7 @@ let preview = null;
 let sidePanel = 'layers';
 let message = viewing ? 'Select anything to see how it works, or play test it.' : 'Draw a floor, a door and an ink blob, then play test it.', fileBusy = false;
 let inTheWay = [];
-const sound = openSound();
+const sound = openSound(), loop = openLoop(frame);
 $('topline').querySelector('.topline-actions').append(sound.controls);
 
 async function openSharedMap() {
@@ -174,7 +175,7 @@ function textOf(page) { return stringifyLevel(levelOf(page)); }
 function isBeaten(page) { return beatenIn(page, levelOf(page)); }
 function canEdit() { return mode === 'edit' && !viewing; }
 function setMessage(text) { message = text; $('message').textContent = text; }
-function invalidate() { dirty = true; }
+function invalidate() { dirty = true; loop.wake(); }
 function currentTrigger() { return triggerId === null ? null : findTrigger(level, triggerId); }
 function selectedTrigger() {
   if (selection.size !== 1) return null;
@@ -821,6 +822,7 @@ function startPreview(trigger) {
     return [target.id, { x, y, target, duration: Math.hypot(target.x - x, target.y - y) / targetSpeed(trigger, target) }];
   }));
   preview = { trigger, moves, start: null, duration: Math.max(...Array.from(moves.values(), move => move.duration)) };
+  invalidate();
 }
 function stopPreview() {
   if (!preview) return;
@@ -1206,9 +1208,13 @@ canvas.addEventListener('contextmenu', event => {
   if (hit) activeLayer = hit.layer;
   showSelectionMenu(event, hit?.key);
 });
+// The pointer's last cell, and what it was doing there. Nothing changes until it reaches another.
+let pointed = null;
 canvas.addEventListener('pointermove', event => {
   if (mode === 'play') return;
-  const c = cellFromPointer(event); hover = validDestination(level, c.x, c.y) ? c : null;
+  const c = cellFromPointer(event), over = validDestination(level, c.x, c.y) ? c : null;
+  if (pointed?.x === c.x && pointed.y === c.y && pointed.gesture === gesture && !hover === !over) return;
+  pointed = { ...c, gesture }; hover = over;
   if (gesture?.pointer === event.pointerId) {
     if (gesture.kind === 'move') {
       const { start, offset } = gesture, dx = c.x - start.x, dy = c.y - start.y;
@@ -2201,12 +2207,12 @@ const followSound = () => sound.during(mode === 'play' && !dialogOpen(), recap?.
 const padPresses = watchPad();
 function playWithPad() {
   const pressed = padPresses();
-  if (mode !== 'play' || held()) return;
+  if (!pressed.size || mode !== 'play' || waiting) return;
   if (pressed.has('go') && recap) goOn();
   if (pressed.has('retry')) retry();
   if (pressed.has('map') && journey) location.href = journey.out;
 }
-let last = performance.now(), accumulator = 0;
+let last = performance.now(), accumulator = 0, waiting = false, rested = false;
 function discardPage() {
   discarded.width = canvas.width; discarded.height = canvas.height;
   discarded.getContext('2d').drawImage(canvas, 0, 0); discarded.hidden = false;
@@ -2225,11 +2231,22 @@ function animateTear(elapsed) {
     if (tear.time < SPLASH_TIME) return;
     if (reducedMotion.matches) { tear = null; freshPage(); setMessage('Fresh page. Try again.'); }
     else { discardPage(); freshPage(); }
-  } else if (tear.time >= TEAR_TIME) { discarded.hidden = true; tear = null; setMessage('Fresh page. Try again.'); }
+  } else if (tear.time >= TEAR_TIME) { discarded.hidden = true; discarded.width = discarded.height = 0; tear = null; setMessage('Fresh page. Try again.'); }
   drawPlaytest();
 }
+// How long the page can stay as it is, in milliseconds, unless something wakes it. A menu or dialog tells when it closes, except
+// for the account's, so those are looked for in every frame.
+const GLANCE = 100, FRAME = 1 / 60;
+function pause() {
+  if (mode !== 'play') return preview || dirty ? 0 : Infinity;
+  if (gamepad()) return 0;
+  if (waiting && !recap) return accountMenuOpen() || document.querySelector('.cl-modalBackdrop') ? 0 : GLANCE;
+  return recap && recap.time >= recap.total && !dirty && !(recap.focused && recap.circle < 1) ? GLANCE : 0;
+}
 function frame(now) {
-  const elapsed = Math.min(.08, Math.max(0, (now - last) / 1000)); last = now;
+  // The time a page spent resting doesn't count.
+  const elapsed = Math.min(rested ? FRAME : .08, Math.max(0, (now - last) / 1000)); last = now;
+  waiting = mode === 'play' && held();
   playWithPad(); followSound();
   if (mode === 'play') {
     if (recap) {
@@ -2245,8 +2262,8 @@ function frame(now) {
         drawRecap();
         dirty = false;
       }
-    } else if (tear && !held()) animateTear(elapsed);
-    else if (!tear && game?.status === 'playing' && !held()) {
+    } else if (tear && !waiting) animateTear(elapsed);
+    else if (!tear && game?.status === 'playing' && !waiting) {
       accumulator += elapsed; const current = input();
       const remainingBefore = game.coinsRemaining.size;
       while (accumulator >= STEP && game.status === 'playing') {
@@ -2267,6 +2284,7 @@ function frame(now) {
       } else if (game.status === 'won') startRecap();
       if (recap) drawRecap();
       else drawPlaytest({ deathStain: tear?.stain });
+      dirty = false;
     }
   } else {
     accumulator = 0;
@@ -2314,8 +2332,11 @@ function frame(now) {
       dirty = false;
     }
   }
-  requestAnimationFrame(frame);
+  const wait = pause(); rested = wait > 0;
+  return wait;
 }
+// What a player does shows in the next frame.
+for (const type of ['keydown', 'keyup', 'pointerdown', 'pointerup', 'toggle', 'close', 'gamepadconnected']) window.addEventListener(type, loop.wake, true);
 if (sharedMap) {
   document.title = `${sharedMap.title} - Margin of Error`;
   showMapPeople($('map-maker'), sharedMap);
@@ -2349,4 +2370,4 @@ if (!standalone && cloudReady) {
   // Someone who turns out to be signed in may have this map in their account.
   else if (!accountAtStart) openSession().then(clerk => followUser(clerk, user => { if (user) location.reload(); })).catch(() => { /* The map stays open to look at. */ });
 }
-document.fonts?.ready.then(invalidate); requestAnimationFrame(frame);
+document.fonts?.ready.then(invalidate); loop.wake();
