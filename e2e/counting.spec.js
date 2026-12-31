@@ -6,7 +6,7 @@ import { fastScreen, playRun } from './fast-screen.js';
 
 base.describe.configure({ mode: 'parallel' });
 const PERSON = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36';
-const LIVE = 'http://marginoferror.stayputgames.com';
+const LIVE = 'http://bookofnope.stayputgames.com';
 
 // A build with a key, opened at the live site's address. The browser finds every address on this computer, so nothing can leave it.
 let site, browser;
@@ -37,6 +37,8 @@ const test = base.extend({
     await context.addInitScript(() => {
       Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false });
       Object.defineProperty(Navigator.prototype, 'userAgentData', { get: () => undefined });
+      // Browsers only have this on https, as the live site does.
+      crypto.randomUUID ??= () => 'a trip';
     });
     await use(await context.newPage());
     await context.close();
@@ -56,6 +58,15 @@ async function visit(page, address, play = async () => {}) {
 async function tryTwice(page) {
   for (let tries = 0; tries < 2; tries++) { await page.keyboard.down('d'); await page.waitForTimeout(300); await page.keyboard.up('d'); await page.keyboard.press('r'); }
 }
+
+test('coming through the moving page is one visit, from where the player really came from', async ({ page }) => {
+  await page.goto(`${LIVE}/moved#to=/play`, { referer: 'http://www.example.com/games' });
+  await page.waitForURL(`${LIVE}/play`);
+  await page.waitForTimeout(START);
+  await page.goto('about:blank');
+  await page.waitForTimeout(300);
+  expect(named('$pageview')).toEqual([expect.objectContaining({ page: 'play', came_from: 'outside', $referring_domain: 'www.example.com', returning: false })]);
+});
 
 test('a level visit sends one start and one summary, with the try that was still going', async ({ page }) => {
   await visit(page, `${LIVE}/play/baby-steps`, async () => { await tryTwice(page); await page.keyboard.down('d'); await page.waitForTimeout(300); await page.mouse.click(2, 2); });

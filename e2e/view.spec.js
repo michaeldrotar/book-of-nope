@@ -161,7 +161,7 @@ test('a pasted map link opens in the editor or the game, wherever it was pasted'
   };
   await page.goto(`${site}/editor`);
   await page.getByRole('tab', { name: 'Level' }).click();
-  await openLink(`Try this: https://marginoferror.stayputgames.com/levels/${ID}`);
+  await openLink(`Try this: https://bookofnope.stayputgames.com/levels/${ID}`);
   await expect(page).toHaveURL(`${site}/editor/${ID}`);
   await expect(copy(page)).toBeVisible();
   await page.goto(`${site}/replays`);

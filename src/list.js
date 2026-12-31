@@ -28,7 +28,7 @@ function showAbout() {
   $('note').textContent = list.note ?? ''; $('note').hidden = !list.note;
   $('credit').hidden = !list.maker;
   if (list.maker) { $('maker').textContent = list.maker; $('maker').href = playerLink(list.makerAddress); }
-  document.title = `${list.name} - Margin of Error`;
+  document.title = `${list.name} - Book of Nope`;
   history.replaceState(null, '', listLink(list.address));
 }
 function showPlay() {

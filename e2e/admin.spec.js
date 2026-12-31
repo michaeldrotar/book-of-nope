@@ -43,7 +43,7 @@ test('the owner finds a player, blocks them and hides what they published', asyn
   await page.getByRole('button', { name: 'Blocked' }).click();
   await expect(page.getByText('Nobody is blocked.')).toBeVisible();
 
-  await page.getByLabel('Find by name or link').fill('https://marginoferror.stayputgames.com/players/7WHD2XQ-ada');
+  await page.getByLabel('Find by name or link').fill('https://bookofnope.stayputgames.com/players/7WHD2XQ-ada');
   await page.getByRole('button', { name: 'Find' }).click();
   await expect(page.getByRole('heading', { name: 'Ada' })).toBeVisible();
   await expect(page.getByText('2 private levels')).toBeVisible();
@@ -71,7 +71,7 @@ test('the owner pauses saving and turns it back on', async ({ page }) => {
 });
 
 for (const [who, user] of [['a guest', null], ['another player', { id: 'user_ada' }]]) test(`${who} finds nothing there`, async ({ page, context }) => {
-  const live = 'https://marginoferror.stayputgames.com';
+  const live = 'https://bookofnope.stayputgames.com';
   await context.route(`${live}/**`, async route => route.fulfill({ response: await route.fetch({ url: route.request().url().replace(live, site()) }) }));
   await context.route('https://clerk.stayputgames.com/**', route => route.fulfill({ contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' }, body: `window.Clerk = {
     user: ${JSON.stringify(user)}, session: ${user && "{ getToken: async () => 'e30.e30.e30' }"}, async load() {}, addListener() {}, mountUserButton() {},

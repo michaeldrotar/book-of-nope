@@ -77,7 +77,7 @@ const notify = () => run('powershell.exe', ['-NoProfile', '-Command', `
   [void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
   [void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom, ContentType = WindowsRuntime]
   $toast = [Windows.Data.Xml.Dom.XmlDocument]::new()
-  $toast.LoadXml('<toast><visual><binding template="ToastGeneric"><text>Margin of Error backup failed</text><text>The reason is in backup.log, in the backups folder.</text></binding></visual></toast>')
+  $toast.LoadXml('<toast><visual><binding template="ToastGeneric"><text>Book of Nope backup failed</text><text>The reason is in backup.log, in the backups folder.</text></binding></visual></toast>')
   $app = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe'
   [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($app).Show($toast)`]);
 

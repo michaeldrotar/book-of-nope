@@ -1,10 +1,9 @@
 import { defineConfig } from 'vite';
+import { MIDDLE, NOW as siteUrl, visitOldAddress } from './src/first-visit.js';
 import { FOOTER, HEADER, PAGES, pageAddress, pageAt, starterAt } from './src/routes.js';
 import { starterLevel } from './src/starters.js';
 
 // Search engines and link previews need absolute URLs.
-const siteUrl = 'https://marginoferror.stayputgames.com';
-
 const siteUrlPlugin = {
   name: 'site-url',
   transformIndexHtml: { order: 'pre', handler: (html) => html.replaceAll('%SITE_URL%', siteUrl) },
@@ -28,7 +27,7 @@ const crawlerFilesPlugin = {
 };
 
 // Gives each address its own HTML file, so search engines and link previews see that address.
-// `home.html` is the homepage, `play.html` is the starter map, `levels.html` is the gallery, `player.html` is a player's page, `lists.html` and `list.html` are everyone's lists and one of them, `me.html` is the player's own page, `privacy.html` says what is counted, `admin.html` is for the site's owner, `moved.html` brings players from the old address, and `index.html` is the game and the editor.
+// `home.html` is the homepage, `play.html` is the starter map, `levels.html` is the gallery, `player.html` is a player's page, `lists.html` and `list.html` are everyone's lists and one of them, `me.html` is the player's own page, `privacy.html` says what is counted, `admin.html` is for the site's owner, `moved.html` brings players from the old addresses, and `index.html` is the game and the editor.
 const pageFilesPlugin = {
   name: 'page-files',
   enforce: 'post',
@@ -55,7 +54,7 @@ const pageFilesPlugin = {
     for (const [path, page] of Object.entries(PAGES)) {
       // The files for the starter map, the gallery, the lists, the player's own page, the privacy page and the admin page already have the right names.
       if (!['play', 'levels', 'lists', 'me', 'privacy', 'admin'].includes(page)) emit(path.slice(1) || 'index', files[page] ?? files.index.replaceAll(`"${siteUrl}/"`, `"${siteUrl}${path}"`)
-        .replaceAll('Margin of Error - a hand-drawn trick platformer', `${page === 'editor' ? 'Level editor' : starterLevel(starterAt({ pathname: path })).name} - Margin of Error`));
+        .replaceAll('Book of Nope - a hand-drawn trick platformer', `${page === 'editor' ? 'Level editor' : starterLevel(starterAt({ pathname: path })).name} - Book of Nope`));
     }
     // A map or replay that was shared as a link is only for the people who have it.
     for (const name of ['map', 'replays', 'level']) emit(name, files.index.replace(/<link rel="canonical"[^>]*>/, '<meta name="robots" content="noindex">'));
@@ -70,14 +69,14 @@ const studioHeaderPlugin = {
     .replace('</head>', '  <link rel="stylesheet" href="https://www.stayputgames.com/header/header.css">\n  <script async type="module" src="https://www.stayputgames.com/header/header.js"></script>\n</head>') : html },
 };
 
-// Sends links that open at another address on their way before the page shows.
+// Sends links that open at another address on their way before the page shows, and a browser's first visit to the old address and back.
 const oldLinksPlugin = {
   name: 'old-links',
   transformIndexHtml: () => [{
     tag: 'script', injectTo: 'head-prepend',
     children: `{
-      const forward = () => { const address = (${pageAddress})(location.href); if (address.pathname !== location.pathname) location.replace(address); };
-      forward(); addEventListener('hashchange', forward);
+      const forward = () => { const address = (${pageAddress})(location.href); if (address.pathname === location.pathname) return false; location.replace(address); return true; };
+      forward() || (${visitOldAddress})('${siteUrl}', '${MIDDLE}'); addEventListener('hashchange', forward);
     }`,
   }],
 };

@@ -4,7 +4,7 @@
   "cleanUrls": true,
   "trailingSlash": false,
   "redirects": [
-    { "source": "/:path((?!moved$|assets/|ingest/).*)", "has": [{ "type": "host", "value": "www.playmarginoferror.com" }], "destination": "/moved?to=/:path", "permanent": false },
+    { "source": "/:path((?!moved$|assets/|ingest/|media/|og-image\\.png$|apple-touch-icon\\.png$).*)", "has": [{ "type": "host", "value": "(www\\.playmarginoferror\\.com|playmarginoferror\\.vercel\\.app|marginoferror\\.stayputgames\\.com)" }], "destination": "/moved?to=/:path", "permanent": false },
     { "source": "/maps", "destination": "/levels", "permanent": true },
     { "source": "/maps/:id", "destination": "/levels/:id", "permanent": true }
   ],
