@@ -54,6 +54,11 @@ export default defineSchema({
     owner: v.id('players'), recipient: v.optional(v.id('players')), replay: v.string(), title: v.string(), tries: v.number(),
   }).index('by_replay_recipient', ['replay', 'recipient']).index('by_recipient', ['recipient']).index('by_owner', ['owner'])
     .searchIndex('search_title', { searchField: 'title', filterFields: ['recipient', 'owner'] }),
+  // How far each player has got. `list` is `game` for the main game, `maps` for every published level, or the `addressKey` of a list.
+  // `done` holds the IDs of finished levels, `at` is where the player is, and `movedAt` is when they went there.
+  progress: defineTable({
+    player: v.id('players'), list: v.string(), done: v.array(v.string()), at: v.optional(v.string()), movedAt: v.optional(v.number()),
+  }).index('by_player_list', ['player', 'list']),
   // Maps that a player has put in order, their own and other people's. `addressKey` is the key in the list's address.
   // `maps` keeps the places of maps that are unpublished, so that they come back to them. Only its maker sees a list without `publishedAt`.
   lists: defineTable({

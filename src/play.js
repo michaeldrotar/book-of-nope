@@ -6,8 +6,8 @@ import { openLoop } from 'stubworks/loop';
 import { BUTTON, buttonsOf, openPads } from 'stubworks/pad';
 import { STEP } from './engine.js';
 import { loadMainGame } from './main-game.js';
-import { followProgress, readProgress, saveProgress } from './progress.js';
-import { accountMenuOpen } from './session.js';
+import { followProgress, moveTo, readProgress, saveProgress } from './progress.js';
+import { accountMenuOpen, lastPlayer } from './session.js';
 import { addSettings, rate, turned } from './frame-rate.js';
 import { showSite } from './site.js';
 import { UNLOCK_TIME, drawWorld } from './world-art.js';
@@ -36,7 +36,7 @@ for (const stop of stops) {
 }
 const stopAt = id => stops.find(stop => stop.id === id);
 
-let progress, open, at, blob, clock = 0, owed = 0, dirty = true, view = { x: 0, y: 0, width: 1, height: 1 }, cell = MIN_CELL, panned = false;
+let progress, whose, open, at, blob, clock = 0, owed = 0, dirty = true, view = { x: 0, y: 0, width: 1, height: 1 }, cell = MIN_CELL, panned = false, touched = false;
 // What is going on: a run, a path being drawn to a new level, a locked door rattling or the blob going in.
 let run = null, reveal = null, shake = null, leaving = null, wanted = null;
 
@@ -55,21 +55,22 @@ function invalidate() { dirty = true; loop.wake(); }
 const isOpen = id => open.has(id) && !(reveal && reveal.to === id);
 
 function begin() {
-  progress = readProgress(); open = openStops(stops, progress.done);
-  run = reveal = shake = leaving = wanted = null; panned = false;
+  whose = lastPlayer(); progress = readProgress(); open = openStops(stops, progress.done);
+  run = reveal = shake = leaving = wanted = null; panned = touched = false;
   at = open.has(progress.at) ? progress.at : nextStop(stops, open, progress.done) ?? stops[0].id;
   blob = standAt(stopAt(at));
   const to = stops[stopAt(progress.fresh)?.number]?.id;
-  progress = saveProgress({ at, fresh: undefined });
+  // Only the player's own moves count as going somewhere, so opening the map doesn't change their place on another device.
+  progress = saveProgress({ fresh: undefined });
   if (to && !progress.done.has(to)) {
     if (reducedMotion.matches) arrive(to);
     else reveal = { to, time: -.35 };
   }
   refresh(); resize();
 }
-// Opens the doors of levels that were finished in another tab.
+// Opens the doors of levels that were finished in another tab or on another device.
 function use(latest) { progress = latest; open = openStops(stops, progress.done); }
-function save() { use(saveProgress({ at })); }
+function save() { use(moveTo(at)); }
 
 function refresh(message) {
   const stop = stopAt(at), { done } = progress, next = nextStop(stops, open, done);
@@ -114,6 +115,7 @@ function ahead() {
 // blob stops at the next door first.
 function travel({ to, direction, enter: goIn = false }) {
   if (leaving) return;
+  touched = true;
   if (reveal) { wanted = { to, direction, enter: goIn }; return; }
   const from = run?.to ?? at;
   to = direction ? beside(from, direction) : to ?? from;
@@ -262,7 +264,12 @@ stage.addEventListener('wheel', event => {
 begin();
 new ResizeObserver(resize).observe(stage);
 reducedMotion.addEventListener('change', begin);
-followProgress(() => { use(readProgress()); refresh(); });
+followProgress(() => {
+  const latest = readProgress();
+  // The player's place only follows along while they haven't gone anywhere here.
+  if (whose !== lastPlayer() || !touched && !leaving && latest.at !== progress.at) begin();
+  else { use(latest); refresh(); }
+});
 // The browser may bring this page back as it was left, before a level was finished.
 window.addEventListener('pageshow', event => { if (event.persisted) begin(); });
 document.fonts.load('700 40px Caveat').then(invalidate, () => {});

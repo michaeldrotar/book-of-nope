@@ -15,6 +15,7 @@ import type * as http from "../http.js";
 import type * as levels from "../levels.js";
 import type * as lists from "../lists.js";
 import type * as maps from "../maps.js";
+import type * as progress from "../progress.js";
 import type * as replayShares from "../replayShares.js";
 import type * as replayUploads from "../replayUploads.js";
 import type * as replays from "../replays.js";
@@ -35,6 +36,7 @@ declare const fullApi: ApiFromModules<{
   levels: typeof levels;
   lists: typeof lists;
   maps: typeof maps;
+  progress: typeof progress;
   replayShares: typeof replayShares;
   replayUploads: typeof replayUploads;
   replays: typeof replays;

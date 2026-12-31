@@ -9,6 +9,13 @@ export const databaseUrl = import.meta.env.VITE_CONVEX_URL;
 // Accounts, publishing and the gallery appear once there is a database. Without it the game works for guests alone.
 export const cloudReady = !!databaseUrl;
 
+export const ACCOUNT = 'margin-of-error:account';
+// The player who was signed in here last, for what shows before Clerk has loaded.
+export function lastPlayer() {
+  try { return cloudReady ? localStorage.getItem(ACCOUNT) : null; }
+  catch { return null; }
+}
+
 export const read = cloudReady ? new ConvexHttpClient(databaseUrl) : null;
 export const openMap = ({ data, ...map }) => ({ ...map, level: unpackLevel(new Uint8Array(data)) });
 

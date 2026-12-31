@@ -205,6 +205,21 @@ test('a signed-in player shares a run with a short link', async ({ browser, page
   await friends.close();
 });
 
+test('what a guest beat goes into their account and shows up on a new device', async ({ browser, page }) => {
+  const email = `winner-${crypto.randomUUID().slice(0, 8)}+clerk_test@example.com`, tally = page => page.locator('#tally');
+  await page.goto('/play');
+  await page.evaluate(async () => (await import('/src/progress.js')).finishLevel('baby-steps'));
+  await signIn(page, email);
+  await page.goto('/play');
+  await expect(tally(page)).toHaveText(/^1 of/);
+  const devices = await browser.newContext(), phone = await devices.newPage();
+  await phone.goto('/play');
+  await expect(tally(phone)).toHaveText(/^0 of/);
+  await signIn(phone, email);
+  await expect(tally(phone)).toHaveText(/^1 of/, { timeout: 15_000 });
+  await devices.close();
+});
+
 test('guest maps stay on the device until they are added to the account', async ({ page }) => {
   const id = crypto.randomUUID().slice(0, 8);
   await page.goto('/editor');

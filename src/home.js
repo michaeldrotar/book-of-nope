@@ -16,8 +16,7 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 showSite();
 if (cloudReady) loadGallery().then(({ items }) => {
   if (!items.length) return;
-  const beaten = beatenMaps();
-  $('maps').append(...items.slice(0, 4).map(map => mapCard(map, { finished: beaten.has(map.page) })));
+  $('maps').append(...items.slice(0, 4).map(map => mapCard(map, { beaten: beatenMaps })));
   document.querySelector('.newest').hidden = false;
 }).catch(() => { /* The page is complete without them. */ });
 const motion = $('motion'), rewind = $('rewind'), torn = $('torn');

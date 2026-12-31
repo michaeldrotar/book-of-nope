@@ -600,6 +600,7 @@ export const accountDeleted = internalMutation({
     for (const { _id } of times) await ctx.db.delete('times', _id);
     const shares = await ctx.db.query('replayShares').withIndex('by_recipient', q => q.eq('recipient', player._id)).take(100);
     for (const { _id } of shares) await ctx.db.delete('replayShares', _id);
+    for (const { _id } of await ctx.db.query('progress').withIndex('by_player_list', q => q.eq('player', player._id)).collect()) await ctx.db.delete('progress', _id);
     if (maps.length === 10 || replays.length === 10 || [entries, times, shares].some(({ length }) => length === 100)) {
       await ctx.scheduler.runAfter(0, internal.maps.accountDeleted, { subject });
       return;

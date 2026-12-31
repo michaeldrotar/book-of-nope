@@ -6,19 +6,19 @@ import { cloudReady, listLink, mapLink, playerLink } from './cloud.js';
 import { loadList, openMyLists } from './list-data.js';
 import { openListEditor } from './list-editor.js';
 import { shareLink } from './menu.js';
-import { readProgress, saveProgress } from './progress.js';
+import { followProgress, moveTo, readProgress } from './progress.js';
 import { listAt } from './routes.js';
 import { followUser, openSession } from './session.js';
 import { showSite } from './site.js';
 
 const $ = id => document.getElementById(id);
 const here = listAt(location), key = keyIn(here), cards = $('maps'), params = new URLSearchParams(location.search);
-let progress = readProgress(key), list, editor;
+let list, editor;
 
 if (key && params.has('missing')) {
   failed('missing map');
   $('missing-map').hidden = false;
-  progress = saveProgress({ at: undefined }, key);
+  moveTo(undefined, key);
 }
 
 function showAbout() {
@@ -30,9 +30,9 @@ function showAbout() {
   history.replaceState(null, '', listLink(list.address));
 }
 function showPlay() {
-  const first = cards.querySelector('[data-address]')?.dataset.address, start = progress.at ?? first;
+  const first = cards.querySelector('[data-address]')?.dataset.address, { at } = readProgress(key), start = at ?? first;
   $('play').hidden = !first;
-  $('play').textContent = progress.at ? 'Carry on' : 'Play';
+  $('play').textContent = at ? 'Carry on' : 'Play';
   if (first) $('play').href = mapLink(start, list.address);
 }
 
@@ -43,7 +43,7 @@ async function load(cursor) {
   return found;
 }
 function card(map) {
-  const item = mapCard(map, { list: list.address, finished: progress.done.has(map.page) });
+  const item = mapCard(map, { list: list.address, beaten: () => readProgress(key).done });
   Object.assign(item.dataset, { page: map.page, address: map.address, title: map.title });
   return item;
 }
@@ -56,6 +56,7 @@ async function open() {
     load, card, place: cards, more: $('more'), status: $('status'), empty: 'There’s nothing to play in this list right now.',
     shown: () => { showPlay(); editor?.refresh(); },
   });
+  followProgress(showPlay);
   $('about').hidden = !list;
   $('share-list').hidden = !list?.maker;
   $('share-list').addEventListener('click', () => shareLink(listLink(list.address), list.name));

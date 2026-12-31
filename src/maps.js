@@ -12,8 +12,8 @@ import { lastPlayer, openProfile } from './session.js';
 import { showSite } from './site.js';
 
 const $ = id => document.getElementById(id);
-const status = $('status'), player = playerAt(location), beaten = beatenMaps();
-const publishedMap = map => mapCard(map, { finished: beaten.has(map.page) });
+const status = $('status'), player = playerAt(location);
+const publishedMap = map => mapCard(map, { beaten: beatenMaps });
 
 let shownPlayer;
 function showPlayer({ name, address }) {
@@ -60,7 +60,7 @@ if (cloudReady) {
       return link;
     });
   }
-  const theirMap = map => mapCard(map, { mine: true, finished: beaten.has(map.page) });
+  const theirMap = map => mapCard(map, { mine: true, beaten: beatenMaps });
   showListing({
     load: loadMaps, what: 'load gallery', card: player ? theirMap : publishedMap, place: $('maps'), more: $('more'), status,
     empty: player ? 'No published levels yet.' : 'Nobody has published a level yet. Yours could be the first.',
