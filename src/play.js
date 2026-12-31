@@ -3,7 +3,7 @@ import '@fontsource/caveat/latin-700.css';
 import './play.css';
 import { sharedKey } from 'stubworks/keys';
 import { openLoop } from 'stubworks/loop';
-import { BUTTON, openPads } from 'stubworks/pad';
+import { BUTTON, buttonsOf, openPads } from 'stubworks/pad';
 import { STEP } from './engine.js';
 import { loadMainGame } from './main-game.js';
 import { readProgress, saveProgress } from './progress.js';
@@ -20,7 +20,7 @@ const MIN_CELL = 26, MAX_CELL = 48, DRAG = 8;
 const DRAW_TIME = .6, SHAKE_TIME = .4, ENTER_TIME = .55, HURRY = 3, NEARLY_THERE = 1.2;
 const loop = openLoop(frame, rate);
 const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Home: 'first', End: 'last', Enter: 'go', Space: 'go' };
-const BUTTONS = [[BUTTON.bottom, 'go'], [BUTTON.leftShoulder, 'first'], [BUTTON.rightShoulder, 'last']];
+const BUTTONS = [[BUTTON.leftShoulder, 'first'], [BUTTON.rightShoulder, 'last']];
 
 showSite();
 const settings = addSettings(), inSettings = () => settings.menu.matches(':popover-open');
@@ -207,6 +207,7 @@ const pads = openPads();
 function playWithPad(pad) {
   if (inSettings()) { settings.steer(pad); return; }
   if (pad.pressed[BUTTON.menu] && settingsClear()) { settings.menu.showPopover(); return; }
+  if (pad.pressed[buttonsOf(pad.gamepad.id).confirm]) act('go');
   for (const [button, action] of BUTTONS) if (pad.pressed[button]) act(action);
   if (pad.way) act(pad.way, !turned(pad));
 }

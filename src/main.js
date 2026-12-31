@@ -3,7 +3,7 @@ import './style.css';
 import './tear.css';
 import { sharedKey } from 'stubworks/keys';
 import { openLoop } from 'stubworks/loop';
-import { BUTTON, openPads } from 'stubworks/pad';
+import { BUTTON, buttonsOf, openPads } from 'stubworks/pad';
 import {
   TYPES, TYPE_NAMES, MAX_DIMENSION, MAX_ITEM_NAME, MAX_LAYERS, MAX_PAGE_NOTE, cloneLevel, nextId, addLayer,
   layerById, triggers, occupied, objectKey, triggerKey, triggerItemKey, cellKey, findObject,
@@ -2221,7 +2221,7 @@ const held = () => dialogOpen() || accountMenuOpen() || !!document.querySelector
 const followSound = () => sound.during(mode === 'play' && !dialogOpen(), recap?.level ?? level);
 const pads = openPads();
 let pad = null;
-// A press that chose something in the settings isn't a jump, however long it lasts.
+// A press that chose something in the settings, or closed them, isn't a jump, however long it lasts.
 let spent = false;
 function playWithPad() {
   spent &&= !!pad?.down[BUTTON.bottom];
@@ -2229,7 +2229,7 @@ function playWithPad() {
   const { pressed } = pad;
   if (settings.menu.matches(':popover-open')) { spent ||= pressed[BUTTON.bottom]; settings.steer(pad); return; }
   if (!pad.acts || held()) return;
-  if (pressed[BUTTON.bottom] && recap) goOn();
+  if (recap && pressed[buttonsOf(pad.gamepad.id).confirm]) goOn();
   if (pressed[BUTTON.top]) retry();
   if (pressed[BUTTON.menu]) { if (opensSettings()) settings.menu.showPopover(); else exitPlay(); }
 }
