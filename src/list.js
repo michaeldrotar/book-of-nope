@@ -13,14 +13,12 @@ import { showSite } from './site.js';
 
 const $ = id => document.getElementById(id);
 const here = listAt(location), key = keyIn(here), cards = $('maps'), params = new URLSearchParams(location.search);
-const progress = readProgress(key);
-let list, editor;
+let progress = readProgress(key), list, editor;
 
 if (key && params.has('missing')) {
   failed('missing map');
   $('missing-map').hidden = false;
-  progress.at = undefined;
-  saveProgress(progress, key);
+  progress = saveProgress({ at: undefined }, key);
 }
 
 function showAbout() {
