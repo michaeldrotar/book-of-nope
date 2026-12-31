@@ -2389,7 +2389,7 @@ if (standalone) {
 }
 if (library.resume) library.open();
 else openLinkedReplay();
-showSite();
+showSite(library.signedIn);
 if (!standalone && cloudReady) {
   if (!viewing) startAccount();
   // Someone who turns out to be signed in may have this map in their account.

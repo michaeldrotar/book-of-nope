@@ -87,7 +87,21 @@ export function starReplay(id, starred, allowRemoval = false) {
       await recordings.delete(id);
       return null;
     }
-    await entries.put({ ...entry, starred });
-    return { ...entry, starred };
+    const updated = { ...entry, starred, ...(!starred && { online: undefined, refusal: undefined, final: undefined }) };
+    await entries.put(updated);
+    return updated;
+  });
+}
+
+export const findEntry = async id => (await openHistory()).get('entries', id);
+
+// Notes something about a starred replay: `online` is its ID in the account of its `owner`, and `refusal` says why the account can't have it, for
+// good if it's `final`. Gives whether it's still starred.
+export function noteReplay(id, changes) {
+  return write(async entries => {
+    const entry = await entries.get(id);
+    if (!entry?.starred) return false;
+    await entries.put({ ...entry, ...changes });
+    return true;
   });
 }

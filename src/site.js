@@ -5,11 +5,12 @@ import { sectionOf } from './routes.js';
 import { showAccount } from './session.js';
 import { syncProgress } from './sync-progress.js';
 
-export function showSite() {
+// `onUser` gets the ID of whoever is signed in, or null, now and on every change.
+export function showSite(onUser = () => {}) {
   for (const link of document.querySelectorAll('#site-nav a')) {
     link.hidden = !cloudReady && ['/levels', '/lists'].includes(link.pathname);
     if (link.pathname === sectionOf(location)) link.setAttribute('aria-current', link.pathname === location.pathname ? 'page' : 'true');
   }
   takeGuestProgress();
-  showAccount(user => { takeGuestProgress(); if (user) syncProgress(); });
+  showAccount(user => { takeGuestProgress(); if (user) syncProgress(); onUser(user); });
 }

@@ -5,16 +5,12 @@ import { internal } from './_generated/api.js';
 import { action } from './_generated/server.js';
 import { fail, fingerprint } from './maps.js';
 import { gameplayPrint } from './replays.js';
-import { confirmReplay } from '../src/replay-format.js';
+import { MAX_ONLINE, confirmReplay } from '../src/replay-format.js';
 import { newPageId as newId } from '../src/sync.js';
 
-const MAX_DATA = 128 * 1024;
-// About half a minute at most. The biggest levels reach it with a few minutes of play, and ordinary ones never do.
-const MAX_WORK = 1e8;
-
 async function confirm(data) {
-  if (data.byteLength > MAX_DATA) fail('This replay is too large to keep online.');
-  try { return await confirmReplay(data, MAX_WORK); }
+  if (data.byteLength > MAX_ONLINE.bytes) fail('This replay is too large to keep online.');
+  try { return await confirmReplay(data, MAX_ONLINE.work); }
   catch (error) { fail(error.message); }
 }
 

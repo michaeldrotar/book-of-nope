@@ -1,8 +1,8 @@
 import { paginationOptsValidator } from 'convex/server';
 import { isBuiltIn, starterLevel } from '../src/starters.js';
 import { v } from 'convex/values';
-import { internalMutation, query } from './_generated/server.js';
-import { bodyOf, currentPlayer, fail, findMap, fingerprint, playerAddress, requirePlayer } from './maps.js';
+import { internalMutation, mutation, query } from './_generated/server.js';
+import { bodyOf, currentPlayer, fail, findMap, fingerprint, playerAddress, requirePlayer, requireWriter } from './maps.js';
 import { findLevel, isSetUp } from './levels.js';
 import { LIMITS, admit, requireRoom, track } from './usage.js';
 import { gameplayText, unpackLevel } from '../src/format.js';
@@ -69,6 +69,37 @@ export async function removeReplay(ctx, { _id, owner, body, size, replay }) {
   await ctx.db.delete('replays', _id);
   await track(ctx, owner, { replays: -1, bytes: -size });
 }
+
+// The signed-in player's starred replays, newest first. Only they see these, unless they also share one.
+export const starred = query({
+  args: {},
+  handler: async ctx => {
+    const player = await currentPlayer(ctx);
+    if (!player?._id) return [];
+    const own = await ctx.db.query('replays').withIndex('by_owner', q => q.eq('owner', player._id)).collect();
+    return own.filter(({ starred }) => starred).sort((a, b) => b.starred - a.starred).map(({ replay, starred, summary }) => ({ replay, date: starred, ...summary }));
+  },
+});
+
+// Stars a replay that the player sent for themselves. `date` is when they finished it.
+export const star = mutation({
+  args: { replay: v.string(), date: v.number() },
+  handler: async (ctx, { replay, date }) => {
+    const player = await requireWriter(ctx), found = await findReplay(ctx, replay);
+    if (!found?.summary || found.owner !== player._id) fail('This isn’t your replay.');
+    await ctx.db.patch('replays', found._id, { starred: Math.max(1, Math.min(date, Date.now())) });
+  },
+});
+// Nobody can reach a replay that is neither starred nor shared, so it makes room for others.
+export const unstar = mutation({
+  args: { replay: v.string() },
+  handler: async (ctx, { replay }) => {
+    const player = await currentPlayer(ctx), found = await findReplay(ctx, replay);
+    if (!player?._id || found?.owner !== player._id || !found.starred) return;
+    if (await sharesOf(ctx, replay).first()) await ctx.db.patch('replays', found._id, { starred: undefined });
+    else await removeReplay(ctx, found);
+  },
+});
 
 // For the site's owner: npx convex run --deployment grateful-bandicoot-559 replays:takeDown '{"replay":"…"}'
 export const takeDown = internalMutation({

@@ -3,7 +3,7 @@ import { convexTest } from 'convex-test';
 import { api } from '../convex/_generated/api.js';
 import schema from '../convex/schema.js';
 import { packLevel } from '../src/format.js';
-import { answer, screenful, signInAs, standIn } from './stand-in.js';
+import { cutOff, openDevices, screenful, signInAs, standIn } from './stand-in.js';
 import { strollLevel } from './stroll.js';
 
 // The real functions for progress answer here, from a database that lasts for one test. test/progress.test.js covers them further.
@@ -11,7 +11,7 @@ const modules = {
   '../convex/_generated/api.js': () => import('../convex/_generated/api.js'),
   '../convex/progress.js': () => import('../convex/progress.js'),
 };
-let database, devices = [];
+let database;
 const as = user => database.withIdentity({ subject: user });
 
 const LIST = '7WHD2XQ-short-walks', data = packLevel(strollLevel('Walk')).buffer;
@@ -29,21 +29,8 @@ const answers = {
 };
 const site = standIn(test, answers);
 test.beforeEach(() => { database = convexTest(schema, modules); });
-// One that stays open would send its progress to the next test.
-test.afterEach(async () => { for (const context of devices) await context.close(); devices = []; });
+const device = openDevices(test, answers, site), signIn = (context, user) => signInAs(context, user, site());
 
-// Clerk leaves this cookie while someone is signed in.
-async function signIn(context, user) {
-  await signInAs(context, user);
-  await context.addCookies([{ name: '__client_uat', value: user ? '1' : '0', url: site() }]);
-}
-async function device(browser, user) {
-  const context = await browser.newContext();
-  devices.push(context);
-  await answer(context, answers);
-  await signIn(context, user);
-  return context.newPage();
-}
 async function win(page, path) {
   await page.goto(site() + path);
   await expect(page).toHaveTitle(/^(Walk|One|Two) - /);
@@ -131,13 +118,12 @@ test('wins from before accounts kept them go into the account that is signed in'
 test('a win that can’t be sent stays in the browser until it gets through', async ({ browser }) => {
   const page = await device(browser, 'user_ada');
   // Only progress fails, so that the levels still open.
-  const everything = '**/api/*', fail = route => route.request().postDataJSON()?.path.startsWith('progress:') ? route.abort() : route.fallback();
-  await page.context().route(everything, fail);
+  const bringBack = await cutOff(page.context(), 'progress:');
   await win(page, '/play/one');
   await openMap(page);
   await expect(tally(page)).toHaveText('1 of 3 done');
   expect(await saved('user_ada')).toEqual([]);
-  await page.context().unroute(everything, fail);
+  await bringBack();
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await expect.poll(() => saved('user_ada')).toEqual(['one']);
 });
