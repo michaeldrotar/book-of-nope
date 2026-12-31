@@ -25,7 +25,8 @@ canvas{display:block;width:100%;height:auto;touch-action:none;user-select:none}
 .topline-actions{display:flex;align-items:center;gap:8px}
 .save{color:var(--muted)}.save[data-status=unsaved]{color:var(--ink)}
 .save:disabled{opacity:1}
-.save:is([data-status=failed],[data-status=refused]){color:var(--red)}
+.save:is([data-status=failed],[data-status=refused],[data-status=local]){color:var(--red)}
+@media(max-width:640px){.save[data-status=local]{width:min-content;min-width:4.6em;line-height:.95;white-space:normal}}
 .replay-star{min-width:44px;padding:0 8px;color:var(--muted);font-size:22px}
 .replay-star[aria-pressed=true]{color:#a8690a}
 .replay-star:disabled{font-size:13px}

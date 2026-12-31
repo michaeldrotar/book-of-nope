@@ -234,8 +234,17 @@ test('a level that was wiped comes back from its earlier versions on another dev
   const id = crypto.randomUUID().slice(0, 8), email = `eraser-${id}+clerk_test@example.com`, name = `Good ${id}`;
   await page.goto('/editor');
   await signIn(page, email);
-  await openStroll(page, name);
+  await openStroll(page, 'Stroll');
   const save = page.locator('#save');
+  // Leaving the window sends the level right away.
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await expect(save).toHaveText('Saved');
+  await rename(page, name);
+  await expect(save).toHaveText('Save');
+  // Starting a play test sends the changes before it.
+  await page.getByRole('button', { name: 'Play test' }).click();
+  await expect(save).toHaveText('Saved');
+  await page.getByRole('button', { name: 'Edit' }).click();
   await beat(page);
   await save.click();
   await expect(save).toHaveText('Saved');

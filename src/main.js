@@ -1598,7 +1598,8 @@ function markChanges(previous, next) {
 const accountNotebook = {
   pages, removed,
   text: textOf, beaten: isBeaten,
-  busy: () => mode === 'play' || !!gesture || dragging() || fileBusy || !!document.querySelector('.inline-name')
+  playing: () => mode === 'play',
+  drawing: () => !!gesture || dragging() || fileBusy || !!document.querySelector('.inline-name')
     || document.activeElement === $('title') && $('title').value !== level.name
     || document.activeElement === pageNote && pageNote.value !== (level.note ?? ''),
   add(text, cloud) { pages.push(pageDraft(parseLevel(text), cloud)); refresh(); },
@@ -1638,18 +1639,22 @@ const accountNotebook = {
     });
   },
   conflict: () => setMessage('Someone else saved at the same time. Your edits are in a private copy in “Your levels”.'),
+  unreadable: () => setMessage('One of your levels couldn’t be opened here. Reload the page to try it again. The others are saved as usual.'),
   store: storeNotebook,
 };
 
-const SAVE_LABELS = { unsaved: 'Save', saving: 'Saving…', saved: 'Saved', failed: 'Not saved', refused: 'Not saved' }, SAVING_TIME = 700;
-let savingUntil = 0, saveTimer;
+const SAVE_LABELS = { local: 'Only on this device', unsaved: 'Save', saving: 'Saving…', saved: 'Saved', failed: 'Not saved', refused: 'Not saved' }, SAVING_TIME = 700;
+let savingUntil = 0, saveTimer, signInProblem;
 function showSaving(status, problem) {
+  // Sign-in is only a moment away unless it failed.
+  if (status === 'local' && !signInProblem) status = 'unsaved';
   clearTimeout(saveTimer);
   if (status === 'saving') savingUntil = performance.now() + SAVING_TIME;
   // A save is often too quick to see, so the label stays for a moment.
   const left = savingUntil - performance.now();
   if (status !== 'saving' && left > 0) { saveTimer = setTimeout(showSaving, left, status, problem); return; }
-  const button = $('save'), text = status === 'failed' ? `${problem.data?.later ? `${problem.data.later} ` : ''}Saved on this device. Trying your account again…` : status === 'refused' ? problem : null;
+  const button = $('save'), text = status === 'failed' ? `${problem.data?.later ? `${problem.data.later} ` : ''}Saved on this device. Trying your account again…` : status === 'refused' ? problem
+    : status === 'local' ? `${signInProblem} Until then, your latest changes are only on this device.` : null;
   if (text && button.dataset.status !== status) { failed('save'); setMessage(text); }
   button.dataset.status = status;
   button.textContent = SAVE_LABELS[status];
@@ -1675,6 +1680,7 @@ function openAccountNotebook(user) {
   if (!user) return;
   liveDelay = SHARED_DELAY;
   sync = createSync({ api: cloud, notebook: accountNotebook, onStatus: showSaving, onPace: updatePace });
+  sync.edited();
 }
 
 // Leaves for a map of the player's own. `choose` gets their maps, and returns the place of the one to open.
@@ -1687,8 +1693,9 @@ function openMyMap(choose) {
 }
 $('copy-map').addEventListener('click', () => { track('map_copied'); openMyMap(pages => pages.push(copyMap(sharedMap.level, pages)) - 1); });
 
-let signInProblem;
 async function startAccount() {
+  // The levels of whoever was here last show before sign-in has loaded, and this says so if any of them hasn't been sent.
+  if (account) { $('save').hidden = false; sync = createSync({ api: null, notebook: accountNotebook, onStatus: showSaving }); sync.edited(); }
   try {
     const { openAccount } = await import('./account.js');
     cloud = await openAccount();
@@ -1702,9 +1709,9 @@ async function startAccount() {
         if (first && syncing === sync) welcome();
       },
     });
-  } catch { signInProblem = 'Sign-in could not load. Reload the page to try again.'; refreshSharing(); }
+  } catch { signInProblem = 'Sign-in could not load. Reload the page to try again.'; sync?.edited(); refreshSharing(); }
 }
-$('save').addEventListener('click', () => sync?.flush());
+$('save').addEventListener('click', () => { if (signInProblem) { storeNotebook(); location.reload(); } else sync?.flush(); });
 // Leaving saves right away. The strip is where a player signs in and out.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { stopEditing(); sync?.flush(); }
@@ -1756,8 +1763,8 @@ function publishSteps() {
   return [
     { done: !!account, name: account ? 'Signed in' : 'Sign in', button: 'Sign in', ready: !!cloud, help: signInProblem, action: signInToPublish },
     { done: saved, name: saved ? 'Saved to your account' : 'Save it to your account',
-      button: saving === 'saving' ? 'Saving…' : 'Save', ready: saving !== 'saving' && !!sync,
-      help: page.cloud?.refused === textOf(page) ? page.cloud.refusal : saving === 'failed' && $('save').title, action: () => sync.flush() },
+      button: saving === 'saving' ? 'Saving…' : 'Save', ready: saving !== 'saving' && !!player,
+      help: page.cloud?.refused === textOf(page) ? page.cloud.refusal : ['failed', 'local'].includes(saving) && $('save').title, action: () => sync.flush() },
     { done: isBeaten(page), name: isBeaten(page) ? 'Beaten' : 'Beat it, to prove it can be done', button: 'Play test', ready: !missing.length, help: missing.join(' '), action: playToPublish },
   ];
 }
@@ -1961,6 +1968,7 @@ function enterPlay() {
   if (mode === 'play') return;
   try { validateLevel(level); freshPage(); }
   catch (error) { setMessage(error.message); return; }
+  sync?.flush();
   mode = 'play'; setActiveTrigger(null); gesture = null; drag = null; hover = null; deaths = 0; keys.clear();
   if (tool === 'trigger') tool = 'select';
   attempts = []; recap = null; tear = null; discarded.hidden = true;

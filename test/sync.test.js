@@ -8,7 +8,7 @@ function account(delay = 20) {
   let failing = null, saves = 0;
   const list = () => [...maps].map(([page, { revision, beaten }]) => ({ page, revision, beaten }));
   const api = {
-    async load(id) { return maps.has(id) ? { ...maps.get(id) } : null; },
+    async load(id) { const map = maps.get(id); return map?.text === 'garbled' ? { unreadable: true } : map ? { ...map } : null; },
     async save(id, text, base, beaten) {
       if (failing) throw failing;
       if (text === 'huge') throw Object.assign(new Error(), { data: 'Too large.' });
@@ -29,8 +29,8 @@ function account(delay = 20) {
     device(...pages) {
       const statuses = [];
       const notebook = {
-        pages, removed: new Set(), playing: false,
-        text: page => page.text, beaten: page => !!page.beaten, busy: () => notebook.playing,
+        pages, removed: new Set(), testing: false,
+        text: page => page.text, beaten: page => !!page.beaten, drawing: () => false, playing: () => notebook.testing,
         add(text, cloud) { pages.push({ text, cloud }); },
         replace(page, text) { page.text = text; },
         drop(page) { pages.splice(pages.indexOf(page), 1); },
@@ -127,13 +127,48 @@ test('a page being played changes once the player is done', async () => {
   await laptop.sync(); await phone.sync();
   laptop.pages[0].text = 'two';
   await laptop.sync();
-  phone.notebook.playing = true;
+  phone.notebook.testing = true;
   const synced = phone.sync();
   await new Promise(resolve => setTimeout(resolve, 10));
   assert.deepEqual(phone.texts(), ['one']);
-  phone.notebook.playing = false;
+  phone.notebook.testing = false;
   await synced;
   assert.deepEqual(phone.texts(), ['two']);
+});
+
+test('a play test holds back what would change the page, but not what is sent', async () => {
+  const cloud = account(), laptop = cloud.device(draft('one'), draft('other')), phone = cloud.device();
+  await laptop.sync(); await phone.sync();
+  phone.pages.find(({ text }) => text === 'one').text = 'two';
+  await phone.sync();
+  laptop.notebook.testing = true;
+  laptop.pages.find(({ text }) => text === 'other').text = 'drawn before playing';
+  const synced = laptop.sync();
+  while (cloud.saves() < 4) await new Promise(resolve => setTimeout(resolve, 2));
+  assert.deepEqual([cloud.texts(), laptop.texts()], [['drawn before playing', 'two'], ['drawn before playing', 'one']]);
+  laptop.notebook.testing = false;
+  await synced;
+  assert.deepEqual(laptop.texts(), ['drawn before playing', 'two']);
+});
+
+test('a page that can’t be read doesn’t hold up the others', async () => {
+  const cloud = account(), laptop = cloud.device(draft('one'), draft('broken later')), phone = cloud.device();
+  await laptop.sync(); await phone.sync();
+  laptop.pages.find(({ text }) => text === 'broken later').text = 'garbled';
+  await laptop.sync();
+  phone.pages.find(({ text }) => text === 'one').text = 'two';
+  phone.pages.find(({ text }) => text === 'broken later').text = 'edited here';
+  await phone.sync();
+  assert.deepEqual(cloud.texts(), ['edited here', 'garbled', 'two'], 'edits to it are kept as a page of their own');
+  assert.deepEqual(phone.statuses.at(-1), ['saved']);
+});
+
+test('unsent edits are only on this device until the account answers', async () => {
+  const cloud = account(), laptop = cloud.device(draft('one'));
+  laptop.edited();
+  assert.deepEqual(laptop.statuses, [['local']]);
+  await laptop.sync();
+  assert.deepEqual(laptop.statuses.at(-1), ['saved']);
 });
 
 test('a refused page is reported without holding up the others', async () => {

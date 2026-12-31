@@ -16,13 +16,20 @@ export const placeholder = text => ({ ...unsaved(), text, placeholder: true });
 const wait = time => new Promise(resolve => setTimeout(resolve, time));
 
 // `api` talks to the account and `notebook` to the editor:
-//   api.load(id) → { revision, text, beaten } or null, api.save(id, text, base, beaten) → { revision, conflict }, api.remove(id).
+//   api.load(id) → { revision, text, beaten } or null, or { unreadable } for a page that can't be opened here,
+//   api.save(id, text, base, beaten) → { revision, conflict }, api.remove(id).
 //   An error with `data` is a refusal that would only repeat, such as a page that is too large. With `data.later`, it goes away by itself.
-//   notebook.pages, notebook.removed (IDs still to delete), notebook.text(page), notebook.beaten(page), notebook.busy(),
+//   notebook.pages, notebook.removed (IDs still to delete), notebook.text(page), notebook.beaten(page),
+//   notebook.drawing() (the page on screen is halfway through a change), notebook.playing() (it is being played, so it can be sent but not replaced),
 //   notebook.add(text, cloud), notebook.replace(page, text), notebook.drop(page), notebook.store()
 // Changes wait up to `delay` before they are sent, so that a busy editor doesn't use up the account's limits.
 export function createSync({ api, notebook, onStatus = () => {}, onPace = () => {}, delay = 60_000, retry = 5000, pause = 250 }) {
   let remote = null, timer = null, running = null, again = false, due = true, stopped = false, failures = 0;
+  // What a play test held back, and what still has to be sent after it.
+  let resuming = null, held = false, owed = false;
+  // The first page that couldn't be loaded this time, and the revisions that can't be read.
+  let trouble = null;
+  const unreadable = new Map();
   // A pending flush can cover the whole notebook (true) or a single active page (its ID).
   let together = null, fastTimer = null, sharedDelay = SHARED_DELAY;
   const changed = page => notebook.text(page) !== page.cloud.text;
@@ -31,24 +38,54 @@ export function createSync({ api, notebook, onStatus = () => {}, onPace = () => 
 
   function report() {
     const refused = notebook.pages.find(page => notebook.text(page) === page.cloud.refused);
-    if (unsent()) onStatus('unsaved');
+    // Until the account answers, this device is all there is.
+    if (unsent()) onStatus(remote ? 'unsaved' : 'local');
     else if (refused) onStatus('refused', refused.cloud.refusal);
     else onStatus('saved');
   }
 
-  // The page on screen can't change halfway through a stroke or a play test.
-  async function settled() { while (!stopped && notebook.busy()) await wait(pause); }
+  // The page on screen can't change halfway through a stroke, and it isn't ready to send either.
+  async function drawn() { while (!stopped && notebook.drawing()) await wait(pause); }
+  // A play test only holds back what would change the page, which waits for `resume`.
+  async function mayReplace() {
+    await drawn();
+    if (notebook.playing()) held = true;
+    return !stopped && !notebook.playing();
+  }
+  function resume() {
+    if (!held || resuming) return;
+    held = false;
+    const settled = async () => { while (!stopped && (notebook.playing() || notebook.drawing())) await wait(pause); };
+    resuming = settled().then(() => { resuming = null; due ||= owed; owed = false; return start(); });
+  }
 
-  async function takeRemote(page) {
-    const theirs = await api.load(page.cloud.id);
-    await settled();
-    if (stopped || !theirs || !notebook.pages.includes(page)) return;
+  // One page that can't be loaded doesn't hold up the others.
+  async function load(id, revision) {
+    if (unreadable.has(id) && unreadable.get(id) === revision) return { unreadable: true };
+    try {
+      const theirs = await api.load(id);
+      if (theirs?.unreadable) { unreadable.set(id, revision); notebook.unreadable?.(); }
+      return theirs;
+    } catch (error) { trouble ??= error; return null; }
+  }
+
+  // Gives whether the page matches the account again.
+  async function takeRemote(page, revision) {
+    if (notebook.playing()) { held = true; return false; }
+    const theirs = await load(page.cloud.id, revision);
+    if (!await mayReplace() || !theirs || !notebook.pages.includes(page)) return false;
+    if (theirs.unreadable) {
+      if (!changed(page)) return false;
+      page.cloud = unsaved();
+      notebook.conflict?.();
+      return true;
+    }
     const ours = notebook.text(page), edited = changed(page) && ours !== theirs.text;
     const merged = edited && notebook.merge?.(page, ours, theirs.text);
     page.cloud = { id: page.cloud.id, ...theirs, known: true };
     if (merged) {
       notebook.replace(page, merged);
-      return;
+      return true;
     }
     if (ours !== theirs.text) notebook.replace(page, theirs.text);
     // Both devices changed the page, so this device's version stays as a page of its own.
@@ -56,6 +93,7 @@ export function createSync({ api, notebook, onStatus = () => {}, onPace = () => 
       notebook.add(ours, unsaved());
       notebook.conflict?.();
     }
+    return true;
   }
 
   async function receive() {
@@ -66,16 +104,15 @@ export function createSync({ api, notebook, onStatus = () => {}, onPace = () => 
       const page = notebook.pages.find(({ cloud }) => cloud.id === id);
       if (!page) {
         if (role) continue; // Shared drafts only sync after the player opens them.
-        const theirs = await api.load(id);
-        if (!stopped && theirs && !notebook.removed.has(id)) notebook.add(theirs.text, { id, ...theirs, known: true });
-      } else if (page.cloud.revision < revision) await takeRemote(page);
+        const theirs = await load(id, revision);
+        if (!stopped && theirs && !theirs.unreadable && !notebook.removed.has(id)) notebook.add(theirs.text, { id, ...theirs, known: true });
+      } else if (page.cloud.revision < revision) await takeRemote(page, revision);
       else {
         page.cloud.known = true;
         if (page.cloud.revision === revision) page.cloud.beaten ||= beaten;
       }
     }
-    await settled();
-    if (stopped) return;
+    if (!await mayReplace()) return;
     for (const page of [...notebook.pages]) {
       if (page.cloud.placeholder && !changed(page) && notebook.pages.length > 1) notebook.drop(page);
       // The account no longer lists it, so it was deleted or access changed. Unsent changes are saved again as a new page.
@@ -112,7 +149,10 @@ export function createSync({ api, notebook, onStatus = () => {}, onPace = () => 
           clearTimeout(fastTimer); fastTimer = null;
           onPace(sharedDelay);
         }
-        if (saved.conflict) { await takeRemote(page); due ||= only ?? true; }
+        if (saved.conflict) {
+          if (await takeRemote(page, saved.revision)) due ||= only ?? true;
+          else if (held) owed ||= only ?? true;
+        }
         else page.cloud = { id, revision: saved.revision, text, beaten, known };
       } catch (error) {
         if (error.data === undefined || error.data.later) throw error;
@@ -126,12 +166,14 @@ export function createSync({ api, notebook, onStatus = () => {}, onPace = () => 
       again = false;
       if (stopped || !remote) return;
       const sending = due;
-      due = false;
+      due = false; trouble = null;
       try {
         await receive();
         if (sending === true) await send();
         else if (sending && sending === together) await send(sending);
         if (stopped) return;
+        resume();
+        if (trouble) throw trouble;
         failures = 0;
         notebook.store();
         report();
@@ -150,7 +192,7 @@ export function createSync({ api, notebook, onStatus = () => {}, onPace = () => 
   function start() {
     if (running) again = true;
     else running = run().finally(() => { running = null; });
-    return running;
+    return running.then(() => resuming);
   }
   function clearTimers() {
     clearTimeout(timer); timer = null;
@@ -175,7 +217,8 @@ export function createSync({ api, notebook, onStatus = () => {}, onPace = () => 
     // The account's list of pages arrived or changed.
     receive(pages) { remote = pages; return start(); },
     edited() {
-      if (stopped || !remote) return;
+      if (stopped) return;
+      if (!remote) { report(); return; }
       if (!running) report();
       if (unsent()) schedule();
     },
