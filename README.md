@@ -81,13 +81,19 @@ Choose **Add to list** in the **⋯** menu of any published level, in the galler
 
 A list is private until you choose **Publish** on its page. That needs at least one level and a player name. Then everyone can see and play it at `/lists` and on your profile, and later changes show right away. **Unpublish** makes it private again.
 
-**Play** on a list’s page starts with its first level, and you can also pick any level in it. After a win, choose **Next level** or press **Enter**. After the last one, **To the list** goes back. To leave a level for the list at any time, press **Esc**, or **Start** on a controller, and choose **Leave level**. The browser remembers which levels you finished in each list, marks them **Beaten**, and **Carry on** opens the one after your last win.
+**Play** on a list’s page starts with its first level, and you can also pick any level in it. After a win, choose **Next level** or press **Enter**. After the last one, **To the list** goes back. To leave a level for the list at any time, press **Esc**, or **Start** on a controller, and choose **Leave level**. The game remembers which levels you finished in each list, marks them **Beaten**, and **Carry on** opens the one after your last win.
 
 **Edit** on your own list renames it, changes its note, chooses its levels and deletes it. Type part of a title under **Add levels** to find published levels. To change the order, drag a level by its **⠿** handle, or by its picture with a mouse, or use **Earlier** and **Later**. Changes to the levels save right away, and the name and note save when you choose **Done**.
 
 A level that is unpublished leaves the list and comes back to its place once it is published again. The list’s maker sees how many are missing. A level in Trash can return to the list when restored and republished.
 
 An account can have up to 50 lists of up to 100 levels each. [convex/lists.js](convex/lists.js) decides who can see and change what.
+
+### Progress
+
+Which levels you beat, and where you are in the main game and in each list, are kept in the browser right away. If you’re signed in, they also go to your account after each win, when a page opens, and when you come back to it or online. Another device that’s signed in then carries on from there. Progress is only ever added together, so nothing you beat is lost, whichever device is behind. What you beat before signing in goes to the first account that signs in. Someone else who signs in on the same device has their own progress.
+
+[src/progress.js](src/progress.js) keeps it in the browser, [src/sync-progress.js](src/sync-progress.js) sends it and [convex/progress.js](convex/progress.js) stores it. It doesn’t count towards an account’s 20 MB.
 
 ### Look inside a published level
 
@@ -105,7 +111,7 @@ Choose **Look inside** in the **⋯** menu of a published level to see how it wa
 
 An account holds up to 200 levels, 50 lists, 200 replays and 20 MB in all. It can make 120 changes a minute and 2,000 a day, check 10 replays a minute and 100 a day, and send 20 MB a day. [convex/usage.js](convex/usage.js) sets these limits and counts what each account holds. Anything that adds, replaces or removes something a player owns has to call `track` there. [convex/admin.js](convex/admin.js) answers the page.
 
-For account deletion, subscribe to [Clerk’s signed webhooks](https://clerk.com/docs/guides/development/webhooks/syncing) for `user.deleted` at the deployment’s Convex HTTP actions URL with the path `/clerk-events`. Set `CLERK_WEBHOOK_SIGNING_SECRET` in that deployment. When an account is deleted, its private levels, lists, replays and times go with it. Remaining owners keep control of shared levels, editors and players keep levels that were shared with them, and public levels stay playable without their maker’s unpublished changes. Levels with no owners appear under **Abandoned levels** in [Admin](http://127.0.0.1:4173/admin), where private ones are identified only by level ID.
+For account deletion, subscribe to [Clerk’s signed webhooks](https://clerk.com/docs/guides/development/webhooks/syncing) for `user.deleted` at the deployment’s Convex HTTP actions URL with the path `/clerk-events`. Set `CLERK_WEBHOOK_SIGNING_SECRET` in that deployment. When an account is deleted, its private levels, lists, replays, times and progress go with it. Remaining owners keep control of shared levels, editors and players keep levels that were shared with them, and public levels stay playable without their maker’s unpublished changes. Levels with no owners appear under **Abandoned levels** in [Admin](http://127.0.0.1:4173/admin), where private ones are identified only by level ID.
 
 ### Recover one level from a backup
 

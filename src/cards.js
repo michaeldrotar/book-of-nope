@@ -6,6 +6,7 @@ import { drawPage } from './draw.js';
 import { startGame } from './engine.js';
 import { playabilityIssues } from './level.js';
 import { attachMenu, shareLink } from './menu.js';
+import { followProgress } from './progress.js';
 
 const font = document.fonts.load('700 40px Caveat').catch(() => {});
 const make = (tag, properties = {}, ...children) => { const node = Object.assign(document.createElement(tag), properties); node.append(...children); return node; };
@@ -36,19 +37,24 @@ export function card({ href, title, level, lines = [], menu, badge }) {
 
 const byLine = ({ maker, makerAddress }) => maker ? line('by ', make('a', { href: playerLink(makerAddress) }, maker)) : null;
 
-// `list` is the address of the list that the map is played in. `finished` marks a map that the player has beaten.
-export function mapCard(map, { list, finished = false, mine = false } = {}) {
+// `list` is the address of the list that the map is played in. `beaten` gives the maps that the player has beaten, to mark them.
+export function mapCard(map, { list, beaten, mine = false } = {}) {
   let people = byLine(map);
   if (map.owners || map.credits || mine) { people = line(); showMapPeople(people, mine ? { credits: map.credits } : map); }
-  return card({
+  const item = card({
     href: mapLink(map.address, list), title: map.title, level: map.level, lines: [people?.childNodes.length ? people : null],
-    badge: finished && { text: '✓ Beaten', kind: 'good' },
     menu: () => [
       { label: 'Add to list', act: () => showAddToList(map) },
       { label: 'Share', act: () => shareLink(mapLink(map.address), map.title) },
       { label: 'Look inside', href: viewLink(map.address) },
     ],
   });
+  if (beaten) {
+    const badge = make('span', { className: 'badge good' }, '✓ Beaten');
+    const mark = () => { if (beaten().has(map.page)) item.append(badge); else badge.remove(); };
+    mark(); followProgress(mark);
+  }
+  return item;
 }
 
 // `published` and `unpublished` come only with the player's own lists: whether the list is published, and how many of its maps aren't.

@@ -17,14 +17,27 @@ export function standIn(test, answers) {
     site = server.resolvedUrls.local[0].replace(/\/$/, '');
   });
   test.afterAll(() => server?.close());
-  test.beforeEach(async ({ context }) => {
-    await context.route(CLERK, route => route.abort());
-    await context.route(`${DATABASE}/**`, route => {
-      const { path, args: [args] } = route.request().postDataJSON();
-      return route.fulfill({ json: { status: 'success', value: convexToJson(answers[path](args)), logLines: [] }, headers: { 'access-control-allow-origin': '*' } });
-    });
-  });
+  test.beforeEach(({ context }) => answer(context, answers));
   return () => site;
+}
+// Answers what a browser asks the database. Each answer also gets the ID of whoever `signInAs` signed in.
+export async function answer(context, answers) {
+  await context.route(CLERK, route => route.abort());
+  await context.route(`${DATABASE}/**`, async route => {
+    const { path, args: [args] } = route.request().postDataJSON(), user = route.request().headers().authorization?.replace('Bearer ', '');
+    const headers = { 'access-control-allow-origin': '*' };
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ headers });
+    return route.fulfill({ json: { status: 'success', value: convexToJson(await answers[path](args, user) ?? null), logLines: [] }, headers });
+  });
+}
+// Stands in for Clerk, with `user` signed in from the next page on, or nobody.
+export async function signInAs(context, user) {
+  await context.unroute(CLERK);
+  const who = JSON.stringify(user && { id: user });
+  await context.route(CLERK, route => route.fulfill({ contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' }, body: `{
+    const user = ${who};
+    window.Clerk = { user, session: user && { user, getToken: async () => user.id }, async load() {}, addListener() {}, mountUserButton() {} };
+  }` }));
 }
 // A screenful of a listing, with `next` as the cursor of another one.
 export const screenful = (items, next) => ({ page: items, isDone: !next, continueCursor: next ?? '' });

@@ -2,17 +2,17 @@
 import { api } from '../convex/_generated/api.js';
 import { ConvexHttpClient } from 'convex/browser';
 import { failed, setSignedIn, track } from './analytics.js';
-import { cloudReady, databaseUrl, errorText, playerLink } from './cloud.js';
+import { ACCOUNT, cloudReady, databaseUrl, errorText, lastPlayer, playerLink } from './cloud.js';
 
-const ACCOUNT = 'margin-of-error:account', PROFILE = 'margin-of-error:profile';
-// The player who was signed in here last, for what shows before Clerk has loaded.
-export const lastPlayer = () => cloudReady ? localStorage.getItem(ACCOUNT) : null;
+const PROFILE = 'margin-of-error:profile';
+export { lastPlayer };
 
 // Every Stay Put Games site signs in through this script. The strip at the top of a page uses it too, so Clerk loads once.
 const loadStudio = () => import(/* @vite-ignore */ 'https://www.stayputgames.com/account/session.js');
 export const openSession = async () => (await loadStudio()).openSession();
 
-// Asks and changes things as the signed-in player, with one file's worth of the database's `functions`. Gives null when nobody is signed in.
+// Asks and changes things as the signed-in player, with one file's worth of the database's `functions`. `user` is the player's ID. Gives null when
+// nobody is signed in.
 export async function openAs(functions) {
   const { session } = await openSession();
   if (!session) return null;
@@ -22,7 +22,7 @@ export async function openAs(functions) {
     client.setAuth(await session.getToken());
     return client[kind](functions[name], details);
   };
-  return { ask: (name, details = {}) => send('query', name, details), change: (name, details = {}) => send('mutation', name, details), act: (name, details) => send('action', name, details) };
+  return { user: session.user?.id, ask: (name, details = {}) => send('query', name, details), change: (name, details = {}) => send('mutation', name, details), act: (name, details) => send('action', name, details) };
 }
 
 // Calls `onUser` with the ID of whoever is signed in, or null, now and on every change.
@@ -116,8 +116,8 @@ export function chooseName(name = '', onSaved) {
   dialog.showModal();
 }
 
-// Fills the account menu for whoever is signed in, now and on every change.
-export async function showAccount() {
+// Fills the account menu for whoever is signed in, now and on every change. `onUser` gets their ID, or null.
+export async function showAccount(onUser) {
   setSignedIn(!!lastPlayer());
   if (!cloudReady) return;
   const update = () => { profile = savedProfile(); showProfile(); };
@@ -127,6 +127,7 @@ export async function showAccount() {
     if (user && user !== lastPlayer()) track('signed_in');
     if (user) localStorage.setItem(ACCOUNT, user); else { localStorage.removeItem(ACCOUNT); localStorage.removeItem(PROFILE); }
     update();
+    onUser(user);
   };
   try {
     if (!lastPlayer() && !(await loadStudio()).maySignedIn()) return remember(null);

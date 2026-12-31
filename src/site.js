@@ -1,12 +1,15 @@
 // Brings the header to life: which part of the site this is, and who is signed in.
 import { cloudReady } from './cloud.js';
+import { takeGuestProgress } from './progress.js';
 import { sectionOf } from './routes.js';
 import { showAccount } from './session.js';
+import { syncProgress } from './sync-progress.js';
 
 export function showSite() {
   for (const link of document.querySelectorAll('#site-nav a')) {
     link.hidden = !cloudReady && ['/levels', '/lists'].includes(link.pathname);
     if (link.pathname === sectionOf(location)) link.setAttribute('aria-current', link.pathname === location.pathname ? 'page' : 'true');
   }
-  showAccount();
+  takeGuestProgress();
+  showAccount(user => { takeGuestProgress(); if (user) syncProgress(); });
 }
