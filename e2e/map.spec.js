@@ -115,12 +115,13 @@ test('beating the map of a shared replay does not finish a map of the main game'
 });
 
 const A = 0, B = 1, START = 9, UP = 12, DOWN = 13;
+const XBOX = 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)', NINTENDO = 'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)';
 // Connects a made-up controller. A press lasts for a few frames.
-async function controller(page) {
-  await page.addInitScript(() => {
-    window.pad = { id: 'Pad', connected: true, axes: [0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) };
+async function controller(page, id = XBOX) {
+  await page.addInitScript(id => {
+    window.pad = { id, connected: true, axes: [0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) };
     navigator.getGamepads = () => [null, window.pad];
-  });
+  }, id);
   const hold = (button, pressed) => page.evaluate(([button, pressed]) => { window.pad.buttons[button].pressed = pressed; }, [button, pressed]);
   return { hold, press: async button => { await hold(button, true); await page.waitForTimeout(60); await hold(button, false); await page.waitForTimeout(60); } };
 }
@@ -169,6 +170,52 @@ test('a controller opens the settings with Start and works them without moving t
   await hold(A, true);
   await expect(page).toHaveURL('/play');
 });
+
+test('a Nintendo controller chooses with the button on the right and goes back with the one at the bottom', async ({ page }) => {
+  const settings = page.getByRole('group', { name: 'Settings' }), full = page.getByRole('checkbox', { name: 'Full frame rate' });
+  const picture = () => page.locator('#page').evaluate(canvas => canvas.toDataURL());
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const { hold, press } = await controller(page, NINTENDO), [BOTTOM, RIGHT] = [0, 1];
+  await page.goto('/play');
+  await expect(here(page)).toHaveText('1. Baby steps');
+  await press(BOTTOM);
+  await page.waitForTimeout(300);
+  await expect(page).toHaveURL('/play');
+  await hold(RIGHT, true);
+  await expect(page).toHaveURL('/play/baby-steps');
+
+  await expect(page.getByRole('button', { name: 'Settings' })).toBeVisible();
+  const still = await picture();
+  await press(START); await press(DOWN); await press(RIGHT);
+  await expect(full).toBeChecked();
+  await hold(BOTTOM, true);
+  await expect(settings).toBeHidden();
+  await page.waitForTimeout(150);
+  expect(await picture(), 'the press that went back is not a jump').toBe(still);
+  await hold(BOTTOM, false); await page.waitForTimeout(60); await hold(BOTTOM, true);
+  await expect.poll(picture, 'the next one is').not.toBe(still);
+  await hold(BOTTOM, false);
+  await press(START); await press(DOWN);
+  await expect(full, 'going back chose nothing').toBeChecked();
+});
+
+for (const [name, id, confirm, other] of [['an Xbox', XBOX, 0, 1], ['a Nintendo', NINTENDO, 1, 0]]) {
+  test(`${name} controller goes on after a win with its own button`, async ({ page }) => {
+    const now = new Date('2026-01-01T12:00:00Z');
+    await page.clock.install({ time: now });
+    await page.clock.pauseAt(now.getTime() + 1000);
+    const { hold } = await controller(page, id), carryOn = page.getByRole('button', { name: 'Carry on' });
+    await page.goto('/play/baby-steps');
+    await expect(page.getByLabel('Level playfield')).toHaveAccessibleDescription(/Baby steps/);
+    await playRun(page, runs['baby-steps']);
+    await page.clock.runFor(8000);
+    await expect(carryOn).toBeVisible();
+    await hold(other, true); await page.clock.runFor(100); await hold(other, false); await page.clock.runFor(100);
+    await expect(carryOn).toBeVisible();
+    await hold(confirm, true); await page.clock.runFor(100);
+    await expect(page).toHaveURL('/play');
+  });
+}
 
 test('Start and Escape hold a play test behind the settings, where it can be left', async ({ page }) => {
   const settings = page.getByRole('group', { name: 'Settings' }), leave = page.getByRole('button', { name: 'Leave play test' }), body = page.locator('body');

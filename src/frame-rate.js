@@ -1,6 +1,6 @@
 // The player's choices of how often to draw.
 import { sharedKey } from 'stubworks/keys';
-import { BUTTON } from 'stubworks/pad';
+import { BUTTON, buttonsOf } from 'stubworks/pad';
 import { openChoice } from './choice.js';
 import { attachMenu, moveFocus } from './menu.js';
 
@@ -29,10 +29,10 @@ export function addSettings(way = () => null) {
   // A controller has no pointer, so its place in the menu always shows.
   menu.addEventListener('beforetoggle', () => menu.classList.remove('steered'));
   function steer(pad) {
-    const { pressed } = pad, way = turned(pad);
-    if (pressed[BUTTON.menu] || pressed[BUTTON.right]) menu.hidePopover();
+    const { pressed } = pad, { confirm, back } = buttonsOf(pad.gamepad.id), way = turned(pad);
+    if (pressed[BUTTON.menu] || pressed[back]) menu.hidePopover();
     else if (way === 'up' || way === 'down') { menu.classList.add('steered'); moveFocus(menu, way === 'down'); }
-    else if (pressed[BUTTON.bottom] && document.activeElement !== menu && menu.contains(document.activeElement)) document.activeElement.click();
+    else if (pressed[confirm] && document.activeElement !== menu && menu.contains(document.activeElement)) document.activeElement.click();
   }
   return { opener, menu, steer };
 }
