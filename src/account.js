@@ -39,9 +39,15 @@ export async function openAccount() {
     },
     async load(page) {
       const draft = await client.query(maps.draft, { page });
-      return draft && { revision: draft.revision, beaten: draft.beaten, text: unpack(draft.data) };
+      try { return draft && { revision: draft.revision, beaten: draft.beaten, text: unpack(draft.data) }; }
+      catch { return { unreadable: true }; }
     },
-    save: (page, text, base, beaten) => (document.hidden ? leaving : client).mutation(maps.save, { page, data: pack(text), base, beaten }),
+    async save(page, text, base, beaten) {
+      let data;
+      // The account would refuse a level that can't be packed.
+      try { data = pack(text); } catch (error) { throw Object.assign(error, { data: error.message }); }
+      return (document.hidden ? leaving : client).mutation(maps.save, { page, data, base, beaten });
+    },
     people: (page, update, error) => client.onUpdate(maps.people, { page }, update, error),
     share: details => client.mutation(maps.share, details),
     credit: details => client.mutation(maps.credit, details),
