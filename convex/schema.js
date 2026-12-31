@@ -67,11 +67,17 @@ export default defineSchema({
     owner: v.id('players'), addressKey: v.string(), name: v.string(), note: v.string(), maps: v.array(v.id('maps')), publishedAt: v.optional(v.number()),
   }).index('by_addressKey', ['addressKey']).index('by_owner', ['owner']).index('by_publishedAt', ['publishedAt'])
     .index('by_owner_and_publishedAt', ['owner', 'publishedAt']),
+  // Drafts that a later edit replaced, which their owners can bring back. `owner` is the map's own, whose account they take room in.
+  versions: defineTable({
+    map: v.id('maps'), owner: v.id('players'), body: v.id('bodies'), print: v.string(), size: v.number(), beaten: v.boolean(),
+  }).index('by_map', ['map']).index('by_owner', ['owner']),
   // Levels and replays are kept apart from their details, so that listing pages doesn't read every level.
   bodies: defineTable({ data: v.bytes() }),
   // What each player holds, how close that is to a limit, and what they did in the last minute and day. `usage.js` keeps it.
   usage: defineTable({
     owner: v.id('players'), maps: v.number(), published: v.number(), lists: v.number(), publishedLists: v.number(), replays: v.number(), bytes: v.number(),
+    // The bytes of earlier versions, which `bytes` leaves out because they make room for everything else.
+    earlier: v.optional(v.number()),
     fullness: v.number(), recent: v.optional(v.object({ minute: recent, day: recent })),
   }).index('by_owner', ['owner']).index('by_fullness', ['fullness']),
   // One row, for what the site's owner can switch.

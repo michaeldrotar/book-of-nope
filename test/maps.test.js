@@ -10,6 +10,7 @@ import { sampleLevel } from '../src/starters.js';
 const modules = {
   '../convex/_generated/api.js': () => import('../convex/_generated/api.js'),
   '../convex/maps.js': () => import('../convex/maps.js'),
+  '../convex/versions.js': () => import('../convex/versions.js'),
 };
 const PAGE = 'abcdefgh12', OTHER = 'zyxwvuts98';
 
@@ -325,6 +326,66 @@ test('only owners can restore the last published content, even after taking it o
   await restore(ada, 5);
   assert.deepEqual(await loadPage(ada), ['Second', 6, true]);
   assert.equal(await guest.query(api.maps.shared, { page: PAGE }), null);
+});
+
+test('a bad edit can be undone from an earlier version, and so can the restore', async t => {
+  let now = Date.UTC(2027, 0, 1);
+  t.mock.method(Date, 'now', () => now);
+  const { ada, ben, save, share } = await sharedPage();
+  const earlier = async (as = ada) => (await as.query(api.versions.list, { page: PAGE })).map(({ data }) => nameOf(data));
+  const restore = async (as, name, revision) => {
+    const { id } = (await ada.query(api.versions.list, { page: PAGE })).find(({ data }) => nameOf(data) === name);
+    return as.mutation(api.versions.restore, { page: PAGE, id, revision });
+  };
+  await share(ada, ben, 'editor');
+  now += 86_400_000;
+  await ben.mutation(api.maps.save, { page: PAGE, data: pageData('Wiped'), base: 1, beaten: false });
+  assert.deepEqual(await earlier(), ['Private']);
+  await refuses(earlier(ben), /permission/);
+  await refuses(restore(ben, 'Private', 2), /permission/);
+  await refuses(restore(ada, 'Private', 1), /changed/);
+
+  await restore(ada, 'Private', 2);
+  assert.deepEqual(await loadPage(ada), ['Private', 3, true], 'a win comes back with its version');
+  assert.deepEqual(await earlier(), ['Wiped'], 'what was replaced is kept, however new it is');
+  await restore(ada, 'Wiped', 3);
+  assert.deepEqual(await loadPage(ada), ['Wiped', 4, false]);
+  assert.deepEqual(await earlier(), ['Private']);
+});
+
+test('earlier versions go to the next owner, and leave with the level', async t => {
+  let now = Date.UTC(2027, 0, 1);
+  t.mock.method(Date, 'now', () => now);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { guest, ada, ben, save, share } = await sharedPage();
+  await share(ada, ben, 'owner');
+  await save(ada, 'Wiped', 1);
+  await ada.mutation(api.maps.leave, { page: PAGE });
+  await refuses(ada.query(api.versions.list, { page: PAGE }), /isn’t in your account/);
+  assert.deepEqual((await ben.query(api.versions.list, { page: PAGE })).map(({ data }) => nameOf(data)), ['Private']);
+  await ben.mutation(api.maps.remove, { page: PAGE });
+  now += 31 * 86_400_000;
+  await guest.finishAllScheduledFunctions(() => t.mock.timers.runAll());
+  assert.deepEqual(await guest.run(async ctx => [...await ctx.db.query('versions').collect(), ...await ctx.db.query('bodies').collect()]), []);
+  assert.deepEqual(await guest.run(async ctx => (await ctx.db.query('usage').collect()).map(({ bytes, earlier }) => bytes + earlier)), [0, 0, 0]);
+});
+
+test('steady editing keeps ten recent versions and one from each of three earlier days', async t => {
+  const MINUTE = 60_000, DAY = 86_400_000;
+  let now = Date.UTC(2027, 0, 1), base = 0;
+  t.mock.method(Date, 'now', () => now);
+  const { ada } = setUp();
+  const save = async name => { ({ revision: base } = await ada.mutation(api.maps.save, { page: PAGE, data: pageData(name), base, beaten: false })); };
+  const earlier = async () => (await ada.query(api.versions.list, { page: PAGE })).map(({ data }) => nameOf(data));
+  await save('A'); await save('B');
+  for (const name of ['C', 'D']) { now += MINUTE; await save(name); }
+  assert.deepEqual(await earlier(), ['A'], 'saves close together keep one version');
+  for (let day = 1; day <= 5; day++) {
+    now = Date.UTC(2027, 0, 1) + day * DAY;
+    for (let count = 0; count < 4; count++) { await save(`${day}-${count}`); now += 10 * MINUTE; }
+  }
+  // Each version was replaced by the save after it.
+  assert.deepEqual(await earlier(), ['5-2', '5-1', '5-0', '4-3', '4-2', '4-1', '4-0', '3-3', '3-2', '3-1', '3-0', '2-2', '1-2']);
 });
 
 test('fast saves need two distinct active editors on the same draft and stop when access ends', async t => {

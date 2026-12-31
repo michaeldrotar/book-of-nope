@@ -37,6 +37,7 @@ export const overview = query({
       totals.players++;
       if (usage.fullness >= NEAR) totals.near++;
       for (const name of ['maps', 'published', 'lists', 'publishedLists', 'replays', 'bytes']) totals[name] += usage[name];
+      totals.bytes += usage.earlier ?? 0;
     }
     const abandoned = [];
     for (const map of await ctx.db.query('maps').withIndex('by_owner', q => q.eq('owner', undefined)).collect()) {

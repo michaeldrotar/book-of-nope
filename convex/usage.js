@@ -3,7 +3,7 @@
 import { ConvexError } from 'convex/values';
 
 const MB = 1024 * 1024;
-// `bytes` is the size of an account's pages, published versions and replays together.
+// `bytes` is the size of an account's pages, published versions and replays together. Earlier versions of pages fill what is left of it.
 export const LIMITS = { maps: 200, lists: 50, replays: 200, bytes: 20 * MB };
 // How much an account may do in one minute and in one day, which starts at midnight UTC. `bytes` is how much it sends.
 const RATES = {
@@ -25,7 +25,7 @@ const sum = (rows, count) => rows.reduce((total, row) => total + count(row), 0);
 export async function recount(ctx, owner) {
   const owned = table => ctx.db.query(table).withIndex('by_owner', q => q.eq('owner', owner)).collect();
   const sizeOf = async body => (await ctx.db.get('bodies', body)).data.byteLength;
-  const [maps, lists, replays] = [await owned('maps'), await owned('lists'), await owned('replays')];
+  const [maps, lists, replays, versions] = [await owned('maps'), await owned('lists'), await owned('replays'), await owned('versions')];
   for (const map of maps) if (map.size === undefined || map.live && map.live.size === undefined) {
     map.size = await sizeOf(map.draft);
     if (map.live) map.live.size = await sizeOf(map.live.body);
@@ -40,7 +40,7 @@ export async function recount(ctx, owner) {
     lists: lists.length, publishedLists: lists.filter(({ publishedAt }) => publishedAt).length,
     replays: replays.length, bytes: sum(maps, ({ size, live, lastPublished }) => size + (live?.size ?? lastPublished?.size ?? 0)) + sum(replays, ({ size }) => size),
   };
-  const usage = await findUsage(ctx, owner), row = { owner, ...counts, fullness: fullnessOf(counts) };
+  const usage = await findUsage(ctx, owner), row = { owner, ...counts, earlier: sum(versions, ({ size }) => size), fullness: fullnessOf(counts) };
   if (usage) await ctx.db.patch('usage', usage._id, row); else await ctx.db.insert('usage', row);
 }
 
@@ -55,13 +55,26 @@ export function requireRoom(usage, bytes) {
   if (bytes > 0 && usage.bytes + bytes > LIMITS.bytes) throw new ConvexError(`Your account is full. It holds up to ${LIMITS.bytes / MB} MB. Levels in Trash count for 30 days.`);
 }
 
-// Notes what an account gained or lost.
+// Deletes the oldest earlier versions until `over` bytes are free. Gives how many it freed.
+async function giveWay(ctx, owner, over) {
+  let freed = 0;
+  if (over > 0) for await (const { _id, body, size } of ctx.db.query('versions').withIndex('by_owner', q => q.eq('owner', owner))) {
+    if (freed >= over) break;
+    await ctx.db.delete('bodies', body);
+    await ctx.db.delete('versions', _id);
+    freed += size;
+  }
+  return freed;
+}
+
+// Notes what an account gained or lost. `earlier` is the bytes of earlier versions, which are never a reason to refuse.
 export async function track(ctx, owner, changes) {
   const usage = await findUsage(ctx, owner);
   if (!usage) { await recount(ctx, owner); return; }
   requireRoom(usage, changes.bytes ?? 0);
   const counts = Object.fromEntries(COUNTS.map(name => [name, usage[name] + (changes[name] ?? 0)]));
-  await ctx.db.patch('usage', usage._id, { ...counts, fullness: fullnessOf(counts) });
+  const earlier = (usage.earlier ?? 0) + (changes.earlier ?? 0), freed = await giveWay(ctx, owner, counts.bytes + earlier - LIMITS.bytes);
+  await ctx.db.patch('usage', usage._id, { ...counts, earlier: earlier - freed, fullness: fullnessOf(counts) });
 }
 
 // Lets a player change something, unless they are blocked, saving is paused or they are going too fast. `kind` is `changes` or `replays`.

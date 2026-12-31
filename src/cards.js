@@ -13,7 +13,7 @@ const make = (tag, properties = {}, ...children) => { const node = Object.assign
 const line = (...children) => make('span', { className: 'line' }, ...children);
 
 // A card's own text has the name, so the picture leaves it out. A draft that can't be played yet shows as it does in the editor.
-function drawPicture(canvas, level) {
+export function drawPicture(canvas, level) {
   canvas.width = 640; canvas.height = Math.round(640 * level.height / level.width);
   const { note, ...plain } = level;
   drawPage(canvas.getContext('2d'), { ...plain, name: '' }, playabilityIssues(level).length ? {} : { mode: 'play', game: startGame(level) });

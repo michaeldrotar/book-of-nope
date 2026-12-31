@@ -230,6 +230,41 @@ test('what a guest beat goes into their account and shows up on a new device', a
   await devices.close();
 });
 
+test('a level that was wiped comes back from its earlier versions on another device', async ({ browser, page }) => {
+  const id = crypto.randomUUID().slice(0, 8), email = `eraser-${id}+clerk_test@example.com`, name = `Good ${id}`;
+  await page.goto('/editor');
+  await signIn(page, email);
+  await openStroll(page, name);
+  const save = page.locator('#save');
+  await beat(page);
+  await save.click();
+  await expect(save).toHaveText('Saved');
+  await page.locator('#page').click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.press('Delete');
+  await rename(page, `Wiped ${id}`);
+  await save.click();
+  await expect(save).toHaveText('Saved');
+
+  const devices = await browser.newContext(), other = await devices.newPage();
+  await other.goto('/editor');
+  await signIn(other, email);
+  await other.goto(page.url());
+  await expect(title(other)).toHaveValue(`Wiped ${id}`, { timeout: 15_000 });
+  await other.getByRole('tab', { name: 'Level' }).click();
+  await other.getByRole('button', { name: 'Earlier versions…' }).click();
+  const earlier = dialog(other, 'Earlier versions'), versions = earlier.getByRole('listitem');
+  await versions.filter({ hasText: name }).getByRole('button', { name: 'Restore' }).click();
+  await expect(earlier.getByRole('status')).toHaveText(/^Restored/);
+  await expect(versions.first()).toContainText(`Wiped ${id}`);
+  await earlier.getByRole('button', { name: 'Done' }).click();
+  await expect(title(other)).toHaveValue(name);
+  await expect(other.locator('#beaten')).toHaveText('Beaten');
+  // The first device follows, and the restore can be undone from there.
+  await expect(title(page)).toHaveValue(name);
+  await devices.close();
+});
+
 test('guest maps stay on the device until they are added to the account', async ({ page }) => {
   const id = crypto.randomUUID().slice(0, 8);
   await page.goto('/editor');
