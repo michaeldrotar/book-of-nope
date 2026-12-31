@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanEvent, mayCount } from '../src/counting-rules.js';
 
-const SITE = 'https://marginoferror.stayputgames.com';
+const SITE = 'https://bookofnope.stayputgames.com';
 const clean = (address, extra = {}) => cleanEvent({ event: '$pageview', properties: { $current_url: SITE + address, $referrer: '$direct', ...extra } }).properties;
 
 test('only the live site counts, unless the browser asks for privacy', () => {
   assert.equal(mayCount(new URL(SITE), {}), true);
-  for (const site of ['http://localhost:5173', 'http://127.0.0.1:4173', 'https://play-margin-of-error-git-x.vercel.app', 'https://www.playmarginoferror.com']) assert.equal(mayCount(new URL(site), {}), false, site);
+  for (const site of ['http://localhost:5173', 'http://127.0.0.1:4173', 'https://play-margin-of-error-git-x.vercel.app', 'https://www.playmarginoferror.com', 'https://marginoferror.stayputgames.com']) assert.equal(mayCount(new URL(site), {}), false, site);
   assert.equal(mayCount(new URL('/admin', SITE), {}), false);
   assert.equal(mayCount(new URL(SITE), { doNotTrack: '1' }), false);
   assert.equal(mayCount(new URL(SITE), { globalPrivacyControl: true }), false);

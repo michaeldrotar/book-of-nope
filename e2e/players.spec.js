@@ -31,7 +31,7 @@ test('a maker’s name leads to their page and their maps', async ({ page }) => 
   await page.getByRole('link', { name: MAKER }).first().click();
   await expect(heading(page, MAKER)).toBeVisible();
   await expect(page).toHaveURL(`${site()}/players/${ADA}`);
-  await expect(page).toHaveTitle(`${MAKER} - Margin of Error`);
+  await expect(page).toHaveTitle(`${MAKER} - Book of Nope`);
   await expect(titles(page)).toHaveText(['Stairs']);
   await expect(page.getByRole('region', { name: 'Credited on' })).toContainText('Saws');
   await page.getByRole('button', { name: 'Show more' }).click();

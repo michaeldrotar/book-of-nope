@@ -1,7 +1,7 @@
 // Who gets counted, and what an event may hold.
 import { PAGES, inEditor, mapAt, pageAt } from './routes.js';
 
-const SITE = /^marginoferror\.stayputgames\.com$/;
+const SITE = /^bookofnope\.stayputgames\.com$/;
 // Only the live site counts, and only in a browser that hasn't asked for privacy. The admin page is the owner at work.
 export const mayCount = ({ hostname, pathname }, { globalPrivacyControl, doNotTrack }) => SITE.test(hostname) && pathname !== '/admin' && !globalPrivacyControl && doNotTrack !== '1';
 

@@ -15,6 +15,13 @@ function isOptedOut() {
   try { return localStorage.getItem(OPT_OUT) !== null; }
   catch { return true; }
 }
+// A visit that came through moved-page.js looks like it came from there, which left a note of where the player really came from.
+function cameFrom() {
+  if (!document.referrer.startsWith(`${location.origin}/moved`)) return;
+  try { return JSON.parse(sessionStorage.getItem('book-of-nope:trip'))?.from || '$direct'; }
+  catch { /* Then nobody knows. */ }
+}
+const from = cameFrom();
 const counting = () => (SHOW || !!KEY && mayCount(location, navigator)) && !isOptedOut();
 const counted = counting();
 
@@ -28,7 +35,7 @@ async function connect() {
     ui_host: 'https://us.posthog.com',
     cookieless_mode: 'always',
     person_profiles: 'never',
-    before_send: event => { const clean = cleanEvent(event); if (!show) return clean; show(clean); return null; },
+    before_send: event => { const clean = cleanEvent(from ? { ...event, properties: { ...event.properties, $referrer: from } } : event); if (!show) return clean; show(clean); return null; },
     // Only what the game sends itself, and nothing loaded from anywhere else.
     autocapture: false,
     capture_pageview: false,

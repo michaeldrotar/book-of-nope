@@ -41,7 +41,7 @@ export function encodeCode(prefix, bytes) {
 
 export function decodeCode(prefix, code, limit, label) {
   const text = code.trim();
-  if (!text.startsWith(prefix)) throw new Error(`Paste a ${label.toLowerCase()} from Margin of Error.`);
+  if (!text.startsWith(prefix)) throw new Error(`Paste a ${label.toLowerCase()} from Book of Nope.`);
   const payload = text.slice(prefix.length).replace(/\s+/g, '');
   if (prefix.length + payload.length > limit) throw new Error(`${label} is too large.`);
   if (!/^[A-Za-z0-9_-]+$/.test(payload) || payload.length % 4 === 1) throw new Error(`${label} is invalid.`);

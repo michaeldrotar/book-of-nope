@@ -1,4 +1,4 @@
-# Margin of Error
+# Book of Nope
 
 - `/` is the homepage, which markets the game. The game is at `/play`.
 - Players see these words: a **level** is one thing to play or build, the **map** is `/play`, a **list** is levels in an order, and a **page** is the paper in the game. In the code and the database, a player's level is a `map`.

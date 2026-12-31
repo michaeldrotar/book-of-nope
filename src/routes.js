@@ -19,11 +19,11 @@ export const PAGES = {
 const LINKS = [['/play', 'Play'], ['/levels', 'Levels'], ['/lists', 'Lists'], ['/replays', 'Replays'], ['/editor', 'Create']];
 // The same header for every page. On a narrow screen, the links open from the menu button. The build puts this in each page, and `site.js` brings it to life.
 export const HEADER = `<header class="site-header">
-    <a class="brand" href="/"><img src="/assets/icon.svg" width="30" height="30" alt=""><span>Margin of Error<i>.</i></span></a>
+    <a class="brand" href="/"><img src="/assets/icon.svg" width="30" height="30" alt=""><span>Book of Nope<i>.</i></span></a>
     <nav id="site-nav" class="site-nav" popover aria-label="Site">${LINKS.map(([path, name]) => `<a href="${path}">${name}</a>`).join('')}</nav>
     <button id="site-menu" class="site-menu" type="button" popovertarget="site-nav" aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
   </header>`;
-export const FOOTER = `<footer class="site-footer"><span>Margin of Error</span><a href="/privacy">Privacy</a><a href="https://www.stayputgames.com/terms">Terms</a><a href="https://github.com/michaeldrotar/margin-of-error">Source on GitHub</a><a href="/THIRD_PARTY_NOTICES.txt">Third-party licenses</a></footer>`;
+export const FOOTER = `<footer class="site-footer"><span>Book of Nope</span><a href="/privacy">Privacy</a><a href="https://www.stayputgames.com/terms">Terms</a><a href="https://github.com/michaeldrotar/book-of-nope">Source on GitHub</a><a href="/THIRD_PARTY_NOTICES.txt">Third-party licenses</a></footer>`;
 // Which of those links an address belongs to, such as `/levels` for `/levels/7WHD2XQ-stairs`.
 export const sectionOf = ({ pathname }) => LINKS.find(([path]) => pathname === path || pathname.startsWith(`${path}/`))?.[0];
 // The map of the main game that an address such as `/play/baby-steps` opens.

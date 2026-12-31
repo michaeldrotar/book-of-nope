@@ -1,4 +1,4 @@
-# Margin of Error
+# Book of Nope
 
 A hand-drawn, notebook-themed trick platformer and level editor.
 
@@ -95,7 +95,7 @@ Choose **Look inside** in the **⋯** menu of a published level to see how it wa
 
 ### Run the site
 
-[stay-put-games](https://github.com/michaeldrotar/stay-put-games#publishing) publishes `main` to [marginoferror.stayputgames.com](https://marginoferror.stayputgames.com) every night.
+[stay-put-games](https://github.com/michaeldrotar/stay-put-games#publishing) publishes `main` to [bookofnope.stayputgames.com](https://bookofnope.stayputgames.com) every night.
 
 [Admin](http://127.0.0.1:4173/admin) is for the site’s owner, who also finds it in their account menu. To anyone else, and to the owner while signed out, the live page looks like an address with nothing there. It puts the levels of [the main game](#change-the-main-game) in order. It shows how much everyone has saved, whether or not they have a name or anything published, and who is near a limit. Find a player there to block them, unpublish their levels and lists, or delete a replay. It gives the number and size of someone’s private levels, never their titles or drawings.
 
@@ -134,15 +134,20 @@ The live database is [`grateful-bandicoot-559`](https://dashboard.convex.dev/t/m
 
 `npx convex run --deployment grateful-bandicoot-559 maps:addKeys` gives a key to every player and published level that has none. Run it after the deploy that adds keys, before merging. It changes nothing else, and running it again is harmless. `admin:countEveryone` counts what every account holds from scratch in the same way.
 
-## Bring players from the old address
+## Bring players from the old addresses
 
-The game was at playmarginoferror.com, and browsers keep pages, progress and replays per address. [vercel.json](vercel.json) opens [moved.html](moved.html) for every link to the old address. It sends the player on to the same page here, with everything their browser had there. If a browser won't, the page offers one button that copies it all, to paste at `/moved` here. [src/moved.js](src/moved.js) says what is taken along.
+Browsers keep pages, progress, settings and replays per address, and the game has moved twice: from playmarginoferror.com to marginoferror.stayputgames.com, and then to bookofnope.stayputgames.com. The names of what it saves still start with `margin-of-error:`.
+
+- [vercel.json](vercel.json) opens [moved.html](moved.html) for every link to an old address. It sends the player to the same page here, with everything their browser had there. Links go one address at a time, because an older address holds an older copy.
+- The first time a browser opens the game here without an old link, it goes to marginoferror.stayputgames.com and straight back with whatever is there. [src/first-visit.js](src/first-visit.js) starts that trip, on every page except the homepage, `/privacy` and `/admin`.
+- Things are brought once. If there are different things at both addresses, the player chooses whether to bring them together. If a browser won't go on by itself, the page offers one button that copies everything, to paste at `/moved` at the next address.
+- Nothing is deleted at an old address. [src/moved-page.js](src/moved-page.js) carries everything across, and [src/moved.js](src/moved.js) says what is taken along.
 
 ## Count how the game gets played
 
 [PostHog](https://posthog.com) counts visits, tries at each level, editor use, how smoothly the game runs, sign-ins, sharing and errors. A production build needs PostHog's public project key in `VITE_POSTHOG_KEY`, and nothing is counted without it. The project needs **Cookieless tracking** turned on in its Web analytics settings, or PostHog throws the events away. [vercel.json](vercel.json) passes `/ingest` on the site to PostHog.
 
-- [src/counting-rules.js](src/counting-rules.js) decides who is counted and what an event may hold. Only `marginoferror.stayputgames.com` counts, so local copies, tests and previews send nothing. A browser that sends Do Not Track or Global Privacy Control, or whose player turned counting off when `/privacy` had a button for it, isn't counted. A property that isn't on the list there is dropped, and addresses lose their names, IDs, queries and everything after the `#`.
+- [src/counting-rules.js](src/counting-rules.js) decides who is counted and what an event may hold. Only `bookofnope.stayputgames.com` counts, so local copies, tests and previews send nothing. A browser that sends Do Not Track or Global Privacy Control, or whose player turned counting off when `/privacy` had a button for it, isn't counted. A property that isn't on the list there is dropped, and addresses lose their names, IDs, queries and everything after the `#`.
 - [src/analytics.js](src/analytics.js) sends the events. The rest of the game calls it with one line each.
 - `level_beaten`, `level_left` and `editor_left` hold the average frame rate, `fps`, and the share of seconds under 30 frames, `slow_share`. [src/smoothness.js](src/smoothness.js) counts the screen's frames for one second in every ten while someone plays, so a page that rests isn't slow.
 - Never send email addresses, player names, level contents or replays. When you add something new, update [privacy.html](privacy.html) too.

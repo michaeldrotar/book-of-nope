@@ -2,35 +2,50 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f7f0db">
-  <title>Margin of Error has moved</title>
-  <meta name="robots" content="noindex">
+  <title>Margin of Error has moved and is now Book of Nope</title>
+  <meta name="description" content="Margin of Error is now Book of Nope, a hand-drawn trick platformer on notebook paper.">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <link rel="icon" type="image/svg+xml" href="/assets/icon.svg">
-  <link rel="preload" as="font" type="font/woff2" href="/node_modules/@fontsource/caveat/files/caveat-latin-700-normal.woff2" crossorigin>
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Book of Nope">
+  <meta property="og:title" content="Book of Nope - a hand-drawn trick platformer">
+  <meta property="og:description" content="Dodge hidden traps as an ink blob, watch every failed attempt replay, then draw and share your own levels.">
+  <meta property="og:image" content="%SITE_URL%/og-image.png">
+  <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="/node_modules/@fontsource/caveat/latin-700.css">
 </head>
 <body>
-  <main class="prose moved">
-    <h1>Margin of Error has moved</h1>
+  <noscript><p>Margin of Error is now <a href="%SITE_URL%">Book of Nope</a>.</p></noscript>
+  <main class="prose moved" hidden>
+    <h1>Margin of Error is now Book of Nope</h1>
     <p id="status" role="status"></p>
 
     <section id="by-hand" hidden>
-      <p>The game is now at <a id="new-address" href="https://marginoferror.stayputgames.com">marginoferror.stayputgames.com</a>.</p>
+      <p>The game is now at <a id="new-address" href="%SITE_URL%">bookofnope.stayputgames.com</a>.</p>
       <button id="copy" type="button">Copy my things</button>
       <p id="copy-help">Your levels, progress and replays are copied, and the new address opens. Paste them there.</p>
       <textarea id="code" aria-label="Your levels and progress" readonly hidden></textarea>
     </section>
 
     <section id="ask" hidden>
-      <p>Bring your levels, progress and replays here from playmarginoferror.com?</p>
+      <p>Bring your levels, progress and replays here from <span id="source"></span>?</p>
       <button id="bring" type="button">Bring them</button>
       <button id="skip" type="button">Skip</button>
     </section>
 
+    <section id="both" hidden>
+      <p>You have levels, progress or replays here, and others at the old address, marginoferror.stayputgames.com. Bring those here too? You keep what’s here either way.</p>
+      <button id="join" type="button">Bring them</button>
+      <button id="leave" type="button">Leave them there</button>
+    </section>
+
     <section id="paste-in" hidden>
-      <p>To bring your levels and progress here, <a id="old-address" href="https://www.playmarginoferror.com/moved">copy them at the old address</a>, then paste them.</p>
+      <p>To bring your levels, progress and replays here, <a id="old-address">copy them at the old address</a>, then paste them.</p>
       <button id="paste" type="button">Paste</button>
       <label>Or paste into this box<textarea id="pasted" autocomplete="off" spellcheck="false"></textarea></label>
-      <p><a href="/">Play without them</a></p>
+      <p><a id="without" href="/">Play without them</a></p>
     </section>
   </main>
   <script type="module" src="/src/moved-page.js"></script>
