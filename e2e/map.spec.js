@@ -4,6 +4,7 @@ import { recordStroll, strollLevel } from './stroll.js';
 import runs from '../test/starter-runs.json' with { type: 'json' };
 
 const PROGRESS = 'margin-of-error:progress:v1';
+const LEVEL_TWO = 'solid-ground';
 const stop = (page, name) => page.getByRole('list').getByRole('link', { name });
 const here = page => page.getByRole('heading', { level: 2 });
 const finished = (page, done, at = done.at(-1)) => page.addInitScript(([key, value]) => {
@@ -55,6 +56,21 @@ test('finishing a map opens the way to the next, and the browser remembers', asy
   await expect(here(page)).toHaveText('2. Solid ground');
   await expect(page.getByText('1 of 10 done')).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test('a map that was left open keeps what is finished in another tab', async ({ page, context }) => {
+  await finished(page, ['baby-steps']);
+  await page.goto('/play');
+  await expect(stop(page, 'Level 3, locked')).toBeAttached();
+  const other = await context.newPage();
+  await other.goto('/levels');
+  await other.evaluate(async id => (await import('/src/progress.js')).finishLevel(id), LEVEL_TWO);
+  await other.close();
+  await expect(stop(page, /^Level 3, (?!locked)/)).toBeAttached();
+  await page.keyboard.press('ArrowRight');
+  await expect(here(page)).toHaveText(/^2\. /);
+  const { done } = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), PROGRESS);
+  expect(done.sort()).toEqual(['baby-steps', LEVEL_TWO].sort());
 });
 
 test('presses made on the way are kept, and End and Home cross the whole map', async ({ page }) => {

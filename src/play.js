@@ -6,7 +6,7 @@ import { openLoop } from 'stubworks/loop';
 import { BUTTON, buttonsOf, openPads } from 'stubworks/pad';
 import { STEP } from './engine.js';
 import { loadMainGame } from './main-game.js';
-import { readProgress, saveProgress } from './progress.js';
+import { followProgress, readProgress, saveProgress } from './progress.js';
 import { accountMenuOpen } from './session.js';
 import { addSettings, rate, turned } from './frame-rate.js';
 import { showSite } from './site.js';
@@ -60,14 +60,16 @@ function begin() {
   at = open.has(progress.at) ? progress.at : nextStop(stops, open, progress.done) ?? stops[0].id;
   blob = standAt(stopAt(at));
   const to = stops[stopAt(progress.fresh)?.number]?.id;
-  delete progress.fresh;
+  progress = saveProgress({ at, fresh: undefined });
   if (to && !progress.done.has(to)) {
     if (reducedMotion.matches) arrive(to);
     else reveal = { to, time: -.35 };
   }
-  save(); refresh(); resize();
+  refresh(); resize();
 }
-function save() { saveProgress({ ...progress, at }); }
+// Opens the doors of levels that were finished in another tab.
+function use(latest) { progress = latest; open = openStops(stops, progress.done); }
+function save() { use(saveProgress({ at })); }
 
 function refresh(message) {
   const stop = stopAt(at), { done } = progress, next = nextStop(stops, open, done);
@@ -260,6 +262,7 @@ stage.addEventListener('wheel', event => {
 begin();
 new ResizeObserver(resize).observe(stage);
 reducedMotion.addEventListener('change', begin);
+followProgress(() => { use(readProgress()); refresh(); });
 // The browser may bring this page back as it was left, before a level was finished.
 window.addEventListener('pageshow', event => { if (event.persisted) begin(); });
 document.fonts.load('700 40px Caveat').then(invalidate, () => {});

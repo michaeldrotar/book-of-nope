@@ -10,14 +10,21 @@ export function readProgress(list) {
   } catch { return { done: new Set() }; }
 }
 
-export function saveProgress({ done, at, fresh }, list) {
-  try { localStorage.setItem(recordOf(list), JSON.stringify({ done: [...done], at, fresh })); }
+// Another tab may have saved since this one last looked, so `changes` join what is saved now. Gives the result.
+export function saveProgress(changes, list) {
+  const progress = { ...readProgress(list), ...changes };
+  try { localStorage.setItem(recordOf(list), JSON.stringify({ ...progress, done: [...progress.done] })); }
   catch { /* Without storage, progress lasts until the page closes. */ }
+  return progress;
+}
+// Calls `onChange` when another tab saves progress.
+export function followProgress(onChange) {
+  window.addEventListener('storage', ({ key }) => { if (!key || key.startsWith(PROGRESS)) onChange(); });
 }
 
 export function finishLevel(id) {
-  const progress = readProgress();
-  saveProgress({ done: new Set([...progress.done, id]), at: id, fresh: progress.done.has(id) ? progress.fresh : id });
+  const { done, fresh } = readProgress();
+  saveProgress({ done: new Set([...done, id]), at: id, fresh: done.has(id) ? fresh : id });
 }
 
 // Published maps have one record between them, for the marks on their cards.
