@@ -16,6 +16,9 @@ const MAX_TICKS = 60 * 60 / STEP;
 const START_TICKS = 6;
 const KEY_STATES = 6;
 const TOO_LARGE = 'Replay exceeds the size limit.';
+// What an account takes. The work is about half a minute of the server's time at most. The biggest levels reach it with a few minutes of play, and
+// ordinary ones never do.
+export const MAX_ONLINE = { bytes: 128 * 1024, work: 1e8 };
 const INVALID = 'Replay data is invalid.';
 const OTHER_PHYSICS = 'This replay needs a different version of the game.';
 const causes = new Set(Object.values(DEATH_CAUSE));
@@ -61,7 +64,9 @@ function writeInputs(level, runs) {
   return bytes;
 }
 
-// `maxWork` limits how many tiles the engine steps, one tick at a time. Starting an attempt costs about as much as a few ticks.
+// How many tiles the engine steps to rerun these, one tick at a time. Starting an attempt costs about as much as a few ticks.
+export const workOf = (level, runs) => objects(level).length * (countTicks(runs) + START_TICKS * runs.length);
+
 async function readInputs(bytes, maxWork = Infinity) {
   let offset = 0;
   const read = () => {
@@ -88,8 +93,7 @@ async function readInputs(bytes, maxWork = Infinity) {
     }) };
   });
   check(offset === bytes.length);
-  const ticks = countTicks(recordings);
-  if (ticks > MAX_TICKS || objects(level).length * (ticks + START_TICKS * count) > maxWork) throw new Error(TOO_LARGE);
+  if (countTicks(recordings) > MAX_TICKS || workOf(level, recordings) > maxWork) throw new Error(TOO_LARGE);
   const runs = [];
   let paused = performance.now();
   for (const [index, { inputs, splat }] of recordings.entries()) {

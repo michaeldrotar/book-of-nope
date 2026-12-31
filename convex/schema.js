@@ -48,6 +48,8 @@ export default defineSchema({
     map: v.optional(v.object({ page: v.string(), gameplay: v.string() })), size: v.optional(v.number()),
     // A replay shared in the game is accessible only through its shares. Older link uploads are unlisted.
     summary: v.optional(v.object({ title: v.string(), tries: v.number() })),
+    // When the run was finished, for one that its owner starred.
+    starred: v.optional(v.number()),
   }).index('by_owner', ['owner']).index('by_replay', ['replay']).index('by_print', ['print']),
   // An absent recipient puts a replay in the public gallery.
   replayShares: defineTable({

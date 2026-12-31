@@ -141,6 +141,36 @@ test('publishing lists only the selected run and leaves existing unlisted links 
   assert.deepEqual(await browse(guest, 'public'), []);
 });
 
+test('a starred replay is its owner’s alone, and unstarring makes room again', async () => {
+  const { guest, ada, ben } = setUp(), bytes = await recordStroll(strollLevel('Keeper')), { replays } = api;
+  const replay = await ada.action(api.replayUploads.upload, { data: bytes.buffer, forSharing: true });
+  const starred = as => as.query(replays.starred, {}), used = () => guest.run(async ctx => { const { replays, bytes } = await ctx.db.query('usage').first(); return [replays, bytes]; });
+  assert.deepEqual(await starred(ada), []);
+  await refuses(ben.mutation(replays.star, { replay, date: 5 }), /isn’t your replay/);
+  await ada.mutation(replays.star, { replay, date: 5 });
+  assert.deepEqual(await starred(ada), [{ replay, date: 5, title: 'Keeper', tries: 1 }]);
+  for (const other of [guest, ben]) {
+    assert.deepEqual(await starred(other), []);
+    assert.equal(await open(other, replay), null);
+    assert.deepEqual(await browse(guest, 'public'), []);
+  }
+  assert.deepEqual((await open(ada, replay)).data, bytes.buffer);
+  assert.deepEqual(await used(), [1, bytes.length]);
+
+  await ben.mutation(replays.unstar, { replay });
+  assert.equal((await starred(ada)).length, 1, 'nobody else can unstar it');
+  // One that is also shared stays with the people who have it.
+  await ada.mutation(replayShares.chooseName, { name: 'Ada' });
+  await ada.mutation(replayShares.share, { replay });
+  await ada.mutation(replays.unstar, { replay });
+  assert.deepEqual([await starred(ada), (await browse(guest, 'public')).length], [[], 1]);
+  await ada.mutation(replayShares.remove, { share: (await browse(ada, 'sent'))[0].share });
+  await ada.mutation(replays.star, { replay, date: 5 });
+  await ada.mutation(replays.unstar, { replay });
+  assert.equal(await stored(guest), 0);
+  assert.deepEqual(await used(), [0, 0]);
+});
+
 test('leaderboards keep only verified best times under current public names', async () => {
   const { guest, ada, ben } = setUp(), level = strollLevel('Race');
   const post = async (as, map = level) => as.action(api.replayUploads.postTime, { page: PAGE, data: (await recordStroll(map)).buffer });

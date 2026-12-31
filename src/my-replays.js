@@ -3,6 +3,7 @@ import { browseReplays, openReplayText, openShares, replayAddress } from './onli
 import { lastPlayer } from './session.js';
 import { listReplays, readReplay, saveReplay, starReplay } from './replay-history.js';
 import { playerSharing, resumeReplays } from './share-with-players.js';
+import { listStarred, openStarred, sendStars, unstar } from './starred.js';
 
 const $ = id => document.getElementById(id);
 const dialog = $('history-dialog'), rows = $('history-rows'), status = $('history-status'), star = $('star-replay');
@@ -12,7 +13,8 @@ const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle
 const hints = {
   public: 'Finished runs that players published, every attempt included.',
   recent: 'Your last 50 finishes in this browser. Star one to keep it longer and share it.',
-  starred: 'Kept in this browser until you unstar them or clear site data.',
+  starred: 'Kept in this browser until you unstar them or clear site data. Sign in to keep them in your account.',
+  starredOnline: 'Kept in your account until you unstar them. Only you can see them here.',
   received: 'Replays that other players sent to you.',
   sent: 'Replays you published or sent to a player.',
 };
@@ -24,7 +26,7 @@ function showStar(button, starred) {
 }
 
 export function myReplays({ watch, shareLink, pause }) {
-  let current, scope = cloudReady ? 'public' : 'recent', revision = 0, timer;
+  let current, who = lastPlayer(), scope = cloudReady ? 'public' : 'recent', revision = 0, timer;
   const local = () => ['recent', 'starred'].includes(scope);
   const sharing = playerSharing({ shareLink, closeHistory: () => dialog.close('login'), refresh: () => load() });
   function share(source) {
@@ -50,18 +52,16 @@ export function myReplays({ watch, shareLink, pause }) {
     if (current === source) showCurrent(source);
   }
 
+  const mayDelete = ({ id }) => confirm(id ? 'This replay is older than your last 50 finishes. Unstar it and delete it?' : 'This replay is only in your account. Unstar it and delete it?');
   async function toggle(button, entry) {
     button.disabled = true;
     try {
-      let updated = await starReplay(entry.id, !entry.starred);
-      if (updated === false) {
-        if (!confirm('This replay is older than your last 50 finishes. Unstar it and delete the local copy?')) return;
-        updated = await starReplay(entry.id, false, true);
-      }
-      if (current?.entry?.id === entry.id) {
+      const updated = entry.starred ? await unstar(entry, mayDelete) : await starReplay(entry.id, true);
+      if (current?.entry === entry || entry.id && current?.entry?.id === entry.id) {
         current.entry = updated;
         showCurrent(current);
       }
+      if (updated?.starred) sendStars(showSent, true);
       if (dialog.open) {
         const index = [...rows.children].indexOf(button.closest('li'));
         await load();
@@ -73,12 +73,15 @@ export function myReplays({ watch, shareLink, pause }) {
     } finally { button.disabled = false; }
   }
 
+  // Shows that a star arrived in the account.
+  function showSent() { if (dialog.open && scope === 'starred' && !rows.contains(document.activeElement)) load(); }
+
   async function use(entry, action) {
     const request = ++revision;
     status.textContent = 'Opening…';
     try {
       const source = entry.replay ? await openReplayText(replayAddress(entry.replay))
-        : { ...await readReplay(entry.id), page: entry.page, entry, own: true };
+        : entry.id ? { ...await readReplay(entry.id), page: entry.page, entry, own: true } : await openStarred(entry);
       if (!dialog.open || request !== revision) return;
       status.textContent = '';
       if (action === watch) dialog.close('watch');
@@ -111,6 +114,7 @@ export function myReplays({ watch, shareLink, pause }) {
         facts.prepend(scope === 'sent' ? 'To ' : 'By ', profile, ' · ');
       } else facts.prepend('Public · ');
     } else {
+      if (scope === 'starred' && lastPlayer() && !entry.online) facts.append(` · Only in this browser${entry.refusal ? `. ${entry.refusal}` : ' so far'}`);
       showStar(button, entry.starred);
       button.onclick = () => toggle(button, entry);
       send.hidden = !entry.starred;
@@ -126,11 +130,12 @@ export function myReplays({ watch, shareLink, pause }) {
     if (!cursor) rows.replaceChildren();
     status.textContent = 'Loading…';
     try {
-      let items;
+      let items, partial;
       if (local()) {
-        const saved = await listReplays(lastPlayer());
+        const saved = scope === 'starred' ? await listStarred() : { entries: await listReplays(lastPlayer()) };
+        ({ partial } = saved);
         if (request !== revision) return;
-        items = saved.filter(entry => entry[scope] && entry.name.toLowerCase().includes(text.toLowerCase())
+        items = saved.entries.filter(entry => entry[scope] && entry.name.toLowerCase().includes(text.toLowerCase())
           && (!tries.value || (entry.tries === 1) === (tries.value === 'one')));
       } else {
         const result = await browseReplays({ scope, text, player: player.value.trim(), tries: tries.value, cursor });
@@ -147,7 +152,7 @@ export function myReplays({ watch, shareLink, pause }) {
         more.onclick = () => load(result.continueCursor);
       }
       rows.append(...items.map(row));
-      status.textContent = rows.childElementCount ? '' : text || tries.value || player.value ? 'No matching replays.'
+      status.textContent = partial ? 'Your account didn’t answer. These are the ones in this browser.' : rows.childElementCount ? '' : text || tries.value || player.value ? 'No matching replays.'
         : scope === 'recent' ? 'Finish a level to see your first replay here.'
         : scope === 'starred' ? 'Star one of your replays to keep it here.' : 'No replays here yet.';
     } catch (error) {
@@ -158,12 +163,13 @@ export function myReplays({ watch, shareLink, pause }) {
   function select(view, name = '') {
     scope = view;
     for (const tab of tabs) tab.setAttribute('aria-pressed', tab.dataset.scope === scope);
-    $('history-help').textContent = hints[scope];
+    $('history-help').textContent = hints[scope === 'starred' && lastPlayer() ? 'starredOnline' : scope];
     player.hidden = local();
     player.value = name;
     // A reload or a shared link then shows the same replays.
     if (onOwnPage()) history.replaceState(null, '', `/replays?${new URLSearchParams({ view, ...(name && { player: name }) })}`);
     load();
+    if (scope === 'starred') sendStars(showSent, true);
   }
 
   const onOwnPage = () => document.body.classList.contains('library');
@@ -195,5 +201,11 @@ export function myReplays({ watch, shareLink, pause }) {
   $('open-replay').hidden = false;
   const resume = cloudReady && resumeReplays();
   if (resume && Object.hasOwn(hints, resume)) scope = resume;
-  return { open, remember, showCurrent, share, resume, close: () => dialog.close('watch'), isOpen: () => dialog.open || sharing.isOpen() };
+  // The list may have opened before it was known who is signed in.
+  function signedIn() {
+    if (dialog.open && local() && who !== lastPlayer()) select(scope);
+    who = lastPlayer();
+    sendStars(showSent);
+  }
+  return { open, signedIn, remember, showCurrent, share, resume, close: () => dialog.close('watch'), isOpen: () => dialog.open || sharing.isOpen() };
 }

@@ -203,6 +203,16 @@ test('a signed-in player shares a run with a short link', async ({ browser, page
   await expect(friend.getByRole('button', { name: 'Play this level' })).toBeVisible();
   await expect(friend.getByLabel('Level playfield')).toHaveAccessibleDescription(name);
   await friends.close();
+
+  // A star goes to the account by itself, for the player alone.
+  await share.getByRole('button', { name: 'Close' }).click();
+  const star = page.getByRole('button', { name: 'Star replay' });
+  await star.click();
+  await expect(star).toHaveAttribute('aria-pressed', 'true');
+  await page.goto('/replays?view=starred');
+  const starred = dialog(page, 'Replays').getByRole('listitem');
+  await expect(starred).toContainText(name);
+  await expect(starred).not.toContainText('Only in this browser', { timeout: 15_000 });
 });
 
 test('what a guest beat goes into their account and shows up on a new device', async ({ browser, page }) => {
