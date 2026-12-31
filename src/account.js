@@ -73,6 +73,12 @@ export async function openAccount() {
         },
       };
     },
+    // The drafts that later edits replaced, newest first. One that can't be read doesn't hide the others.
+    async earlier(page) {
+      const versions = await client.query(api.versions.list, { page });
+      return versions.flatMap(({ data, ...version }) => { try { return [{ ...version, level: unpackLevel(new Uint8Array(data)) }]; } catch { return []; } });
+    },
+    restoreEarlier: (page, id, revision) => client.mutation(api.versions.restore, { page, id, revision }),
     restorePublished: (page, revision) => client.mutation(maps.restorePublished, { page, revision }),
     remove: page => client.mutation(maps.remove, { page }),
     publish: details => client.mutation(maps.publish, details),

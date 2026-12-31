@@ -35,6 +35,7 @@ import { isOldCode } from './old-codes.js';
 import { canOpen, openFile, openText } from './open.js';
 import { api } from '../convex/_generated/api.js';
 import { mergeEdits, renameIds, renameKey, undoEdit } from './merge-edits.js';
+import { showEarlierVersions } from './earlier-versions.js';
 import { manageAccess } from './map-access.js';
 import { canEdit as canEditDraft, canShare, roles } from './roles.js';
 import { accountMenuOpen, followUser, lastPlayer, openAs, openSession, refreshProfile, signIn } from './session.js';
@@ -902,7 +903,7 @@ function refresh() {
   $('play-mode').setAttribute('aria-pressed', String(mode === 'play'));
   $('modes').hidden = standalone || !!replayReturn;
   $('open').disabled = fileBusy;
-  for (const id of ['duplicate-map', 'delete-map']) $(id).disabled = mode !== 'edit' || fileBusy;
+  for (const id of ['duplicate-map', 'earlier-versions', 'delete-map']) $(id).disabled = mode !== 'edit' || fileBusy;
   $('share').hidden = standalone || viewing || playing;
   showTopline();
   if (replayPage) document.body.classList.toggle('library', !location.hash && location.pathname === '/replays' && !recap && !playingReplayMap);
@@ -1618,7 +1619,7 @@ const accountNotebook = {
     syncPage();
     pages.splice(index, 1);
     if (!pages.length) pages.push(emptyAccountMap());
-    if (shown) { $('access-dialog').close(); publishDialog.close(); deleteDialog.close(); }
+    if (shown) { $('access-dialog').close(); $('versions-dialog').close(); publishDialog.close(); deleteDialog.close(); }
     if (shown) openPage(Math.min(index, pages.length - 1), page.cloud.placeholder ? 'Ready.' : `${page.level.name} is no longer in your account.`);
     else { if (index < pageIndex) pageIndex--; refresh(); }
   },
@@ -1804,6 +1805,7 @@ function refreshSharing() {
 
   const role = pageRole(page), shared = sharedWithMe(page.cloud?.id), owner = canShare(role);
   $('delete-map').hidden = !owner;
+  $('earlier-versions').hidden = !player || !owner || !page.cloud.revision;
   $('private-share').hidden = !player;
   $('role-summary').textContent = shared ? `${roles[role]} · Shared draft` : 'Invite people or add credits without publishing the draft.';
   $('share-players').hidden = !owner;
@@ -1879,6 +1881,15 @@ $('restore-published').addEventListener('click', () => {
     if (page !== activePage() || textOf(page) !== expected || page.cloud.text !== expected || page.cloud.revision !== revision + Number(text !== expected)) throw { data: 'The draft changed. Review it before restoring.' };
     await cloud.restorePublished(id, page.cloud.revision);
   }, 'Restored the last published version.');
+});
+$('earlier-versions').addEventListener('click', () => {
+  if (mode !== 'edit' || fileBusy || gesture) return;
+  const page = activePage();
+  showEarlierVersions(cloud, page.cloud.id, async () => {
+    await sync.flush();
+    if (textOf(page) !== page.cloud.text) throw { data: page.cloud.refusal ?? 'Your latest changes aren’t in your account yet. Try again once they’re saved.' };
+    return page.cloud.revision;
+  });
 });
 $('unpublish').addEventListener('click', () => changeSharing(() => cloud.unpublish(activePage().cloud.id), 'Unpublished. It’s off the Levels page, and its link no longer works.'));
 $('copy-map-link').addEventListener('click', async () => {

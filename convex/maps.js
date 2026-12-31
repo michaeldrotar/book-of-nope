@@ -8,6 +8,7 @@ import { unpackLevel } from '../src/format.js';
 import { findByAddress, newKey } from './addresses.js';
 import { removeReplay } from './replays.js';
 import { isSiteOwner } from './siteOwner.js';
+import { clearVersions, dropVersions, moveVersions, replaceDraft } from './versions.js';
 import { LIMITS, admit, findUsage, recount, sharedSaveDelay, track, usageOf } from './usage.js';
 
 const MAX_DATA = 512 * 1024;
@@ -73,14 +74,14 @@ async function roleOf(ctx, map, player) {
   return map.owner === player._id ? 'owner' : (await grantFor(ctx, map._id, player._id))?.role;
 }
 
-async function access(ctx, page, allowed) {
+export async function access(ctx, page, allowed) {
   const player = await currentPlayer(ctx), map = await findMap(ctx, page), role = await roleOf(ctx, map, player);
   if (!role) fail('That level isn’t in your account.');
   if (!allowed(role)) fail('You don’t have permission to do that.');
   return { map, role, player };
 }
 
-async function writableOwner(ctx, map) {
+export async function writableOwner(ctx, map) {
   if (!map.owner) fail('This level has no owner.');
   const owner = await ctx.db.get('players', map.owner);
   if (owner.blockedAt) fail('This level’s owner is blocked.');
@@ -178,11 +179,7 @@ export const save = mutation({
       if (beaten && !map.beaten) await ctx.db.patch('maps', map._id, { beaten });
       return { revision: map.revision, ...pace };
     }
-    const revision = map.revision + 1;
-    await ctx.db.patch('bodies', map.draft, { data });
-    await ctx.db.patch('maps', map._id, { title, print, revision, beaten, size });
-    await track(ctx, map.owner, { bytes: size - map.size });
-    return { revision, ...pace };
+    return { revision: await replaceDraft(ctx, map, { data, title, print, beaten }), ...pace };
   },
 });
 
@@ -225,9 +222,10 @@ async function eraseMap(ctx, map) {
   for (const grant of await grants(ctx, map._id).collect()) await ctx.db.delete('mapAccess', grant._id);
   await ctx.db.delete('bodies', map.draft);
   if (map.lastPublished) await ctx.db.delete('bodies', map.lastPublished.body);
+  const earlier = await dropVersions(ctx, map);
   await ctx.db.delete('maps', map._id);
   await clearTimes(ctx, map._id);
-  if (map.owner) await track(ctx, map.owner, { maps: -1, bytes: -map.size - (map.lastPublished?.size ?? 0) });
+  if (map.owner) await track(ctx, map.owner, { maps: -1, bytes: -map.size - (map.lastPublished?.size ?? 0), earlier: -earlier });
 }
 
 // A popular map can have more times than one mutation can remove.
@@ -292,12 +290,7 @@ export const restorePublished = mutation({
     if (map.print === previous.print) return;
     await admit(ctx, player, 'changes');
     await writableOwner(ctx, map);
-    const data = await bodyOf(ctx, previous.body);
-    await ctx.db.patch('bodies', map.draft, { data });
-    await ctx.db.patch('maps', map._id, {
-      title: previous.title, print: previous.print, size: data.byteLength, revision: revision + 1, beaten: true,
-    });
-    await track(ctx, map.owner, { bytes: data.byteLength - map.size });
+    await replaceDraft(ctx, map, { data: await bodyOf(ctx, previous.body), title: previous.title, print: previous.print, beaten: true }, true);
   },
 });
 
@@ -535,9 +528,10 @@ async function handOver(ctx, map, deleted = false) {
   await clearEditing(ctx, map._id, map.owner);
   // The main game holds only the site owner's own maps.
   await ctx.db.patch('maps', map._id, { owner, level: undefined, place: undefined });
-  await track(ctx, map.owner, { maps: -1, bytes: -bytes, published: -published });
+  const earlier = await (owner ? moveVersions(ctx, map, owner) : dropVersions(ctx, map));
+  await track(ctx, map.owner, { maps: -1, bytes: -bytes, published: -published, earlier: -earlier });
   if (overLimit) await recount(ctx, owner);
-  else if (owner) await track(ctx, owner, { maps: 1, bytes, published });
+  else if (owner) await track(ctx, owner, { maps: 1, bytes, published, earlier });
 }
 
 export const share = mutation({
@@ -585,6 +579,8 @@ export const accountDeleted = internalMutation({
     const player = await ctx.db.query('players').withIndex('by_token', q => q.eq('token', token)).unique();
     if (!player) return;
     if (!player.deletedAt) await ctx.db.patch('players', player._id, { deletedAt: Date.now(), name: undefined, key: undefined, linkedName: undefined });
+    // Earlier versions were theirs, even those of a level that goes to someone else. They can be large, so the rest waits until they are gone.
+    if (await clearVersions(ctx, player._id)) { await ctx.scheduler.runAfter(0, internal.maps.accountDeleted, { subject }); return; }
     const entries = await received(ctx, player._id).take(100);
     for (const entry of entries) {
       const map = await ctx.db.get('maps', entry.map);

@@ -86,6 +86,7 @@
         <label class="field">Music<select id="song" aria-label="Level music"></select></label>
         <div class="map-actions">
           <button id="duplicate-map">Duplicate</button>
+          <button id="earlier-versions" aria-haspopup="dialog" hidden>Earlier versions…</button>
           <button id="open" aria-haspopup="dialog">Open a link or file…</button>
           <a id="new-map" class="button" href="/editor?new=1">New level</a>
           <button id="delete-map" class="danger" aria-haspopup="dialog">Delete level…</button>
@@ -141,6 +142,13 @@
       <button type="button" id="unpublish" hidden>Unpublish</button>
       <button type="button" id="publish-page" class="primary" hidden></button>
     </form>
+  </dialog>
+  <dialog id="versions-dialog" aria-labelledby="versions-heading">
+    <h2 id="versions-heading">Earlier versions</h2>
+    <p>Restoring one replaces the draft for everyone. The public level stays as it is.</p>
+    <ul id="versions" class="versions"></ul>
+    <p id="versions-status" role="status"></p>
+    <form method="dialog" class="actions"><button>Done</button></form>
   </dialog>
   <dialog id="access-dialog" class="publish-dialog" aria-labelledby="access-heading">
     <h2 id="access-heading"></h2>

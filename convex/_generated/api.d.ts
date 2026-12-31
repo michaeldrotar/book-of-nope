@@ -21,6 +21,7 @@ import type * as replayUploads from "../replayUploads.js";
 import type * as replays from "../replays.js";
 import type * as siteOwner from "../siteOwner.js";
 import type * as usage from "../usage.js";
+import type * as versions from "../versions.js";
 
 import type {
   ApiFromModules,
@@ -42,6 +43,7 @@ declare const fullApi: ApiFromModules<{
   replays: typeof replays;
   siteOwner: typeof siteOwner;
   usage: typeof usage;
+  versions: typeof versions;
 }>;
 
 /**

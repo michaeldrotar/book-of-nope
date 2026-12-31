@@ -45,6 +45,8 @@ Levels start private. Choose a public player name to publish a level in the [gal
 
 Changing a published level leaves the published version up until the draft is beaten and published again. **Unpublish** takes the level out of the gallery and stops its link. Owners can choose **Share → Restore last published version** to replace the draft without changing what is public. The last publication stays available even after unpublishing. Publishing again replaces that snapshot.
 
+Owners can undo a bad edit with **Level → Earlier versions…** in the editor. The account keeps the draft that an edit replaces when it’s been ten minutes since the last one it kept, or when the edit takes out a quarter of the level or more. Restoring a version also keeps the draft it replaces. Each level has its ten newest earlier versions and the last one from each of three days before those. [convex/versions.js](convex/versions.js) decides what to keep. Earlier versions use only the room left in the account’s 20 MB, and the oldest make way when anything else needs it.
+
 ### Public names and leaderboards
 
 Choose or change your player name on [your page](http://127.0.0.1:4173/me), which opens from **Your levels** in the account menu. Names are unique regardless of case and can be up to 24 characters. You can also choose one when you first publish. **Public profile** shows what everyone else sees of you. On [Levels](http://127.0.0.1:4173/levels), start typing a name under **Find a player** to see matching profiles. A profile shows the current name and published levels and lists, newest first. It also links to public replays.
@@ -59,7 +61,7 @@ In the [editor](http://127.0.0.1:4173/editor), choose **Share**, then **Share wi
 | --- | --- |
 | Player | Play the draft and make a private copy. |
 | Editor | Also edit the original. |
-| Owner | Also manage access and credits, publish, unpublish, move the level to Trash and restore it. |
+| Owner | Also manage access and credits, publish, unpublish, restore an earlier version, move the level to Trash and restore it. |
 
 Choosing **Owner** gives the player full control immediately and lists published levels on their profile. Any owner can remove another owner. To transfer ownership, make the other player an owner, then change your own role or choose **Leave level**. The last owner can’t leave. One owner’s account holds the level and its storage costs. If they leave, another owner takes over.
 
@@ -111,7 +113,7 @@ Choose **Look inside** in the **⋯** menu of a published level to see how it wa
 
 An account holds up to 200 levels, 50 lists, 200 replays and 20 MB in all. It can make 120 changes a minute and 2,000 a day, check 10 replays a minute and 100 a day, and send 20 MB a day. [convex/usage.js](convex/usage.js) sets these limits and counts what each account holds. Anything that adds, replaces or removes something a player owns has to call `track` there. [convex/admin.js](convex/admin.js) answers the page.
 
-For account deletion, subscribe to [Clerk’s signed webhooks](https://clerk.com/docs/guides/development/webhooks/syncing) for `user.deleted` at the deployment’s Convex HTTP actions URL with the path `/clerk-events`. Set `CLERK_WEBHOOK_SIGNING_SECRET` in that deployment. When an account is deleted, its private levels, lists, replays, times and progress go with it. Remaining owners keep control of shared levels, editors and players keep levels that were shared with them, and public levels stay playable without their maker’s unpublished changes. Levels with no owners appear under **Abandoned levels** in [Admin](http://127.0.0.1:4173/admin), where private ones are identified only by level ID.
+For account deletion, subscribe to [Clerk’s signed webhooks](https://clerk.com/docs/guides/development/webhooks/syncing) for `user.deleted` at the deployment’s Convex HTTP actions URL with the path `/clerk-events`. Set `CLERK_WEBHOOK_SIGNING_SECRET` in that deployment. When an account is deleted, its private levels, earlier versions, lists, replays, times and progress go with it. Remaining owners keep control of shared levels, editors and players keep levels that were shared with them, and public levels stay playable without their maker’s unpublished changes. Levels with no owners appear under **Abandoned levels** in [Admin](http://127.0.0.1:4173/admin), where private ones are identified only by level ID.
 
 ### Recover one level from a backup
 

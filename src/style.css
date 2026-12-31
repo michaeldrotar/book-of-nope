@@ -303,6 +303,11 @@ body.playing .page-footer{grid-area:footer;width:100%;max-width:1040px;margin:0 
 .publish-dialog .field{margin-top:14px}
 .share-file{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
 .share-file p{margin:0}.share-file button{flex:none}
+.versions{margin:0;padding:0;list-style:none}
+.versions li{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.versions canvas{flex:none;width:112px;height:auto;border:1px solid var(--line)}
+.versions div{flex:1;min-width:0;overflow-wrap:anywhere}.versions strong{display:block}.versions small{color:var(--muted);font-size:14px}
+@media(max-width:640px){.versions canvas{width:76px}}
 #private-share{margin:10px 0 14px;padding:0 0 14px;border:0;border-bottom:1px solid var(--line)}
 #access-options{min-width:0;margin:0;padding:0;border:0}
 #access-options li select{width:auto;max-width:46%}

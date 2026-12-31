@@ -6,8 +6,8 @@ import schema from '../convex/schema.js';
 import { recordStroll, strollLevel } from '../e2e/stroll.js';
 import { packLevel } from '../src/format.js';
 
-const modules = Object.fromEntries(['_generated/api', 'admin', 'http', 'lists', 'maps', 'replays', 'replayUploads'].map(name => [`../convex/${name}.js`, () => import(`../convex/${name}.js`)]));
-const { admin, lists, maps, replays, replayUploads } = api;
+const modules = Object.fromEntries(['_generated/api', 'admin', 'http', 'lists', 'maps', 'replays', 'replayUploads', 'versions'].map(name => [`../convex/${name}.js`, () => import(`../convex/${name}.js`)]));
+const { admin, lists, maps, replays, replayUploads, versions } = api;
 const id = name => name.padEnd(10, '0'), paginationOpts = { numItems: 24, cursor: null };
 const refuses = (promise, message) => assert.rejects(promise, error => message.test(String(error.data?.later ?? error.data ?? error.message)));
 
@@ -57,7 +57,7 @@ test('counts keep up with every change', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { guest, owner, ada, save, publish, find } = setUp();
   await publish(ada, 'ada1', 'Ada'); await publish(ada, 'ada2', 'Ada'); await publish(ada, 'ada3', 'Ada');
-  await save(ada, 'ada1', 'A longer title than it had'); await save(ada, 'ada4');
+  await save(ada, 'ada1', 'A longer title than it had'); await save(ada, 'ada3', 'Changed'); await save(ada, 'ada4');
   await ada.mutation(maps.unpublish, { page: id('ada2') }); await ada.mutation(maps.unpublish, { page: id('ada2') });
   await ada.mutation(maps.remove, { page: id('ada3') });
   const [kept, gone] = [await ada.mutation(lists.create, { name: 'Kept', page: id('ada1') }), await ada.mutation(lists.create, { name: 'Gone', page: id('ada1') })];
@@ -160,6 +160,20 @@ test('an account can only save so much, and so fast', async t => {
   assert.deepEqual([fullest.address, fullest.near], [(await find(fullest.address)).address, ['bytes']]);
 });
 
+test('earlier versions give way to everything else in a full account, oldest first', async () => {
+  const { guest, owner, ada, save } = setUp();
+  const kept = async name => (await ada.query(versions.list, { page: id(name) })).length;
+  const stored = () => guest.run(async ctx => (await ctx.db.query('bodies').collect()).reduce((sum, { data }) => sum + data.byteLength, 0));
+  for (const name of ['ada1', 'ada2']) { await save(ada, name); await save(ada, name, 'Changed'); }
+  assert.deepEqual([await kept('ada1'), await kept('ada2')], [1, 1]);
+  assert.equal((await owner.query(admin.overview)).totals.bytes, await stored(), 'they count as storage');
+
+  const fill = left => guest.run(async ctx => { const usage = await ctx.db.query('usage').first(); await ctx.db.patch('usage', usage._id, { bytes: 20 * 1024 * 1024 - usage.earlier - left }); });
+  await fill(0);
+  await save(ada, 'ada3');
+  assert.deepEqual([await kept('ada1'), await kept('ada2')], [0, 1]);
+});
+
 test('counting everyone fills in accounts from before there were counts', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { guest, owner, ada, ben, save } = setUp();
@@ -180,7 +194,7 @@ test('deleting an account deletes what was private to it, and leaves shared and 
   await save(ada, 'public', 'Not published yet');
   await save(ada, 'private', 'Private title');
   await save(ada, 'trash'); await ada.mutation(maps.remove, { page: id('trash') });
-  await save(ada, 'team');
+  await save(ada, 'team', 'Taken out of the team page'); await save(ada, 'team');
   await publish(ben, 'ben1', 'Ben');
   await ada.mutation(lists.create, { name: 'A list' });
   const replay = await ada.action(replayUploads.upload, { data: (await recordStroll(strollLevel('One'))).buffer });
@@ -211,7 +225,7 @@ test('deleting an account deletes what was private to it, and leaves shared and 
   await guest.run(async ctx => {
     const all = async table => ctx.db.query(table).collect(), kept = new Set((await all('maps')).flatMap(({ draft, live }) => [draft, live?.body]));
     assert.deepEqual((await all('players')).map(({ name }) => name), ['Ben']);
-    assert.deepEqual([await all('times'), await all('lists'), await all('replays')], [[], [], []]);
+    assert.deepEqual([await all('times'), await all('lists'), await all('replays'), await all('versions')], [[], [], [], []]);
     assert.deepEqual((await all('bodies')).filter(({ _id }) => !kept.has(_id)), [], 'no level is left without a map');
     assert.doesNotMatch(JSON.stringify(await all('maps')), /Not published yet|Private title/);
   });
