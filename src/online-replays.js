@@ -6,7 +6,8 @@ import { noConnection } from './connection.js';
 import { decodeReplay, decodeReplayLink } from './replay-format.js';
 import { lastPlayer, openAs, openSession } from './session.js';
 
-// Opens a link. `page` is the published map it was played on, and `link` is a short link to it.
+// Opens a link. `page` is the published map it was played on, and `link` is a short link to it. `winner` comes with a run from a leaderboard, which has
+// only the winning try.
 export async function openReplayText(text) {
   const id = text.match(/\/replays\/(\w+)/)?.[1];
   if (!id) return decodeReplayLink(text);
@@ -14,7 +15,7 @@ export async function openReplayText(text) {
     throw Object.assign(new Error(noConnection('Try again once you’re connected.')), { connection: true });
   });
   if (!found) throw new Error('That replay isn’t here.');
-  return { ...await decodeReplay(found.data), page: found.page, link: replayAddress(id) };
+  return { ...await decodeReplay(found.data), page: found.page, link: replayAddress(id), winner: found.winner };
 }
 
 async function loadReplay(replay) {

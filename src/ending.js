@@ -16,12 +16,14 @@ export function planEnding(runs, { quiet = false, stamped = !quiet } = {}) {
 }
 
 export function drawEnding(ctx, level, plan, time, { layout, game, stage, still = false, view, actions = [], focused, circle = 0, draw = drawPage }) {
-  const { runs, intro, replayEnd, bound } = plan, replaying = time >= intro;
+  const { runs, intro, replayEnd, bound, winner } = plan, replaying = time >= intro;
   draw(ctx, level, {
     mode: 'play', game, view, recap: replaying ? replayFrame(runs, time - intro, plan) : null,
     ...(!replaying && { stage, leaving: time }),
     animationTime: still ? 0 : Math.max(0, time - intro),
     ending: { layout, stamp: progress(time, 0, intro), staple: runs.length > 1 ? progress(time, replayEnd, bound) : 0,
-      actions, focused, circle, tries: runs.length },
+      actions, focused, circle,
+      // A leaderboard has only the winning try, and doesn't say how many came before it.
+      tries: winner === undefined ? runs.length : null },
   });
 }

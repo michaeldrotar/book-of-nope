@@ -115,10 +115,10 @@ test('a guest follows the steps to publish a map and replaces it with a new vers
   await own.keyboard.down('ArrowRight');
   await expect(own.locator('#ending-actions')).toBeVisible();
   await own.keyboard.up('ArrowRight');
-  await own.getByRole('button', { name: 'Leaderboard' }).click();
-  const board = dialog(own, 'Leaderboard');
-  await board.getByRole('button', { name: /^Post / }).click();
-  await expect(board.getByRole('link', { name: `Maker ${id}` })).toBeVisible({ timeout: 15_000 });
+  const placing = own.locator('#placing');
+  await expect(placing).toContainText('You’re the fastest', { timeout: 15_000 });
+  await placing.getByRole('button', { name: 'Leaderboard' }).click();
+  await expect(dialog(own, 'Leaderboard').getByRole('link', { name: `Maker ${id}`, exact: true })).toBeVisible();
   await own.close();
 
   // Another device gets the map and that it was beaten. The map's own address in the editor opens it to edit, once its maker signs in.

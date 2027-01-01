@@ -38,6 +38,11 @@ test('a referrer tells where someone came from and nothing more', () => {
   assert.deepEqual(from('$direct'), ['direct', '$direct']);
 });
 
+test('a level chosen from a sorted list says how it was sorted, and not which level it is', () => {
+  const { sort, period, place, ...rest } = clean('/levels?sort=hardest', { sort: 'hardest', period: 'week', place: 3, title: 'Ada’s maze' });
+  assert.deepEqual([sort, period, place, rest.title], ['hardest', 'week', 3, undefined]);
+});
+
 test('anything that is not on the list is dropped', () => {
   const event = cleanEvent({ event: 'shared', $set_once: { $initial_current_url: `${SITE}/#secret` },
     properties: { $current_url: SITE, $referrer: '$direct', title: 'Ada’s maze', email: 'ada@example.com', $initial_referrer: 'x', utm_source: 'newsletter', utm_campaign: 'ada@example.com', what: 'map link' } });

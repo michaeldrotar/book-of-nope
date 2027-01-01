@@ -85,6 +85,25 @@ async function openGame() {
   await show();
 }
 
+// What players reported, which shows only when there is something. Unpublishing a level also closes its reports.
+async function openReports(owner) {
+  const server = await openAs(api.reports);
+  const link = person => person ? make('a', { href: `/admin?player=${person.address}` }, person.name ?? `no name yet (${person.address})`) : 'a deleted account';
+  async function show() {
+    const levels = await server.ask('open');
+    $('reported').hidden = !levels.length;
+    $('reports').replaceChildren(...levels.map(({ page, address, title, maker, inGame, reports }) => {
+      const unpublish = makeButton('Unpublish', async () => {
+        if (await confirm({ heading: `Unpublish ${title}?`, text: 'It goes back to being a private level. Unless you block them, its maker can publish it again.', yes: 'Unpublish' })) change(() => owner.change('takeDown', { kind: 'map', address }), `${title} is gone from the site.`, show);
+      }, { ariaLabel: `Unpublish ${title}`, className: 'danger', disabled: inGame, title: inGame ? 'Take it out of the main game first.' : '' });
+      const keep = makeButton('It’s fine', () => change(() => server.change('dismiss', { page }), `The reports of ${title} are closed.`, show), { ariaLabel: `${title} is fine` });
+      return make('li', {}, make('a', { href: mapLink(address) }, title), make('span', {}, 'by ', link(maker)), make('div', { className: 'end' }, keep, unpublish),
+        make('ul', {}, ...reports.map(({ at, reason, by }) => make('li', {}, `“${reason}”`, make('span', {}, link(by), ` · ${day(at)}`)))));
+    }));
+  }
+  await show();
+}
+
 async function openSite(owner) {
   async function show() {
     const { totals, paused, abandoned = [] } = await owner.ask('overview');
@@ -106,7 +125,7 @@ async function openSite(owner) {
       change(() => owner.change('pause', { paused: !paused }), paused ? 'Saving is on again.' : 'Saving is paused.', show);
     };
   }
-  await Promise.all([show(), openGame()]);
+  await Promise.all([show(), openReports(owner), openGame()]);
   $('site').hidden = $('links').hidden = false;
   status.textContent = '';
 

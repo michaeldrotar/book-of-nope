@@ -25,3 +25,6 @@ export async function keepTrying(act, onTrouble = () => {}) {
     await pause(time);
   }
 }
+// For inside `keepTrying`: what the database turns down for now, like too much in a minute, ends the trying as well, so the player decides when to ask again. `later` tells it
+// apart from a refusal for good.
+export const refusalEnds = answer => answer.catch(error => { throw error?.data?.later ? { data: error.data.later, later: true } : error; });

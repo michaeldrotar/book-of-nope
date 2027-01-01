@@ -38,6 +38,9 @@ export async function loadGallery(cursor = null, player) {
   return { name: result.name, address: result.address, ...openPage(result) };
 }
 
+// The levels in order of how much they get played, in one go. `by` is `players`, `tries`, `wins` or `hardest`, and `period` is `week` or `all`.
+export const loadSorted = async (by, period) => openPage({ page: await read.query(api.tallies.sorted, { by, period }), isDone: true });
+
 export const searchMaps = async text => openPage({ page: await read.query(api.maps.search, { text }), isDone: true }).items;
 
 // One screenful of a listing, and the cursor of the next one.

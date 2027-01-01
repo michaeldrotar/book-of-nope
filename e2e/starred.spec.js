@@ -15,6 +15,7 @@ const answers = {
   'maps:me': () => ({ name: null, address: null, key: null, joinedAt: null, siteOwner: false }),
   'replayShares:browse': () => screenful([]),
   'progress:mine': () => [], 'progress:add': () => null,
+  'maps:myProfile': () => null, 'replays:standing': () => null,
   'replays:starred': (args, user) => as(user).query(api.replays.starred, args),
   'replays:star': (args, user) => as(user).mutation(api.replays.star, args),
   'replays:unstar': (args, user) => as(user).mutation(api.replays.unstar, args),

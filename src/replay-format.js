@@ -11,7 +11,7 @@ const REPLAY_LINK = /#replay=|\/replays#/;
 export const REPLAY_EXTENSION = '.moe-replay';
 export const MAX_REPLAY_FILE = 2 * 1024 * 1024;
 const MAX_REPLAY_DATA = 12 * 1024 * 1024;
-const MAX_ATTEMPTS = 1024;
+export const MAX_ATTEMPTS = 1024;
 const MAX_TICKS = 60 * 60 / STEP;
 const START_TICKS = 6;
 const KEY_STATES = 6;

@@ -21,7 +21,7 @@ const list = { address: LIST, name: 'Short walks', note: '', maker: 'Ben', maker
 const answers = {
   'game:levels': () => levels, 'game:level': () => ({ setUp: true, data }),
   'maps:gallery': () => screenful(maps), 'maps:shared': ({ page }) => maps.find(map => map.address === page) ?? null,
-  'maps:me': () => ({ name: null, address: null, key: null, joinedAt: null, siteOwner: false }),
+  'maps:me': () => ({ name: null, address: null, key: null, joinedAt: null, siteOwner: false }), 'maps:myProfile': () => null, 'tallies:count': () => null, 'replays:standing': () => null,
   'lists:shared': () => ({ ...list, ...screenful(maps) }), 'lists:own': () => null,
   'lists:step': ({ map: address }) => ({ ...list, next: maps[maps.findIndex(map => map.address === address) + 1]?.address ?? null }),
   'progress:mine': (args, user) => as(user).query(api.progress.mine, args),

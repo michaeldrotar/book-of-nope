@@ -10,7 +10,7 @@ const ben = { ...none, id: 'ben', address: 'M9TQ2CH', name: null, maps: 190, byt
 const site = standIn(test, {
   'maps:me': () => ({ name: 'Owner', address: 'P9TQ2CH-owner', key: 'P9TQ2CH', joinedAt: joined, siteOwner: true }),
   'game:manage': () => ({ levels: [], others: [], most: 50 }),
-  'maps:myProfile': () => null,
+  'maps:myProfile': () => null, 'reports:open': () => [],
   'admin:overview': () => ({ totals: { ...none, players: 2, blocked: 0, near: 1, maps: 193, published: 1, bytes: 9000 }, limits: LIMITS, paused,
     abandoned: [{ page: 'private123', trashed: false }, { page: 'public1234', address: 'DDDDDDD-hill', title: 'Hill' }] }),
   'admin:pause': change => { ({ paused } = change); return null; },
@@ -89,7 +89,7 @@ for (const [who, user] of [['a guest', null], ['another player', { id: 'user_ada
   await expect(page.locator('body')).toHaveText(/^The page could not be found\s+NOT_FOUND$/);
   await expect(page).toHaveTitle('');
   await page.goto(`${live}/play/paperweight`);
-  await expect(page.getByText('Ink blots')).toBeVisible();
+  await expect(page.getByText('Splats:')).toBeVisible();
   await page.waitForLoadState('networkidle');
   await expect(page.getByRole('button', { name: 'Level tools' })).toHaveCount(0);
 });

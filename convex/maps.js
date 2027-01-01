@@ -6,7 +6,7 @@ import { addressFor } from '../src/addresses.js';
 import { canEdit, canShare } from '../src/roles.js';
 import { unpackLevel } from '../src/format.js';
 import { findByAddress, newKey } from './addresses.js';
-import { removeReplay } from './replays.js';
+import { removeReplay, removeRun } from './replays.js';
 import { isSiteOwner } from './siteOwner.js';
 import { clearVersions, dropVersions, moveVersions, replaceDraft } from './versions.js';
 import { LIMITS, admit, findUsage, recount, sharedSaveDelay, track, usageOf } from './usage.js';
@@ -69,7 +69,7 @@ const grants = (ctx, map) => ctx.db.query('mapAccess').withIndex('by_map_player'
 const received = (ctx, player) => ctx.db.query('mapAccess').withIndex('by_player', q => q.eq('player', player));
 const grantFor = (ctx, map, player) => ctx.db.query('mapAccess').withIndex('by_map_player', q => q.eq('map', map).eq('player', player)).unique();
 
-async function roleOf(ctx, map, player) {
+export async function roleOf(ctx, map, player) {
   if (!map || map.trashedAt || !player?._id) return null;
   return map.owner === player._id ? 'owner' : (await grantFor(ctx, map._id, player._id))?.role;
 }
@@ -224,15 +224,25 @@ async function eraseMap(ctx, map) {
   if (map.lastPublished) await ctx.db.delete('bodies', map.lastPublished.body);
   const earlier = await dropVersions(ctx, map);
   await ctx.db.delete('maps', map._id);
+  await clearReports(ctx, map._id);
+  for (const tally of await ctx.db.query('tallies').withIndex('by_map', q => q.eq('map', map._id)).collect()) await ctx.db.delete('tallies', tally._id);
   await clearTimes(ctx, map._id);
   if (map.owner) await track(ctx, map.owner, { maps: -1, bytes: -map.size - (map.lastPublished?.size ?? 0), earlier: -earlier });
 }
 
-// A popular map can have more times than one mutation can remove.
+export async function clearReports(ctx, map) {
+  for (const report of await ctx.db.query('reports').withIndex('by_map_player', q => q.eq('map', map)).collect()) await ctx.db.delete('reports', report._id);
+}
+
+// A popular map can have more times and runs than one mutation can remove.
 async function clearTimes(ctx, board) {
   const times = await ctx.db.query('times').withIndex('by_time', q => q.eq('board', board)).take(500);
   for (const time of times) await ctx.db.delete('times', time._id);
-  if (times.length === 500) await ctx.scheduler.runAfter(0, internal.maps.clearMoreTimes, { board });
+  const plays = await ctx.db.query('plays').withIndex('by_map', q => q.eq('map', board)).take(500);
+  for (const { _id } of plays) await ctx.db.delete('plays', _id);
+  const runs = await ctx.db.query('runs').withIndex('by_board', q => q.eq('board', board)).take(100);
+  for (const run of runs) await removeRun(ctx, run);
+  if ([times, plays].some(({ length }) => length === 500) || runs.length === 100) await ctx.scheduler.runAfter(0, internal.maps.clearMoreTimes, { board });
 }
 export const clearMoreTimes = internalMutation({
   args: { board: v.id('maps') },
@@ -594,10 +604,16 @@ export const accountDeleted = internalMutation({
     for (const { _id } of lists) await ctx.db.delete('lists', _id);
     const times = await ctx.db.query('times').withIndex('by_player', q => q.eq('player', player._id)).take(100);
     for (const { _id } of times) await ctx.db.delete('times', _id);
+    const runs = await ctx.db.query('runs').withIndex('by_owner', q => q.eq('owner', player._id)).take(100);
+    for (const run of runs) await removeRun(ctx, run);
+    const plays = await ctx.db.query('plays').withIndex('by_player', q => q.eq('player', player._id)).take(100);
+    for (const { _id } of plays) await ctx.db.delete('plays', _id);
+    const reports = await ctx.db.query('reports').withIndex('by_player', q => q.eq('player', player._id)).take(100);
+    for (const { _id } of reports) await ctx.db.delete('reports', _id);
     const shares = await ctx.db.query('replayShares').withIndex('by_recipient', q => q.eq('recipient', player._id)).take(100);
     for (const { _id } of shares) await ctx.db.delete('replayShares', _id);
     for (const { _id } of await ctx.db.query('progress').withIndex('by_player_list', q => q.eq('player', player._id)).collect()) await ctx.db.delete('progress', _id);
-    if (maps.length === 10 || replays.length === 10 || [entries, times, shares].some(({ length }) => length === 100)) {
+    if (maps.length === 10 || replays.length === 10 || [entries, times, runs, plays, reports, shares].some(({ length }) => length === 100)) {
       await ctx.scheduler.runAfter(0, internal.maps.accountDeleted, { subject });
       return;
     }

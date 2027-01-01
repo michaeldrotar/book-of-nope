@@ -32,20 +32,24 @@ canvas{display:block;width:100%}
 .tabs>*:focus-visible{outline-offset:-3px}
 .tabs>:is([aria-current],[aria-pressed=true]){color:var(--ink)}
 .tabs>:is([aria-current],[aria-pressed=true])::after{content:"";position:absolute;inset:auto 12px 2px;height:3px;border-radius:60% 40% 50% 50%;background:var(--red);rotate:-.8deg}
+/* Which time the sorted levels go by. */
+#periods{margin-top:calc(var(--rule)*-.5);margin-bottom:calc(var(--rule)*.5);border:0}
+#periods a{font-size:22px}
 
 /* Cards of maps and lists. */
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,264px),1fr));gap:var(--rule) 26px;list-style:none}
-.card{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:start;column-gap:4px;min-width:0}
+.card{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-content:start;min-width:0}
 .card>.picture{grid-column:1/-1;display:block;border-radius:2px;color:var(--ink);text-decoration:none}
 .card canvas{aspect-ratio:16/9;object-fit:contain}
 .card .sheet{transition:translate .12s,box-shadow .12s}
 .card>.picture:hover .sheet{translate:-1px -2px;box-shadow:5px 7px 0 #c6baa3}
-.card .text{min-width:0;padding-top:10px}
+.card .text{min-width:0;padding:10px 4px 0 0}
 .card strong{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;font-size:30px;line-height:1.08;overflow-wrap:anywhere}
 .card strong a{color:inherit;text-decoration:none}.card strong a:hover{text-decoration:underline}
 .card .line{display:block;margin-top:1px;color:#4c5a6b;font-size:23px;line-height:1.12;overflow-wrap:anywhere}
 .card .line a{color:var(--blue);text-decoration:none}.card .line a:hover{text-decoration:underline}
-.card>.more-button{width:40px;height:40px;min-height:40px;margin:5px -8px 0 0;padding:0;border:0;background:none;color:var(--muted)}
+.card>.more-button{width:40px;height:40px;min-height:40px;margin:5px 0 0;padding:0;border:0;background:none;color:var(--muted)}
+.card>.more-button:last-of-type{margin-right:-8px}
 .card>.more-button:hover{background:var(--well);color:var(--ink)}
 .badge{position:absolute;top:10px;left:10px;display:inline-flex;align-items:center;gap:5px;min-height:28px;padding:0 10px 2px;border:1px solid var(--line-strong);border-radius:var(--wobble);background:var(--field);color:var(--ink);font:700 20px/1 var(--hand);rotate:-1.5deg}
 .badge.good{color:var(--green)}.badge.live{color:var(--blue)}
@@ -116,6 +120,7 @@ canvas{display:block;width:100%}
 
 @media(max-width:860px){.editor{grid-template-columns:minmax(0,1fr)}.hero{grid-template:"name" auto "line" auto "actions" auto "note" auto "show" auto/minmax(0,1fr)}.hero .actions{margin-top:calc(var(--rule)*2)}}
 @media(max-width:640px){
+  #sorts{flex-wrap:wrap}#sorts>*{padding:0 9px}#sorts>*::after{inset-inline:7px}
   main{padding-top:20px}
   h1{font-size:52px}
   .hero h1{font-size:15vw;line-height:calc(var(--rule)*2)}
