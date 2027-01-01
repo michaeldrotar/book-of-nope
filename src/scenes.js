@@ -4,7 +4,7 @@ import { drawPage, endingLayout } from './draw.js';
 import { drawEnding, planEnding } from './ending.js';
 import { STEP, playOn, startGame, stepGame } from './engine.js';
 import { TYPES, emptyLevel, paintObject, paintTrigger } from './level.js';
-import { pressedKeys } from './replay.js';
+import { inkOf, pressedKeys } from './replay.js';
 import { beforeStep, openStage, watchStep } from './stage.js';
 
 const LEAD_IN = .5, TEAR_AFTER = .7, SPLAT_HOLD = 1.3, ENDING_HOLD = 4;
@@ -87,7 +87,8 @@ export function lightTable({ level, runs }) {
     view,
     get at() { return Math.min(1, time / plan.total); },
     seek(at) { time = at * plan.total; },
-    poster() { time = plan.total; still = true; },
+    // It is drawn only once, so it can't wait for its ink.
+    poster() { time = plan.total; still = true; for (const run of runs) inkOf(run, level); },
     advance(elapsed) {
       still = false; time += elapsed;
       if (time < plan.total + ENDING_HOLD) return false;

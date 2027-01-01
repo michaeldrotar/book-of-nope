@@ -95,9 +95,22 @@ test('he bursts over the page and everything near him', () => {
   assert.ok([PAGE, null, spike.id].every(on => splats.includes(on)) && !splats.includes(far.id));
 });
 
+// The marks on the page itself after he left it, and how long after.
+const leftBehind = (run, level) => inkOf(run, level).stains.filter(({ on, made }) => on === PAGE && made >= run.duration).map(({ x, y, made }) => ({ x, y, since: made - run.duration }));
+test('off the page he is out of sight for a moment, and then splashes back from there', () => {
+  const level = yard(), [layer] = level.layers, fell = leftBehind(rerunAttempt(level, [[RIGHT, 300]], 0), level);
+  assert.ok(fell.length > 15 && fell.every(({ since }) => since > .2) && fell.some(({ y }) => y < 10), 'up from below');
+  for (let x = 0; x < 20; x++) paintObject(level, layer.id, TYPES.BLOCK, x, 11);
+  const aside = leftBehind(rerunAttempt(level, [[RIGHT, 300]], 0), level);
+  assert.ok(aside.length > 15 && aside.every(({ x, since }) => x > 13 && since > .2) && aside.some(({ x }) => x < 18), 'in from the side');
+  // The older rules lose him while he can still be seen, so he bursts right there.
+  level.rules = 1;
+  assert.ok(leftBehind(rerunAttempt(level, [[RIGHT, 300]], 0), level).some(({ x }) => x > 18));
+});
+
 test('an old replay without the pressed keys still shows where he burst', () => {
-  const level = yard(), { inputs, ...run } = rerunAttempt(level, [[LEFT, 20], [RIGHT, 300]], 0);
-  assert.ok(inputs && inkOf(run, level).stains.some(({ on, splat, made }) => on === PAGE && splat !== undefined && Math.abs(made - run.duration) < .01));
+  const level = yard(); paintObject(level, level.layers[0].id, TYPES.SPIKE_UP, 5, 10);
+  for (const keys of [[[LEFT, 300]], [[RIGHT, 300]]]) { const { inputs, ...run } = rerunAttempt(level, keys, 0); assert.ok(inputs && run.outcome === 'dead' && leftBehind(run, level).length); }
 });
 
 test('a replay has the ink of the game', () => {
@@ -112,8 +125,9 @@ test('a replay has the ink of the game', () => {
 });
 
 test('he bursts once, however long the page plays on after it', () => {
-  const game = startGame(yard()), stage = openStage(game);
-  for (let i = 0; i < 400; i++) { const before = beforeStep(game), input = { right: true }; stepGame(game, input); watchStep(stage, game, before, input); }
+  const level = yard(); paintObject(level, level.layers[0].id, TYPES.SPIKE_UP, 5, 10);
+  const game = startGame(level), stage = openStage(game);
+  for (let i = 0; i < 400; i++) { const before = beforeStep(game), input = { left: true }; stepGame(game, input); watchStep(stage, game, before, input); }
   assert.equal(game.status, 'dead');
   assert.equal(stage.ink.stains.filter(({ on, splat }) => on === PAGE && splat !== undefined).length, 1);
 });

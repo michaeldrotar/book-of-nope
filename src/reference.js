@@ -32,11 +32,11 @@ for (const [name, [title, length, pose]] of Object.entries(PLAYS)) addPose($('pl
 // ---------- moments ----------
 const M = MOMENTS;
 for (const [place, moments] of [
-  ['move-shows', [M.climb, M.hole, M.wall, M.spring, M.falls, M.spikes, M.sawFlies, M.sawStill, M.watches]],
+  ['move-shows', [M.climb, M.hole, M.wall, M.spring, M.spikes, M.sawFlies, M.sawStill, M.watches]],
   ['rule-shows', [M.above, M.low, M.bounce, M.step]],
   ['touch-shows', [M.sawSide, M.spikeSide, M.sawCorner, M.roundSaw, M.roundTwo]],
   ['paper-shows', [M.tears, M.under, M.crushes]],
-  ['ink-shows', [M.drips, M.spikes, M.onTop, M.hanging, M.stains, M.squeezed, M.flattened]],
+  ['ink-shows', [M.drips, M.spikes, M.onTop, M.hanging, M.stains, M.squeezed, M.flattened, M.falls]],
 ]) showMoments($(place), moments.map(({ note, ...moment }) => ['move-shows', 'touch-shows'].includes(place) ? moment : { ...moment, note }));
 showMoments($('way-shows'), [M.comesAt, M.standsOn], { columns: SLIDE_OR_LIFT });
 showMoments($('dark-shows'), [M.dark], { columns: DARK, heading: null });
