@@ -2,6 +2,7 @@
 import { sharedKey } from 'stubworks/keys';
 import { BUTTON, buttonsOf } from 'stubworks/pad';
 import { openChoice } from './choice.js';
+import { $, make } from './elements.js';
 import { attachMenu, moveFocus } from './menu.js';
 
 const full = openChoice('full-frame-rate', 'Full frame rate', 'Smoother on screens faster than 60&nbsp;Hz. Uses more battery.');
@@ -14,14 +15,12 @@ export const turned = pad => pad.repeats ? null : pad.moved;
 // Puts a settings button at the end of the header, where the map and the levels both have it. `way` gives the menu item that
 // leaves what is being played, if anything is. Returns the button, its menu and `steer`, which a controller works the open menu with.
 export function addSettings(way = () => null) {
-  const box = document.createElement('div'), rows = [full.row(), limit.row()];
-  box.className = 'settings';
-  box.innerHTML = '<button type="button" class="quiet" aria-label="Settings"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.2 11 7M17 7l3.6.2M3.4 16.8l3.7.2M13 17l7.5-.3"/><circle cx="14" cy="7" r="2.8"/><circle cx="10" cy="17" r="2.8"/></svg></button>';
-  document.getElementById('site-menu').before(box);
+  const rows = [full.row(), limit.row()], box = make('div', { className: 'settings', innerHTML: '<button type="button" class="quiet" aria-label="Settings"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.2 11 7M17 7l3.6.2M3.4 16.8l3.7.2M13 17l7.5-.3"/><circle cx="14" cy="7" r="2.8"/><circle cx="10" cy="17" r="2.8"/></svg></button>' });
+  $('site-menu').before(box);
   const opener = box.firstElementChild;
   const menu = attachMenu(opener, () => { const leave = way(); return [...rows, ...(leave ? [null, leave] : [])]; });
   // Takes the keys without choosing anything, so that a press meant for the game does nothing.
-  menu.tabIndex = -1; menu.autofocus = true; menu.setAttribute('role', 'group'); menu.setAttribute('aria-label', 'Settings');
+  Object.assign(menu, { tabIndex: -1, autofocus: true, role: 'group', ariaLabel: 'Settings' });
   // Gives the keys back to the game.
   menu.addEventListener('toggle', event => { if (event.newState !== 'open') opener.blur(); });
   // The press of Escape that opened it doesn't close it by being held.

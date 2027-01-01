@@ -1,5 +1,6 @@
 import { ConvexHttpClient } from 'convex/browser';
 import { api } from '../convex/_generated/api.js';
+import { make } from './elements.js';
 import { unpackLevel } from './format.js';
 
 // What to tell the player when a request fails. The database's own refusals say why.
@@ -60,10 +61,7 @@ export function showMapPeople(place, { owners, maker, makerAddress, credits }) {
     place.append(label);
     people.forEach(({ name, address }, index) => {
       if (index) place.append(', ');
-      const link = document.createElement('a');
-      link.textContent = name;
-      if (address) link.href = playerLink(address);
-      place.append(link);
+      place.append(make('a', address ? { href: playerLink(address) } : {}, name));
     });
   }
   show('by ', owners ?? (maker && [{ name: maker, address: makerAddress }]));

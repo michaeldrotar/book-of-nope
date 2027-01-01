@@ -11,7 +11,6 @@ import { SAW_REST, THING, drawDrops, drawHoles, drawSoaked, dyed, inkOn, looseIn
 import { hash } from './hash.js';
 import { FIRST_WAIT, doorway, flexed, mood, popAge, recoil, sinceBounce, sinceLanding, sprung } from './stage.js';
 import { SPINS } from './splatter.js';
-import { spikeTriangles } from './terrain.js';
 import { attemptInks } from './themes.js';
 
 const TAU = Math.PI * 2, STILL = { x: 0, y: 0 };

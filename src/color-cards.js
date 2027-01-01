@@ -1,9 +1,9 @@
 // A picture of the same small level in every set of colors.
 import { drawPicture } from './cards.js';
+import { make } from './elements.js';
 import { starterLevel } from './starters.js';
 import { THEMES } from './themes.js';
 
-const make = (tag, properties, ...children) => { const node = Object.assign(document.createElement(tag), properties); node.append(...children); return node; };
 // `without` leaves some out.
 export async function showColors(place, { extra = () => [], without = [] } = {}) {
   await document.fonts.load('700 40px Caveat').catch(() => {});

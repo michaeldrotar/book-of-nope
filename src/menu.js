@@ -1,5 +1,6 @@
 // Menus that open from a button, and the short note that says what one of their items did.
-const make = (tag, properties) => Object.assign(document.createElement(tag), properties);
+import { make } from './elements.js';
+
 let count = 0;
 
 function place(menu, button) {
@@ -37,7 +38,7 @@ export function attachMenu(button, items) {
 }
 // Goes to the next or the previous entry of a menu, and around at the ends.
 export function moveFocus(menu, down) {
-  const entries = [...menu.querySelectorAll('a, button, input')], at = entries.indexOf(document.activeElement);
+  const entries = [...menu.querySelectorAll(':is(a, button, input):not(:disabled)')], at = entries.indexOf(document.activeElement);
   entries.at(down ? (at + 1) % entries.length : Math.max(at, 0) - 1)?.focus();
 }
 

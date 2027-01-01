@@ -4,6 +4,7 @@ import './play.css';
 import { sharedKey } from 'stubworks/keys';
 import { openLoop } from 'stubworks/loop';
 import { BUTTON, buttonsOf, openPads } from 'stubworks/pad';
+import { $, make } from './elements.js';
 import { STEP } from './engine.js';
 import { loadMainGame } from './main-game.js';
 import { followProgress, moveTo, readProgress, saveProgress } from './progress.js';
@@ -13,7 +14,6 @@ import { showSite } from './site.js';
 import { UNLOCK_TIME, drawWorld } from './world-art.js';
 import { layoutWorld, middle, nextStop, openStops, standAt, zonesFor } from './world.js';
 
-const $ = id => document.getElementById(id);
 const canvas = $('world'), ctx = canvas.getContext('2d'), stage = $('stage'), play = $('play-level');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const MIN_CELL = 26, MAX_CELL = 48, DRAG = 8;
@@ -24,7 +24,7 @@ const BUTTONS = [[BUTTON.leftShoulder, 'first'], [BUTTON.rightShoulder, 'last']]
 
 showSite();
 const settings = addSettings(), inSettings = () => settings.menu.matches(':popover-open');
-settings.opener.setAttribute('aria-keyshortcuts', 'Escape');
+settings.opener.ariaKeyShortcuts = 'Escape';
 // Esc and Start open the settings unless something else is open.
 const settingsClear = () => !accountMenuOpen() && !document.querySelector('dialog[open], .cl-modalBackdrop, :popover-open');
 
@@ -41,13 +41,13 @@ let progress, whose, open, at, blob, clock = 0, owed = 0, dirty = true, view = {
 let run = null, reveal = null, shake = null, wanted = null;
 
 const links = new Map(stops.map(stop => {
-  const item = document.createElement('li'), link = document.createElement('a');
+  const link = make('a');
   link.addEventListener('click', event => {
     if (event.metaKey || event.ctrlKey || event.shiftKey) return;
     event.preventDefault(); travel({ to: stop.id, enter: true });
   });
   link.addEventListener('focus', () => { if (link.matches(':focus-visible')) { centre({ x: middle(stop), y: stop.y }); invalidate(); } });
-  item.append(link); $('stops').append(item);
+  $('stops').append(make('li', {}, link));
   return [stop.id, link];
 }));
 
@@ -81,9 +81,9 @@ function refresh(message) {
   for (const { id, number, title } of stops) {
     const link = links.get(id), unlocked = isOpen(id);
     if (unlocked) { link.href = `/play/${id}`; link.removeAttribute('role'); link.removeAttribute('aria-disabled'); }
-    else { link.removeAttribute('href'); link.setAttribute('role', 'link'); link.setAttribute('aria-disabled', 'true'); }
-    link.setAttribute('aria-label', !unlocked ? `Level ${number}, locked` : `Level ${number}, ${title}${done.has(id) ? ', done' : id === next ? ', next' : ''}`);
-    if (id === at) link.setAttribute('aria-current', 'location'); else link.removeAttribute('aria-current');
+    else { link.removeAttribute('href'); link.role = 'link'; link.ariaDisabled = true; }
+    link.ariaLabel = !unlocked ? `Level ${number}, locked` : `Level ${number}, ${title}${done.has(id) ? ', done' : id === next ? ', next' : ''}`;
+    link.ariaCurrent = id === at ? 'location' : null;
   }
   invalidate();
 }

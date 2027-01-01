@@ -1,6 +1,7 @@
 // The owner's page at `/admin/reference`: everything the game is made of, in one place. The studio's script in the page opens it for the owner alone.
 import { showColors } from './color-cards.js';
 import { drawBrushIcon, themeOf } from './draw.js';
+import { $, make } from './elements.js';
 import { SONGS, TYPES } from './level.js';
 import { DARK, MOMENTS, SLIDE_OR_LIFT, showMoments } from './moments.js';
 import { flying, pushing, running, splash } from './moves.js';
@@ -9,8 +10,6 @@ import { showSite } from './site.js';
 import { MUSIC, SOUNDS } from './soundtrack.js';
 import { DEFAULT_THEME, THEMES } from './themes.js';
 
-const $ = id => document.getElementById(id);
-const make = (tag, properties, ...children) => { const node = Object.assign(document.createElement(tag), properties); node.append(...children); return node; };
 showSite();
 
 // ---------- the blob ----------
@@ -66,15 +65,15 @@ function speaker() {
 }
 const muted = () => $('mute').getAttribute('aria-pressed') === 'true';
 function setVolume() { audio?.out.gain.setTargetAtTime(muted() ? 0 : $('volume').valueAsNumber / 100, audio.context.currentTime, .01); }
-$('mute').addEventListener('click', () => { $('mute').setAttribute('aria-pressed', String(!muted())); $('mute').textContent = muted() ? 'Unmute' : 'Mute'; setVolume(); });
+$('mute').addEventListener('click', () => { $('mute').ariaPressed = !muted(); $('mute').textContent = muted() ? 'Unmute' : 'Mute'; setVolume(); });
 $('volume').addEventListener('input', setVolume);
-function stopSong() { song?.source?.stop(); song?.button.setAttribute('aria-pressed', 'false'); song = null; }
+function stopSong() { song?.source?.stop(); if (song) song.button.ariaPressed = false; song = null; }
 $('music').append(...SONGS.map(id => {
   const button = make('button', { type: 'button', ariaPressed: 'false' }, NAMES[id] ?? id);
   button.addEventListener('click', async () => {
     const again = song?.button === button; stopSong();
     if (again) return;
-    const mine = song = { button }, { context, out } = speaker(); button.setAttribute('aria-pressed', 'true');
+    const mine = song = { button }, { context, out } = speaker(); button.ariaPressed = true;
     const buffer = await MUSIC[id].render(RATE);
     if (song !== mine) return;
     mine.source = new AudioBufferSourceNode(context, { buffer, loop: true }); mine.source.connect(new GainNode(context, { gain: .5 })).connect(out); mine.source.start();

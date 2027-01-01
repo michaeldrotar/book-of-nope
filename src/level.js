@@ -197,6 +197,12 @@ function pruneReferences(level, removedIds) {
     if (!Object.keys(level.names).length) delete level.names;
   }
 }
+// Names a group or a trigger, or takes its name away.
+export function nameItem(level, key, name) {
+  const names = { ...level.names };
+  if (name) names[key] = name; else delete names[key];
+  if (Object.keys(names).length) level.names = names; else delete level.names;
+}
 
 // Splits a layer into the selected objects and triggers and what everything else keeps in each occupied cell.
 function selectedOnLayer(layer, selection) {

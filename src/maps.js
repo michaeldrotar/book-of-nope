@@ -3,6 +3,7 @@ import { failed } from './analytics.js';
 import { avatar } from './avatar.js';
 import { listCard, mapCard, showListing } from './cards.js';
 import { cloudReady, loadAppearances, loadGallery, playerLink, showLink } from './cloud.js';
+import { $, make } from './elements.js';
 import { loadLists } from './list-data.js';
 import { shareLink } from './menu.js';
 import { findPlayers } from './player-search.js';
@@ -11,7 +12,6 @@ import { playerAt } from './routes.js';
 import { lastPlayer, openProfile } from './session.js';
 import { showSite } from './site.js';
 
-const $ = id => document.getElementById(id);
 const status = $('status'), player = playerAt(location);
 const publishedMap = map => mapCard(map, { beaten: beatenMaps });
 
@@ -54,11 +54,7 @@ if (!$('missing').hidden) failed('missing map');
 if (cloudReady) {
   if (!player) {
     $('player-search').hidden = false;
-    findPlayers($('player-name'), $('player-results'), ({ name, address }) => {
-      const link = Object.assign(document.createElement('a'), { href: playerLink(address) });
-      link.append(avatar(address, 'small'), name);
-      return link;
-    });
+    findPlayers($('player-name'), $('player-results'), ({ name, address }) => make('a', { href: playerLink(address) }, avatar(address, 'small'), name));
   }
   const theirMap = map => mapCard(map, { mine: true, beaten: beatenMaps });
   showListing({

@@ -1,9 +1,9 @@
 // Things cut from paper and taped onto a page of the site. It is the same paper as in the game.
+import { make } from './elements.js';
 import { hash } from './hash.js';
 import { sheet } from './paper.js';
 import './craft.css';
 
-const make = (tag, properties) => Object.assign(document.createElement(tag), properties);
 
 const BLEED = 18, CUTS = 130;
 // The edge of a sheet that is cut by hand.

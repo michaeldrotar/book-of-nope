@@ -2,12 +2,11 @@
 import './add-to-list.css';
 import { failed } from './analytics.js';
 import { errorText, listLink } from './cloud.js';
+import { make } from './elements.js';
 import { openMyLists } from './list-data.js';
 import { followUser, openSession, signIn } from './session.js';
 
-const dialog = document.createElement('dialog');
-dialog.setAttribute('aria-labelledby', 'list-heading');
-dialog.innerHTML = `
+const dialog = make('dialog', { 'aria-labelledby': 'list-heading', innerHTML: `
   <h2 id="list-heading">Add to list</h2>
   <p id="list-map"></p>
   <ul id="my-lists" class="my-lists"></ul>
@@ -17,7 +16,7 @@ dialog.innerHTML = `
     <button>Close</button>
     <button type="button" id="list-sign-in" class="primary" hidden>Sign in</button>
     <button form="new-list" id="create-list" class="primary" hidden>Make list</button>
-  </form>`;
+  </form>` });
 document.body.append(dialog);
 
 const $ = id => dialog.querySelector(`#${id}`);
@@ -27,10 +26,7 @@ const WANTED = 'margin-of-error:add-to-list';
 let map, mine = null;
 
 function row({ address, name, has, published }) {
-  const item = document.createElement('li'), label = document.createElement('label'), box = document.createElement('input'), link = document.createElement('a');
-  box.type = 'checkbox'; box.checked = has;
-  link.href = listLink(address); link.textContent = 'Open'; link.setAttribute('aria-label', `Open ${name}`);
-  label.append(box, name); item.append(label, ...published ? [] : [Object.assign(document.createElement('small'), { textContent: 'Private' })], link);
+  const box = make('input', { type: 'checkbox', checked: has });
   box.addEventListener('change', async () => {
     box.disabled = true;
     status.textContent = '';
@@ -41,7 +37,7 @@ function row({ address, name, has, published }) {
     box.disabled = false;
     box.focus();
   });
-  return item;
+  return make('li', {}, make('label', {}, box, name), ...published ? [] : [make('small', {}, 'Private')], make('a', { href: listLink(address), ariaLabel: `Open ${name}` }, 'Open'));
 }
 
 // `wanted` is the map's `page` and `title`.

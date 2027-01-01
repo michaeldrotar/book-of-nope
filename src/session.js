@@ -3,6 +3,7 @@ import { api } from '../convex/_generated/api.js';
 import { ConvexHttpClient } from 'convex/browser';
 import { failed, setSignedIn, track } from './analytics.js';
 import { ACCOUNT, cloudReady, databaseUrl, errorText, lastPlayer, playerLink } from './cloud.js';
+import { make } from './elements.js';
 
 const PROFILE = 'margin-of-error:profile';
 export { lastPlayer };
@@ -71,11 +72,7 @@ const yourLinks = () => [
 ];
 const strip = document.querySelector('stay-put-header');
 function showProfile() {
-  strip?.replaceChildren(...strip.querySelectorAll(':scope > :not([slot])'), ...lastPlayer() ? yourLinks().map(({ label, href }) => {
-    const link = document.createElement('a');
-    Object.assign(link, { slot: 'menu', textContent: label, href });
-    return link;
-  }) : []);
+  strip?.replaceChildren(...strip.querySelectorAll(':scope > :not([slot])'), ...lastPlayer() ? yourLinks().map(({ label, href }) => make('a', { slot: 'menu', href }, label)) : []);
 }
 // The game waits and ignores its keys while the account menu is open.
 export const accountMenuOpen = () => !!strip?.shadowRoot?.querySelector(':popover-open');
@@ -89,16 +86,14 @@ export async function setName(name) {
 
 // Asks for a name in a dialog, for whatever needs one first.
 export function chooseName(name = '', onSaved) {
-  const dialog = document.createElement('dialog');
-  dialog.setAttribute('aria-labelledby', 'name-heading');
-  dialog.innerHTML = `
+  const dialog = make('dialog', { 'aria-labelledby': 'name-heading', innerHTML: `
     <form>
       <h2 id="name-heading">Your player name</h2>
       <p>People find you and share levels with you by this name. It’s on your profile, on leaderboards, and on the levels and lists you publish.</p>
       <label class="field">Player name<input maxlength="24" autocomplete="off" required autofocus></label>
       <p role="status"></p>
       <div class="actions"><button type="button">Cancel</button><button type="submit" class="primary">Save name</button></div>
-    </form>`;
+    </form>` });
   const input = dialog.querySelector('input'), save = dialog.querySelector('[type=submit]'), status = dialog.querySelector('[role=status]');
   input.value = name;
   dialog.querySelector('button').onclick = () => dialog.close();

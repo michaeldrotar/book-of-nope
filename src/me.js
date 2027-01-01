@@ -5,6 +5,7 @@ import { avatar } from './avatar.js';
 import { card, listCard, showListing } from './cards.js';
 import { cloudReady, errorText, listLink, mapLink, openPage, playerLink, viewLink } from './cloud.js';
 import { copyLevel } from './copy.js';
+import { $, ask, make, makeButton } from './elements.js';
 import { packLevel, stringifyLevel } from './format.js';
 import { loadYourLists, openMyLists } from './list-data.js';
 import { say, shareLink } from './menu.js';
@@ -14,7 +15,6 @@ import { followUser, lastPlayer, openAs, openSession, refreshProfile, setName, s
 import { showSite } from './site.js';
 import { newPageId } from './sync.js';
 
-const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search), view = params.get('view') === 'lists' ? 'lists' : 'maps';
 const editLink = id => `/editor/${id}`;
 const pack = level => packLevel(level).buffer;
@@ -22,7 +22,7 @@ const remembered = lastPlayer();
 let account = null, server = null;
 
 showSite();
-$(`${view}-tab`).setAttribute('aria-current', 'page');
+$(`${view}-tab`).ariaCurrent = 'page';
 $(`your-${view}`).hidden = false;
 $('missing').hidden = !params.has('missing');
 $('lists-tab').hidden = !cloudReady;
@@ -58,13 +58,9 @@ const store = () => writeNotebook(account, notebook, id => !!shared.find(({ page
 let shared = [];
 
 async function confirmDelete(title, help) {
-  const dialog = $('delete-dialog');
   $('delete-heading').textContent = `Delete “${title}”?`;
   $('delete-help').textContent = help;
-  dialog.returnValue = '';
-  dialog.showModal();
-  await new Promise(resolve => dialog.addEventListener('close', resolve, { once: true }));
-  return dialog.returnValue === 'delete';
+  return await ask($('delete-dialog')) === 'delete';
 }
 // Runs what a menu item does, and says so when it fails.
 const attempt = act => async () => { try { await act(); } catch (error) { failed('change map'); say(errorText(error)); } };
@@ -126,7 +122,7 @@ async function remove({ id, level, live, unsaved, inGame }, item) {
   if (account) showOthers();
 }
 function showEmpty() {
-  $('maps').replaceChildren(Object.assign(document.createElement('li'), { className: 'empty', textContent: 'No levels yet. Draw some floor, hide something nasty in it, and send it to a friend.' }));
+  $('maps').replaceChildren(make('li', { className: 'empty' }, 'No levels yet. Draw some floor, hide something nasty in it, and send it to a friend.'));
 }
 
 const localMap = page => ({ id: idOf(page), level: page.level, beaten: isBeaten(page) });
@@ -160,15 +156,9 @@ async function showMaps(mine) {
 }
 
 // What else the account has: maps that others share with the player, and the ones in Trash.
-function row(title, facts, ...buttons) {
-  const item = document.createElement('li'), end = Object.assign(document.createElement('div'), { className: 'end' });
-  end.append(...buttons);
-  item.append(title, Object.assign(document.createElement('span'), { textContent: facts }), end);
-  return item;
-}
+const row = (title, facts, button) => make('li', {}, title, make('span', {}, facts), make('div', { className: 'end' }, button));
 function action(text, label, act) {
-  const button = Object.assign(document.createElement('button'), { type: 'button', textContent: text, ariaLabel: label });
-  button.addEventListener('click', async () => { button.disabled = true; await attempt(act)(); button.disabled = false; });
+  const button = makeButton(text, async () => { button.disabled = true; await attempt(act)(); button.disabled = false; }, { ariaLabel: label });
   return button;
 }
 async function showOthers(mine) {
@@ -176,7 +166,7 @@ async function showOthers(mine) {
   shared = mine.shared;
   $('shared').hidden = !shared.length;
   $('shared-maps').replaceChildren(...shared.map(({ page, title, role, owner }) => row(
-    Object.assign(document.createElement('a'), { href: canEdit(role) ? editLink(page) : `${viewLink(page)}?draft=1`, textContent: title }),
+    make('a', { href: canEdit(role) ? editLink(page) : `${viewLink(page)}?draft=1` }, title),
     [roles[role], owner && `with ${owner}`].filter(Boolean).join(' · '),
     action('Leave', `Leave ${title}`, async () => {
       if (!confirm(`Leave “${title}”? An owner will need to share it with you again.`)) return;
@@ -186,7 +176,7 @@ async function showOthers(mine) {
   const trash = mine.trash ?? [];
   $('trash').hidden = !trash.length;
   $('trash-maps').replaceChildren(...trash.map(({ page, title, until }) => row(
-    Object.assign(document.createElement('strong'), { textContent: title }), `Until ${new Date(until).toLocaleDateString()}`,
+    make('strong', {}, title), `Until ${new Date(until).toLocaleDateString()}`,
     action('Restore', `Restore ${title}`, async () => { await server.change('restore', { page }); location.reload(); }))));
 }
 

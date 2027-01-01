@@ -182,7 +182,7 @@ function glide(object) {
 
 // Tile movement ignores other tiles. A player can ride a platform, be pushed, or be crushed.
 function advanceObjects(state) {
-  const p = state.player, moved = [], landed = [];
+  const moved = [], landed = [];
   for (const object of state.objects.values()) {
     if (!object.motion) continue;
     if (object.motion.lift) { if (carry(object)) landed.push(object); continue; }
