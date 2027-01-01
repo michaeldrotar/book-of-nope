@@ -8,6 +8,7 @@
 export const UPDATES = [
   { id: 'no-internet', date: '2027-01-02', title: 'Lost the internet?', line: 'If your connection drops while you’re in here, keep going. It all works out.', picture: 'leans', parts: [
     { id: 'connection', title: 'When your connection goes missing', changes: [
+      { title: 'It opens without internet', text: 'Planes, tunnels, grandma’s basement. Play here once, and the main game, the editor and your own levels open on that device even when nothing else does.' },
       { title: 'Keep playing, keep drawing', text: 'What you draw stays on your device and goes to your account by itself once you’re back. You don’t have to reload anything.' },
       { title: 'Two devices, one level', text: 'Draw on your phone and your laptop while both are cut off, and your changes end up in one level. If you changed the very same thing on both, you get both levels. Nobody’s work gets crumpled up.' },
       { title: 'It waits for you', text: 'Other people’s levels, lists and replays need a connection. Now they say so, and show up once you have one.' },

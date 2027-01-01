@@ -1,3 +1,4 @@
+import { offline } from 'stubworks/offline';
 import { defineConfig } from 'vite';
 import { NOW as siteUrl } from './src/first-visit.js';
 import { FOOTER, HEADER, PAGES, pageAddress, pageAt, starterAt } from './src/routes.js';
@@ -99,7 +100,28 @@ const oldLinksPlugin = {
   }],
 };
 
+// What opens without internet, with the files that vercel.json gives each address. The homepage opens the game's map instead. The page that brings
+// players from the old addresses has to stay out, or those addresses would keep a copy too.
+const OFFLINE = {
+  '/play': 'play.html',
+  ...Object.fromEntries(Object.keys(PAGES).filter(path => PAGES[path] === 'level').map(path => [path, `${path.slice(1)}.html`])),
+  '/play/*': 'level.html',
+  '/editor': 'editor.html',
+  '/editor/*': 'map.html',
+  '/me': 'me.html',
+  '/replays': 'replays.html',
+  '/replays/*': 'replays.html',
+  '/levels': 'levels.html',
+  '/levels/*': 'map.html',
+  '/lists': 'lists.html',
+  '/lists/*': 'list.html',
+  '/players/*': 'player.html',
+  '/privacy': 'privacy.html',
+  '/whats-new': 'whats-new.html',
+  '/whats-new/*': 'whats-new.html',
+};
+
 export default defineConfig({
-  plugins: [sharedPartsPlugin, crawlerFilesPlugin, pageFilesPlugin, oldLinksPlugin],
+  plugins: [sharedPartsPlugin, crawlerFilesPlugin, pageFilesPlugin, oldLinksPlugin, offline({ pages: OFFLINE })],
   build: { rollupOptions: { input: PAGE_FILES.map(name => `${name}.html`) } },
 });

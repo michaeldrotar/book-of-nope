@@ -163,6 +163,12 @@ Browsers keep pages, progress, settings and replays per address, and the game ha
 - Things are brought once, and join what is already here. If a browser won't go on by itself, the page offers one button that copies everything, to paste at `/moved` at the next address.
 - Nothing is deleted at an old address. [src/moved-page.js](src/moved-page.js) carries everything across, and [src/moved.js](src/moved.js) says what is taken along.
 
+## Play without internet
+
+After one visit, the browser keeps [a copy of the game](https://github.com/michaeldrotar/stubworks#play-without-internet) that opens when the site can’t be reached. `OFFLINE` in [vite.config.js](vite.config.js) lists the addresses it has. It holds the game’s own files, with the levels that come with the site. Other people’s levels aren’t in it, and neither are the homepage, `/admin` and the page for the old addresses. Without a connection, `/` opens the map.
+
+A copy is only made on the site and on addresses that end in `.localhost`. To try it, run `npm run build` and `npx vite preview --port 4190`, open [book.localhost:4190/play](http://book.localhost:4190/play), then stop the server and reload.
+
 ## Count how the game gets played
 
 [PostHog](https://posthog.com) counts visits, tries at each level, editor use, how smoothly the game runs, sign-ins, sharing and errors. A production build needs PostHog's public project key in `VITE_POSTHOG_KEY`, and nothing is counted without it. The project needs **Cookieless tracking** turned on in its Web analytics settings, or PostHog throws the events away. [vercel.json](vercel.json) passes `/ingest` on the site to PostHog.
