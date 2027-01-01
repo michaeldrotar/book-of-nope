@@ -85,6 +85,7 @@ const ROOM = 4e7, RECENT = 40, pictures = new Map();
 let used = 0, opened = 0;
 function keep(key, make) {
   let made = pictures.get(key);
+  if (made?.opened === opened) return made;
   if (made) pictures.delete(key);
   else { made = make(); used += made.canvas.width * made.canvas.height; }
   made.opened = opened; pictures.set(key, made);
@@ -149,10 +150,12 @@ const meet = ([a, b, c, d], [e, f, g, h]) => a < g && e < c && b < h && f < d;
 // All blocks that lie flat cast one shadow, on the page behind every one of them. So a block that slides in among others takes its shadow
 // with it behind them, and none shows where they touch. The part around `moving` blocks is drawn afresh.
 const SHADED = .45;
+// What a sheet is called and how it is cut, worked out once.
+const namesIn = sheet => sheet.names ??= sheet.cells.map(nameOf).join(' '), cutFrom = (page, sheet) => sheet.cut ??= cutOut(sheet.cells, page.level);
 function castBlocks(page, sheets, loose) {
   const { ctx, cell, level: { width, height } } = page, x = Math.round(page.x), y = Math.round(page.y), moving = loose.filter(({ still }) => !still), parked = loose.filter(({ still }) => still);
-  const rest = [...sheets.flatMap(({ cells }) => cutOut(cells, page.level)), ...parked.flatMap(({ loops }) => loops)];
-  const made = rest.length && picture(page, `shade:${page.cuts?.key}:${sheets.map(({ cells }) => cells.map(nameOf).join(' ')).join('|')}:${parked.map(({ name, off }) => `${name}@${nameOf(off)}`).join('|')}`, { x: 0, y: 0, w: width, h: height }, (ctx, cell) => shade(ctx, cell, rest));
+  const rest = () => [...sheets.flatMap(sheet => cutFrom(page, sheet)), ...parked.flatMap(({ loops }) => loops)];
+  const made = (sheets.length || parked.length) && picture(page, `shade:${page.cuts?.key}:${sheets.map(namesIn).join('|')}:${parked.map(({ name, off }) => `${name}@${nameOf(off)}`).join('|')}`, { x: 0, y: 0, w: width, h: height }, (ctx, cell) => shade(ctx, cell, rest()));
   let fresh = moving.map(({ loops }) => boundsOf(loops.flat(), SHADED).map((v, i) => (i < 2 ? Math.floor : Math.ceil)(v * cell)));
   for (let i = 0; i < fresh.length; i++) for (let j = i + 1; j < fresh.length; j++) if (meet(fresh[i], fresh[j])) {
     const [[a, b, c, d], [e, f, g, h]] = [fresh[i], fresh[j]]; fresh[i] = [Math.min(a, e), Math.min(b, f), Math.max(c, g), Math.max(d, h)]; fresh.splice(j, 1); i = -1; break;
@@ -166,22 +169,22 @@ function castBlocks(page, sheets, loose) {
   for (const [a, b, c, d] of fresh) {
     ctx.save(); ctx.beginPath(); ctx.rect(a, b, c - a, d - b); ctx.clip();
     const near = [a, b, c, d].map((v, i) => v / cell + (i < 2 ? -SHADED : SHADED));
-    shade(ctx, cell, [...rest, ...moving.flatMap(({ loops }) => loops)].filter(loop => meet(boundsOf(loop), near))); ctx.restore();
+    shade(ctx, cell, [...rest(), ...moving.flatMap(({ loops }) => loops)].filter(loop => meet(boundsOf(loop), near))); ctx.restore();
   }
   ctx.restore();
 }
 // Draws the resting blocks of one layer. A sheet that also has blocks on other layers is cut along whole pixels.
-function drawResting(page, blocks, sheets) {
-  const { ctx, cell } = page, mine = new Set(blocks.map(block => `${nameOf(block)}:${colorOf(block)}`));
+function drawResting(page, parts, sheets) {
+  const { ctx, cell } = page;
   for (const [i, { cells: all, color }] of sheets.entries()) {
-    const here = all.filter(c => mine.has(`${nameOf(c)}:${color}`));
+    const here = parts[i];
     if (!here.length) continue;
     const xs = all.map(c => c.x), ys = all.map(c => c.y), x = Math.min(...xs), y = Math.min(...ys), box = { x: x - SPILL, y: y - SPILL, w: Math.max(...xs) - x + 1 + 2 * SPILL, h: Math.max(...ys) - y + 1 + 2 * SPILL };
     // Where the two colors meet, one lies a little higher than the other.
     const lower = page.cast ? sheets.slice(0, i).filter(other => other.color !== color) : [];
-    const made = picture(page, `mass:${page.cuts?.key}:${color}:${!!page.loose}:${page.cast ? `on ${lower.map(({ cells }) => nameOf(cells[0]) + cells.length)}` : ''}:${all.map(nameOf).join(' ')}`, box, (ctx, cell) => {
+    const made = picture(page, `mass:${page.cuts?.key}:${color}:${!!page.loose}:${page.cast ? `on ${lower.map(({ cells }) => nameOf(cells[0]) + cells.length)}` : ''}:${namesIn(sheets[i])}`, box, (ctx, cell) => {
       const cut = cutOut(all, page.level, page.loose);
-      if (lower.length) { ctx.save(); ctx.clip(pathOf(lower.flatMap(({ cells }) => cutOut(cells, page.level)), cell)); shade(ctx, cell, cut); ctx.restore(); }
+      if (lower.length) { ctx.save(); ctx.clip(pathOf(lower.flatMap(sheet => cutFrom(page, sheet)), cell)); shade(ctx, cell, cut); ctx.restore(); }
       sheet(ctx, cell, cut, page.theme[color], { shadow: !page.cast });
     });
     if (here.length === all.length) { put(page, made, 0, 0); continue; }
@@ -208,7 +211,7 @@ function movingSheets(page, blocks) {
 function drawMoving(page, blocks) {
   const { ctx, cell } = page;
   for (const { color, cells, hidden, name, x, bottom, off, cut, lean, loops } of movingSheets(page, blocks)) {
-    const under = page.cast ? page.sheets.filter(other => other.color !== color).flatMap(({ cells }) => cutOut(cells, page.level)).filter(loop => meet(boundsOf(loop), boundsOf(loops.flat(), SHADED))) : [];
+    const under = page.cast ? page.sheets.filter(other => other.color !== color).flatMap(sheet => cutFrom(page, sheet)).filter(loop => meet(boundsOf(loop), boundsOf(loops.flat(), SHADED))) : [];
     if (under.length) { ctx.save(); ctx.setTransform(1, 0, 0, 1, Math.round(page.x), Math.round(page.y)); ctx.clip(pathOf(under, cell)); shade(ctx, cell, loops); ctx.restore(); }
     const [left, top, right, foot] = boundsOf(cut.flat(), SPILL);
     const draw = () => put(page, picture(page, `moving:${page.cuts?.key}:${color}:${name}`, { x: left, y: top, w: right - left, h: foot - top }, (ctx, cell) => sheet(ctx, cell, cut, page.theme[color])), x + off.x, bottom + off.y, lean);
@@ -342,15 +345,20 @@ function moodIn(page, o) {
   if (!moods.has(o)) { const now = mood(stage, game, o); moods.set(o, now.home ? { ...now, wake: 0 } : now); }
   return moods.get(o);
 }
+// Sorts a list by how its things are drawn. `still` are the blocks that make up the `sheets`, and `parts` is what is in the list of each sheet.
+function sortOut(list, still, sheets = []) {
+  const blocks = list.filter(o => o.type === TYPES.BLOCK), resting = blocks.filter(o => still?.has(o)), mine = new Set(resting.map(o => `${nameOf(o)}:${colorOf(o)}`));
+  return { resting, moving: blocks.filter(o => !resting.includes(o)), others: list.filter(o => o.type !== TYPES.BLOCK), parts: sheets.map(({ cells, color }) => cells.filter(c => mine.has(`${nameOf(c)}:${color}`))) };
+}
 // Draws things in the order they are in. Returns how far the plank under the blob bends. `out` tells how far each one that isn't
 // all in the open is out from under the blocks on top of it.
-function drawThings(page, list, sheets, out) {
+const drawThings = (page, list) => drawSorted(page, sortOut(list));
+function drawSorted(page, { resting, moving, others, parts }, sheets, out) {
   const { stage, clock } = page;
-  const blocks = list.filter(o => o.type === TYPES.BLOCK), resting = sheets ? blocks.filter(o => page.resting.has(o)) : [];
   if (resting.length) {
-    drawResting(page, resting, sheets);
+    drawResting(page, parts, sheets);
     // The ink on blocks that never move covers every layer, so it waits for the last of them.
-    if (list === page.lowest) { drawSoaked(page, 'blocks'); drawHoles(page, page.holes); }
+    if (parts === page.lowest) { drawSoaked(page, 'blocks'); drawHoles(page, page.holes); }
     const wet = resting.filter(({ id }) => inkOn(page, id));
     if (wet.length) {
       const has = new Set([...page.resting].map(o => `${nameOf(o)}:${colorOf(o)}`)), beside = o => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => Number(has.has(`${o.x + dx},${o.y + dy}:${colorOf(o)}`))).join('');
@@ -358,19 +366,19 @@ function drawThings(page, list, sheets, out) {
       for (const o of wet) wearBoxes(page, [o], 0, 0, { key: `${nameOf(o)}:${beside(o)}`, cut: () => sheets.flatMap(({ cells }) => cutOut(cells, page.level, page.loose)) });
     }
   }
-  if (resting.length < blocks.length) drawMoving(page, blocks.filter(o => !resting.includes(o)));
+  if (moving.length) drawMoving(page, moving);
   // What lies right under a block casts no shadow of its own. As it comes out, its shadow grows with it.
-  const hiding = out?.size ? list.filter(o => o.type !== TYPES.BLOCK && out.has(o)) : [];
+  const hiding = out?.size ? others.filter(o => out.has(o)) : [];
   if (hiding.length) {
     for (const each of new Set(hiding.map(o => out.get(o).much))) { page.alpha = page.ctx.globalAlpha = each; drawThings(page, hiding.filter(o => out.get(o).much === each)); }
     page.alpha = page.ctx.globalAlpha = 1;
     const ride = shadowless(() => drawThings(page, hiding));
-    return ride + drawThings(page, list.filter(o => o.type !== TYPES.BLOCK && !out.has(o)));
+    return ride + drawThings(page, others.filter(o => !out.has(o)));
   }
-  const ledges = list.filter(o => o.type === TYPES.ONE_WAY), ride = ledges.length ? drawLedges(page, ledges) : 0;
-  for (const o of list) {
+  const ledges = others.filter(o => o.type === TYPES.ONE_WAY), ride = ledges.length ? drawLedges(page, ledges) : 0;
+  for (const o of others) {
     const { type, x, y, id } = o;
-    if (type === TYPES.BLOCK || type === TYPES.ONE_WAY || type === TYPES.SPAWN) continue;
+    if (type === TYPES.ONE_WAY || type === TYPES.SPAWN) continue;
     const { sway } = moodIn(page, o);
     if (isSpike(type)) drawSpike(page, type, x, y, sway, id, o.home);
     else if (type === TYPES.BUZZSAW) drawSaw(page, x, y, sawAngle(clock), id % 4, id, stage ? sawLook(page.game, x, y) : STILL);
@@ -469,24 +477,58 @@ function outOf(above, { x, y }) {
   for (let cy = Math.floor(y); cy < y + 1; cy++) for (let cx = Math.floor(x); cx < x + 1; cx++) if (above.has(`${cx},${cy}`)) { much -= (1 - Math.abs(x - cx)) * (1 - Math.abs(y - cy)); over.push({ x: cx, y: cy }); }
   return { much: much < 1e-6 ? 0 : much > 1 - 1e-6 ? 1 : much, over };
 }
-// Returns how far the plank under the blob bends, and what is `lifted` off the page and still has to be drawn, in front of him.
-function drawLayers(page, all) {
-  const { stage } = page, above = new Set(), out = page.out = new Map(), lifted = [];
-  // What is all the way under a block can't be seen.
+// How things lie is only worked out again once one of them moves, and the sheets that blocks make only once a block does. It takes longer than
+// drawing them.
+const arranged = new WeakMap(), cutBefore = new WeakMap();
+const sameThing = (o, was) => o.x === was.x && o.y === was.y && (o.home ?? o) === (was.home ?? was);
+function sheetsOf({ cuts }, blocks) {
+  const before = cutBefore.get(cuts);
+  if (before?.blocks.length === blocks.length && blocks.every((o, i) => sameThing(o, before.blocks[i]))) return before.sheets;
+  const sheets = restingSheets(blocks); cutBefore.set(cuts, { blocks, sheets });
+  return sheets;
+}
+function arrangementOf(page, all) {
+  const { stage, cuts } = page, before = arranged.get(cuts), lies = o => { const seen = stage?.movers.get(o.id); return !o.motion && !o.up && !(seen && (seen.flight || !calm(seen.lag))); };
+  // Whether the blocks lie still, and the other things, and whether they are where they were.
+  const as = before?.all.length === all.length && all.every((list, i) => list.length === before.all[i].length), still = { blocks: true, others: true }, kept = { blocks: as, others: as };
+  for (const [i, list] of all.entries()) for (const [j, o] of list.entries()) { const kind = o.type === TYPES.BLOCK ? 'blocks' : 'others'; if (!lies(o)) still[kind] = false; else if (kept[kind]) kept[kind] = sameThing(o, before.all[i][j]); }
+  const same = kind => kept[kind] && still[kind] && before.still[kind];
+  if (same('blocks') && same('others')) return before;
+  const blocks = same('blocks') ? before.blocks : arrangeBlocks(page, all), made = { all, still, blocks, ...arrange(page, all, blocks) };
+  arranged.set(cuts, made);
+  return made;
+}
+// What is all the way under a block can't be seen. Notes what is lifted, and what is partly under the blocks `above`.
+function inSight(page, o, above, out, flights) {
+  const flight = page.stage ? moodIn(page, o).flight : (o.up || inAir(o)) && { up: 1, turn: 0, ...o };
+  if (flight) { flights.set(o, { ...o, x: flight.x, y: flight.y, up: flight.up, turn: flight.turn }); return false; }
+  const { much, over } = outOf(above, o); if (much < 1) out.set(o, { much, over });
+  return much > 0;
+}
+function arrangeBlocks(page, all) {
+  const { stage } = page, out = new Map(), flights = new Map(), aboves = []; let above = new Set();
   const lists = all.toReversed().map(list => {
-    const seen = list.filter(o => { const flight = stage ? moodIn(page, o).flight : (o.up || inAir(o)) && { up: 1, turn: 0, ...o }; if (flight) { lifted.unshift({ ...o, x: flight.x, y: flight.y, up: flight.up, turn: flight.turn }); return false; } const { much, over } = outOf(above, o); if (much < 1) out.set(o, { much, over }); return much > 0; });
-    for (const o of seen) if (o.type === TYPES.BLOCK && atRest(o) && !o.motion) above.add(nameOf(o));
+    aboves.unshift(above); const seen = list.filter(o => o.type === TYPES.BLOCK && inSight(page, o, above, out, flights));
+    above = new Set(above); for (const o of seen) if (atRest(o) && !o.motion) above.add(nameOf(o));
     return seen;
   }).reverse();
   // Blocks are one sheet with those that never moved, right away when they come to rest beside them. The others keep the shape they were cut in.
-  const still = new Map(); for (const o of lists.flat()) if (o.type === TYPES.BLOCK && atRest(o) && !o.motion) { const key = `${nameOf(o)}:${colorOf(o)}`; still.set(key, [...still.get(key) ?? [], o]); }
-  const resting = page.resting = new Set([...still.values()].flat().filter(o => nameOf(o) === nameOf(o.home ?? o) && (!stage || calm(moodIn(page, o).sway))));
+  const still = new Map(); for (const o of lists.flat()) if (atRest(o) && !o.motion) { const key = `${nameOf(o)}:${colorOf(o)}`; still.set(key, [...still.get(key) ?? [], o]); }
+  const resting = new Set([...still.values()].flat().filter(o => nameOf(o) === nameOf(o.home ?? o) && (!stage || calm(moodIn(page, o).sway))));
   for (const o of resting) for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) for (const next of still.get(`${o.x + dx},${o.y + dy}:${colorOf(o)}`) ?? []) resting.add(next);
-  page.lowest = lists.findLast(list => list.some(o => resting.has(o)));
-  const filled = new Set([...resting].map(nameOf)); page.holes = all.flat().flatMap(({ type, x, y, home }) => type === TYPES.BLOCK && home && (home.x !== x || home.y !== y) && !filled.has(nameOf(home)) ? [home] : []);
-  const sheets = page.sheets = restingSheets([...resting]), first = lists.findIndex(list => list.some(({ type }) => type === TYPES.BLOCK));
-  page.cast = true;
-  return { ride: lists.reduce((ride, list, i) => { if (i === first) castBlocks(page, sheets, movingSheets(page, lists.flat().filter(o => o.type === TYPES.BLOCK && !resting.has(o)))); return ride + drawThings(page, list, sheets, out); }, 0), lifted };
+  const filled = new Set([...resting].map(nameOf)), holes = all.flat().flatMap(({ type, x, y, home }) => type === TYPES.BLOCK && home && (home.x !== x || home.y !== y) && !filled.has(nameOf(home)) ? [home] : []);
+  const sheets = sheetsOf(page, [...resting]), sorted = lists.map(list => sortOut(list, resting, sheets));
+  return { out, flights, aboves, sorted, resting, sheets, holes, lowest: sorted.findLast(({ resting }) => resting.length)?.parts, first: lists.findIndex(list => list.length), apart: lists.flat().filter(o => !resting.has(o)) };
+}
+function arrange(page, all, { sorted, aboves, ...blocks }) {
+  const out = new Map(blocks.out), flights = new Map(blocks.flights), lists = sorted.map((list, i) => ({ ...list, others: all[i].filter(o => o.type !== TYPES.BLOCK && inSight(page, o, aboves[i], out, flights)) }));
+  return { lists, out, lifted: all.toReversed().flat().reverse().flatMap(o => flights.get(o) ?? []) };
+}
+// Returns how far the plank under the blob bends, and what is `lifted` off the page and still has to be drawn, in front of him.
+function drawLayers(page, all) {
+  const { lists, out, lifted, blocks } = arrangementOf(page, all), { first, apart, sheets, resting, lowest, holes } = blocks;
+  Object.assign(page, { out, sheets, resting, lowest, holes, cast: true });
+  return { ride: lists.reduce((ride, list, i) => { if (i === first) castBlocks(page, sheets, movingSheets(page, apart)); return ride + drawSorted(page, list, sheets, out); }, 0), lifted };
 }
 
 // ---------- lifted off the page ----------
@@ -578,8 +620,8 @@ export function openPaperEditor(ctx, level, theme) {
 // Draws some of what is on a page in the editor.
 export function drawPaperTiles(ctx, theme, level, list) {
   const page = openPage(ctx, level, theme, { loose: true, alpha: ctx.globalAlpha }), flat = list.filter(o => !o.up), blocks = flat.filter(o => o.type === TYPES.BLOCK && atRest(o));
-  page.resting = new Set(blocks);
-  ctx.save(); drawThings(page, flat, restingSheets(blocks)); drawLifted(page, list.filter(o => o.up));
+  const sheets = restingSheets(blocks); page.resting = new Set(blocks);
+  ctx.save(); drawSorted(page, sortOut(flat, page.resting, sheets), sheets); drawLifted(page, list.filter(o => o.up));
   for (const { type, x, y } of list) if (type === TYPES.SPAWN) inkAt(page, x + .5, y + 1, 1, {});
   ctx.restore();
 }
