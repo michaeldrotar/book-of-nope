@@ -136,15 +136,20 @@ function combine(base, local, remote) {
   return validateLevel(level);
 }
 
+// Gives new numbers to what `level` has beyond `base` wherever `other` uses the same ones. Gives the changes.
+function settleIds(level, base, other) {
+  const known = ids(base), taken = ids(other), changes = new Map();
+  let fresh = Math.max(nextId(other), nextId(level));
+  for (const id of ids(level)) if (!known.has(id) && taken.has(id)) changes.set(id, fresh++);
+  if (changes.size) renameIds(level, changes);
+  return changes;
+}
+
 export function mergeEdits(baseText, localText, remoteText, onRename) {
   if (!baseText) return;
   try {
     const [base, local, remote] = [baseText, localText, remoteText].map(parseLevel);
-    const prior = ids(base), reserved = ids(remote), changes = new Map();
-    let fresh = Math.max(nextId(remote), nextId(local));
-    for (const id of ids(local)) if (!prior.has(id) && reserved.has(id)) changes.set(id, fresh++);
-    if (changes.size) renameIds(local, changes);
-    const text = stringifyLevel(combine(base, local, remote));
+    const changes = settleIds(local, base, remote), text = stringifyLevel(combine(base, local, remote));
     if (changes.size) onRename?.(changes);
     return text;
   } catch { return undefined; }
@@ -154,10 +159,8 @@ export function mergeEdits(baseText, localText, remoteText, onRename) {
 export function undoEdit({ before, after }, current) {
   if (same(after, current)) return before;
   try {
-    const restore = structuredClone(before), existing = ids(current), known = ids(after), changes = new Map();
-    let fresh = Math.max(nextId(current), nextId(before));
-    for (const id of ids(before)) if (!known.has(id) && existing.has(id)) changes.set(id, fresh++);
-    if (changes.size) renameIds(restore, changes);
+    const restore = structuredClone(before);
+    settleIds(restore, after, current);
     return combine(after, current, restore);
   } catch { return current; }
 }
