@@ -76,11 +76,10 @@ export function watchStep(stage, game, before, input) {
     }
     let seen = stage.movers.get(o.id);
     if (!seen && !o.motion) continue;
-    if (!seen) stage.movers.set(o.id, seen = { x: o.x, y: o.y, lag: jelly(), flight: null, from: stage.time, to: null });
+    if (!seen) stage.movers.set(o.id, seen = { x: o.x, y: o.y, flight: null, from: stage.time, to: null });
     const flight = follow(seen.flight, o), { x, y } = flight ?? o, vx = (x - seen.x) / STEP, vy = (y - seen.y) / STEP;
     if (!vx && !vy && !o.motion) seen.to ??= stage.time;
     else if (seen.to !== null) { seen.from = stage.time; seen.to = null; }
-    sway(seen.lag, vx, vy, STEP, { give: .7 });
     Object.assign(seen, { x, y, vx, vy, flight });
   }
   watchTraps(stage.gaze, game, stage.movers, stage.rest > FIRST_WAIT - .3);
@@ -97,11 +96,11 @@ export const popAge = (stage, pop) => (stage.time - pop.at) / POP_TIME;
 export const sinceBounce = (stage, id) => stage.time - (stage.bounces.get(id) ?? Infinity);
 export const sinceLanding = (stage, ids) => stage.time - Math.max(...ids.map(id => stage.landings.get(id) ?? -Infinity));
 
-// How a tile is behaving: how wide awake it is, whether it is `home` again after it moved, its `flight` while it is lifted, how it leans, how fast it moves and which way the blob is.
+// How a tile is behaving: how wide awake it is, whether it is `home` again after it moved, its `flight` while it is lifted, how fast it moves and which way the blob is.
 export function mood(stage, game, o) {
   const seen = stage.movers.get(o.id), { player } = game;
   const look = { x: player.x + player.w / 2 - o.x - .5, y: player.y + player.h / 2 - o.y - .5 };
   if (!seen) return { wake: 0, look };
-  const { lag, vx, vy, flight, from, to } = seen;
-  return { wake: waking(stage.time - from + STEP, to === null ? null : stage.time - to), home: to !== null, flight, sway: lag, move: { x: vx, y: vy }, look };
+  const { vx, vy, flight, from, to } = seen;
+  return { wake: waking(stage.time - from + STEP, to === null ? null : stage.time - to), home: to !== null, flight, move: { x: vx, y: vy }, look };
 }

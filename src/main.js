@@ -817,7 +817,9 @@ function previewLevel(now) {
   const place = object => {
     const move = preview.moves.get(object.id);
     if (!move?.duration) return object;
-    const time = Math.min(move.duration, Math.max(0, elapsed)), { up, turn, along: progress } = move.target.lift ? trip(time, move.duration, holdOf(move.duration * move.speed, move.speed)) : { up: 0, along: time / move.duration }, wake = reducedMotion.matches ? 0 : waking(Math.max(0, elapsed));
+    const time = Math.min(move.duration, Math.max(0, elapsed)), hold = holdOf(move.duration * move.speed, move.speed), still = reducedMotion.matches;
+    // Without motion, a lifted thing doesn't rock, like in the game.
+    const { up, turn, along: progress } = !move.target.lift ? { up: 0, along: time / move.duration } : still ? { up: Number(time > hold && time < move.duration), turn: 0, along: time / move.duration } : trip(time, move.duration, hold), wake = still ? 0 : waking(Math.max(0, elapsed));
     return { ...object, home: object, wake, up, turn, x: move.x + (move.target.x - move.x) * progress, y: move.y + (move.target.y - move.y) * progress };
   };
   return { ...level, layers: level.layers.map(layer => ({ ...layer, objects: layer.objects.map(place) })) };
