@@ -7,6 +7,7 @@ h1,h2,p,ol{margin:0;padding:0}
 #stage:active{cursor:grabbing}
 #world{display:block;position:absolute;inset:0;width:100%;height:100%}
 #stops{list-style:none}
+.account-note:not(:empty){position:absolute;inset:auto 0 12px;width:fit-content;max-width:calc(100% - 24px);margin:0 auto;padding:6px 14px 8px;border-radius:var(--wobble);background:var(--desk);color:var(--muted);font-size:21px;line-height:1.15;pointer-events:none}
 #stops a{position:absolute;left:0;top:0;border-radius:12px;-webkit-tap-highlight-color:transparent}
 #stops a[href]{cursor:pointer}
 .stop{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:4px 22px;min-height:88px;padding:12px max(var(--edge),env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(var(--edge),env(safe-area-inset-left));background:var(--desk)}

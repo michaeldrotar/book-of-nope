@@ -43,14 +43,14 @@ export function moveFocus(menu, down) {
 }
 
 let hide;
-export function say(text) {
+export function say(text, time = 3500) {
   document.querySelector('.toast')?.remove();
   const toast = make('div', { className: 'toast', popover: 'manual', role: 'status', textContent: text });
   // An open dialog would cover it from outside.
   (document.querySelector('dialog[open]') ?? document.body).append(toast);
   toast.showPopover();
   clearTimeout(hide);
-  hide = setTimeout(() => toast.remove(), 3500);
+  hide = setTimeout(() => toast.remove(), time);
 }
 
 // Shares a link the way the device does it, and otherwise copies it.

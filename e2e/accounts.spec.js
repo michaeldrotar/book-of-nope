@@ -305,21 +305,18 @@ test('a level that was wiped comes back from its earlier versions on another dev
   await devices.close();
 });
 
-test('guest maps stay on the device until they are added to the account', async ({ page }) => {
+test('what a guest drew is in their account as soon as they sign in from the editor', async ({ page }) => {
   const id = crypto.randomUUID().slice(0, 8);
   await page.goto('/editor');
   await openStroll(page, `First ${id}`);
   await openStroll(page, `Second ${id}`);
   await signIn(page, `leaver-${id}+clerk_test@example.com`);
-  await dialog(page, 'Bring your levels?').getByRole('button', { name: 'Not now' }).click();
-  await expect(title(page)).toHaveValue('Untitled level');
+  await expect(page.locator('#message')).toHaveText(`“First ${id}” and “Second ${id}” are in your account now.`);
+  await expect(title(page)).toHaveValue(`Second ${id}`);
 
   await page.goto('/me');
-  const device = page.getByRole('region', { name: 'Only in this browser' });
-  await device.getByRole('button', { name: `More for First ${id}` }).click();
-  await device.getByRole('button', { name: 'Add to your account' }).click();
-  await expect(page.locator('#maps')).toContainText(`First ${id}`);
-  await expect(device.getByRole('listitem')).toHaveText([new RegExp(`Second ${id}`)]);
+  await expect(page.locator('#maps strong')).toHaveText([`Second ${id}`, `First ${id}`]);
+  await expect(page.locator('#maps')).not.toContainText('Not saved yet');
 
   // Every page of the site knows who is signed in.
   for (const address of ['/', '/levels', '/play']) {
@@ -335,10 +332,9 @@ test('guest maps stay on the device until they are added to the account', async 
   await page.evaluate(() => { window.Clerk.signOut(); });
   await expect(signInButton(page)).toBeVisible({ timeout: 15_000 });
 
-  // The map that was added is in the account only.
+  // They left the device with the player.
   await page.goto('/me');
-  await expect(page.locator('#maps')).toContainText(`Second ${id}`);
-  await expect(page.locator('#maps')).not.toContainText(`First ${id}`);
+  await expect(page.locator('#maps')).toContainText('No levels yet.');
 });
 
 test('a player puts a private list together, publishes it and deletes it', async ({ browser, page }) => {

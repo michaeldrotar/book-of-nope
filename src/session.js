@@ -139,11 +139,12 @@ export function chooseName(name = '', onSaved) {
   dialog.showModal();
 }
 
-// Fills the account menu for whoever is signed in, now and on every change. `onUser` gets their ID, or null.
-export async function showAccount(onUser) {
+// Fills the account menu for whoever is signed in, now and on every change. `onUser` gets their ID, or null, and `onFail` hears of each time that
+// sign-in couldn't be reached.
+export async function showAccount(onUser, onFail) {
   setSignedIn(!!lastPlayer());
   let late = false;
-  const onTrouble = () => { if (cloudReady && !late) failed('load sign-in'); late = true; }, loading = keepTrying(loadStudio, onTrouble);
+  const onTrouble = () => { if (cloudReady && !late) failed('load sign-in'); late = true; onFail(); }, loading = keepTrying(loadStudio, onTrouble);
   loading.then(() => keepTrying(showStrip));
   if (!cloudReady) return;
   const update = () => { profile = savedProfile(); showProfile(); };

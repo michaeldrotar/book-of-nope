@@ -53,3 +53,78 @@ test('unsent changes stay comparable with what the account had, unless the brows
   try { assert.ok(writeNotebook('ada', { pages: [page] })); } finally { localStorage.setItem = setItem; }
   assert.deepEqual(reopened(), [['Edited', 3, null, undefined]]);
 });
+
+// Joining an account.
+const draw = async (names, { beaten } = {}) => {
+  const tab = await import(`../src/notebook.js?tab=${++tabs}`), { pages } = tab.readNotebook(null);
+  for (const name of names) pages.push(tab.pageDraft(tab.blankLevel(name), null, beaten));
+  tab.writeNotebook(null, { pages });
+  return tab;
+};
+const inAccount = async account => { const tab = await import('../src/notebook.js?reader'); return tab.readNotebook(account).pages.map(({ level }) => level.name).sort(); };
+
+test('what was drawn before signing in joins the first account, and no other', async () => {
+  storage = {};
+  const tab = await draw(['Mine'], { beaten: true });
+  await draw(['Untitled level']);
+  tab.joinAccount('ada');
+  const [mine] = tab.readNotebook('ada').pages;
+  assert.deepEqual([await inAccount('ada'), tab.isBeaten(mine), mine.cloud.revision], [['Mine'], true, 0], 'a blank level doesn’t count');
+  tab.joinAccount('ben');
+  assert.deepEqual([await inAccount('ben'), await names()], [[], []]);
+});
+
+test('a map joins once, however often that is interrupted and from every tab', async () => {
+  const tab = await import('../src/notebook.js'), other = await import('../src/notebook.js?other'), before = { ...storage };
+  tab.joinAccount('ada'); tab.joinAccount('ada');
+  // The browser closed before the guest's notebook was emptied.
+  Object.assign(storage, before);
+  other.joinAccount('ada'); tab.joinAccount('ada');
+  assert.deepEqual([await inAccount('ada'), await names()], [['One', 'Two'], []]);
+});
+
+test('without room for it in the account’s notebook, a map stays where it is', async () => {
+  const tab = await import('../src/notebook.js'), { setItem } = localStorage;
+  localStorage.setItem = (key, value) => { if (key.endsWith(':ada')) throw new Error('QuotaExceededError'); setItem(key, value); };
+  try { tab.joinAccount('ada'); } finally { localStorage.setItem = setItem; }
+  assert.deepEqual([await inAccount('ada'), await names()], [[], ['One', 'Two']]);
+});
+
+test('a tab from before signing in can go on with a map that has joined', async () => {
+  const guest = await openTab(), tab = await import('../src/notebook.js');
+  tab.joinAccount('ada');
+  guest.rename('One', 'One, better'); guest.store();
+  tab.joinAccount('ada');
+  assert.deepEqual([await inAccount('ada'), await names()], [['One, better', 'Two'], []]);
+  // Once both have changed it, both versions stay.
+  const notebook = tab.readNotebook('ada');
+  notebook.pages.find(({ level }) => level.name === 'One, better').level.name = 'One, online'; tab.writeNotebook('ada', notebook);
+  guest.rename('One, better', 'One, best'); guest.store();
+  tab.joinAccount('ada');
+  assert.deepEqual(await inAccount('ada'), ['One, best', 'One, online', 'Two']);
+  // The next account gets what is drawn from then on, as a map of its own.
+  guest.rename('One, best', 'One, for Ben'); guest.store();
+  tab.joinAccount('ben');
+  const ids = account => tab.readNotebook(account).pages.map(tab.idOf);
+  assert.deepEqual(await inAccount('ben'), ['One, for Ben']);
+  assert.ok(!ids('ada').includes(ids('ben')[0]));
+});
+
+test('when two tabs send a map that just joined, the one that was changed goes on', async () => {
+  const tab = await import('../src/notebook.js');
+  tab.joinAccount('ada');
+  const [page] = tab.readNotebook('ada').pages, joined = tab.textOf(page), changed = joined.replace('One', 'One, better');
+  assert.deepEqual([[changed, joined], [joined, changed], [changed, `${changed} `]].map(versions => tab.sinceJoining(page, ...versions)), [changed, changed, undefined]);
+});
+
+test('the player hears once what joined, and why something couldn’t', async () => {
+  const tab = await import('../src/notebook.js');
+  tab.joinAccount('ada');
+  const { pages } = tab.readNotebook('ada'), [one, two] = pages, full = new Map([[tab.idOf(two), 'The account is full.']]);
+  assert.equal(tab.joiningNews('ada', pages), '', 'nothing has arrived yet');
+  Object.assign(one.cloud, { revision: 1, text: tab.textOf(one) });
+  assert.equal(tab.joiningNews('ada', pages, full), '“One” is in your account now. “Two” couldn’t go to your account, and stays on this device. The account is full.');
+  assert.equal(tab.joiningNews('ada', pages, full), '');
+  Object.assign(two.cloud, { revision: 1, text: tab.textOf(two) });
+  assert.equal(tab.joiningNews('ada', pages), '“Two” is in your account now.');
+});

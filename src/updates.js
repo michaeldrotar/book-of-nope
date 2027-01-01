@@ -14,6 +14,10 @@ export const UPDATES = [
       { title: 'It waits for you', text: 'Other people’s levels, lists and replays need a connection. Now they say so, and show up once you have one.' },
       { title: 'Older levels find you', text: 'If you played at our old address, your levels and progress come over while you play. If you have some here too, they all end up together.' },
     ] },
+    { id: 'account', title: 'When you sign in', changes: [
+      { title: 'Your levels come along', text: 'Whatever you drew before signing in goes into your account now. You don’t have to add anything yourself.' },
+      { title: 'You’ll know if something’s stuck', text: 'If your progress can’t get to your account, the map tells you. It’s safe where it is, and gets there by itself.' },
+    ] },
   ] },
   { id: 'construction-paper', date: '2027-01-01', title: 'Construction paper', line: 'The whole game is cut out of paper now. The blob has already made a mess of it.', picture: 'tour', parts: [
     { id: 'look', title: 'The new look', changes: [
