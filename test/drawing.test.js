@@ -66,7 +66,7 @@ async function homepage() {
 for (const [name, open, most] of [
   ['a small level at rest', () => level(starterLevel('baby-steps')), { draws: 20, points: 40 }],
   ['a very large level', () => level(fromWire(hugeLevel())), { draws: 555, points: 218 }],
-  ['the map', map, { draws: 169, points: 43 }],
+  ['the map', map, { draws: 60, points: 43 }],
   ['the homepage demo', homepage, { draws: 40, points: 203 }],
 ]) test(`${name} draws no more than it has to`, async () => {
   const draw = await open();
