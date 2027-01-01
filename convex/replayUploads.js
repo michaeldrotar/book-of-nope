@@ -5,7 +5,8 @@ import { internal } from './_generated/api.js';
 import { action } from './_generated/server.js';
 import { fail, fingerprint } from './maps.js';
 import { gameplayPrint } from './replays.js';
-import { MAX_ONLINE, confirmReplay } from '../src/replay-format.js';
+import { unpackLevel } from '../src/format.js';
+import { MAX_ONLINE, confirmReplay, encodeReplay } from '../src/replay-format.js';
 import { newPageId as newId } from '../src/sync.js';
 
 async function confirm(data) {
@@ -26,14 +27,17 @@ export const upload = action({
   },
 });
 
-// Verify the winning attempt on the server without publishing the replay.
+// Verifies a winning try and puts it on the level's leaderboard. It's `watchable` when it comes from a page that tells players that anyone can watch
+// their wins. Older pages promised that their replay stays private, so only the time is kept.
 export const postTime = action({
-  args: { data: v.bytes(), page: v.string() },
-  handler: async (ctx, { data, page }) => {
-    await ctx.runMutation(internal.replays.beginTime, { size: data.byteLength });
-    const { level, runs } = await confirm(data);
+  args: { data: v.bytes(), page: v.string(), watchable: v.optional(v.boolean()) },
+  handler: async (ctx, { data, page, watchable }) => {
+    const published = await ctx.runMutation(internal.replays.beginTime, { size: data.byteLength, page });
+    const { level, runs } = await confirm(data), win = runs.at(-1);
     return ctx.runMutation(internal.replays.recordTime, {
-      page, gameplay: await gameplayPrint(level), hundredths: Math.round(runs.at(-1).duration * 100),
+      page, gameplay: await gameplayPrint(level), hundredths: Math.round(win.duration * 100),
+      // The published level goes with it, because the player could have put any words in theirs.
+      ...(watchable && { data: (await encodeReplay(unpackLevel(new Uint8Array(published)), [win])).buffer }),
     });
   },
 });

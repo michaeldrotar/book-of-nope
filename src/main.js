@@ -30,11 +30,14 @@ import { inEditor, listAround, mapAt, pageAt, starterAt } from './routes.js';
 import { cloudReady, errorText, listLink, loadMap, mapLink, openMap, showLink, showMapPeople, viewLink } from './cloud.js';
 import { COMES_BACK, keepTrying, noConnection, offline, tryNow } from './connection.js';
 import { leaderboard } from './leaderboard.js';
+import { openPlacing } from './placing.js';
+import { noteTry } from './plays.js';
+import { reportLevel } from './report.js';
 import { showAddToList } from './add-to-list.js';
 import { listJourney, mapJourney, starterJourney } from './journey.js';
 import { loadStep } from './list-data.js';
 import { myReplays } from './my-replays.js';
-import { uploadReplay } from './online-replays.js';
+import { openReplayText, replayAddress, uploadReplay } from './online-replays.js';
 import { isOldCode } from './old-codes.js';
 import { canOpen, openFile, openText } from './open.js';
 import { api } from '../convex/_generated/api.js';
@@ -46,7 +49,7 @@ import { songArt } from './song-art.js';
 import { accountMenuOpen, followUser, isAdmin, lastPlayer, openAs, refreshProfile, sessionOnceConnected, signIn } from './session.js';
 import { createSync, placeholder, SHARED_DELAY, unsaved } from './sync.js';
 import { blankLevel, findPage, firstLevel, idOf, isBeaten as beatenIn, joinAccount, joiningNews, pageDraft, readNotebook, sinceJoining, writeNotebook } from './notebook.js';
-import { attachMenu, moveFocus, shareLink } from './menu.js';
+import { attachMenu, moveFocus, say, shareLink } from './menu.js';
 import { olderRules, showOlderRules } from './older-rules.js';
 import { loadMainLevel } from './main-game.js';
 import { addSettings, rate } from './frame-rate.js';
@@ -955,8 +958,8 @@ function refresh() {
   showTopline();
   if (replayPage) document.body.classList.toggle('library', !location.hash && location.pathname === '/replays' && !recap && !playingReplayMap);
   library.showCurrent(recap);
-  $('share-replay').hidden = !recap;
-  $('close-replay').hidden = !replayReturn || replayPage && !recap.fromLibrary;
+  $('share-replay').hidden = !recap || !!recap.run;
+  $('close-replay').hidden = !replayReturn || !!recap.run || replayPage && !recap.fromLibrary;
   $('play-replay-map').hidden = !replayReturn || !standalone;
   const issues = playabilityIssues(level), conflicts = triggerConflicts(level);
   $('play-mode').disabled = issues.length > 0;
@@ -1037,13 +1040,13 @@ function showTopline() {
   $('back').hidden = !link;
   settings.opener.ariaKeyShortcuts = opensSettings() ? 'Escape' : null;
   $('shown-title').hidden = !(replaying || viewing);
-  $('shown-title').textContent = replaying ? `Replay of ${recap?.level.name ?? level.name}` : level.name;
+  $('shown-title').textContent = !replaying ? level.name : recap?.winner ? `${recap.winner}’s win on ${recap.level.name}` : `Replay of ${recap?.level.name ?? level.name}`;
   $('map-maker').hidden = !(played || viewing) || !$('map-maker').childElementCount;
   $('beaten').hidden = standalone || viewing || replaying;
   const older = olderRules(shownLevel());
   $('older-rules').hidden = !older; $('older-rules').textContent = older?.badge ?? '';
-  $('leaderboard').hidden = !cloudReady || !played || !starter && !sharedMap;
-  $('share-map').hidden = !played || !starter && !sharedMap;
+  $('leaderboard').hidden = !(played || recap?.run) || !boardPage();
+  $('share-map').hidden = !(played || recap?.run) || !starter && !sharedMap;
   $('map-more').hidden = !played || !sharedMap;
   $('copy-map').hidden = !viewing || mode === 'play';
 }
@@ -1554,10 +1557,41 @@ function canKeepOnline() { return !sharing.link && sharing.own && !!lastPlayer()
 
 $('share-replay').addEventListener('click', () => library.share(recap));
 replayDialog.addEventListener('close', () => { sharing = replayBytes = null; });
-$('leaderboard').addEventListener('click', () => {
+// The level whose leaderboard this page's wins go on, if any. A draft that is shared with the player has none.
+const boardPage = () => !cloudReady || playingReplayMap ? null : starter ? `starter:${starter}` : standalone && sharedMap && !sharedMap.draft ? sharedMap.page : null;
+function showBoard() {
   keys.clear();
-  leaderboard(starter ? `starter:${starter}` : sharedMap.page, level, recap?.runs.at(-1));
-});
+  leaderboard({ page: boardPage(), title: level.name, link: location.href, watch: watchRun, named: postAgain });
+}
+const placing = openPlacing(showBoard);
+const postAgain = () => { if (recap?.own && !replayReturn && boardPage()) placing.again(); };
+// Plays someone's run from the leaderboard over this level, which waits where it was. `?watch=` names the run, so that Back leaves it.
+const watched = () => standalone && !replayPage ? new URL(location.href).searchParams.get('watch') : null;
+function addressWatching(run) {
+  const url = new URL(location.href);
+  if (run) url.searchParams.set('watch', run); else url.searchParams.delete('watch');
+  return url;
+}
+function watchRun(run) {
+  if (watched()) history.replaceState(history.state, '', addressWatching(run)); else history.pushState({ watching: true }, '', addressWatching(run));
+  openWatched();
+}
+async function openWatched() {
+  const run = watched();
+  if (!run) { if (recap?.run) closeSharedReplay(); return; }
+  keys.clear();
+  try {
+    const replay = await openReplayText(replayAddress(run));
+    if (watched() === run) openSharedReplay({ ...replay, run });
+  } catch (error) { if (watched() === run) { history.replaceState(null, '', addressWatching()); say(error.message); } }
+}
+function stopWatching() {
+  if (history.state?.watching) { history.back(); return; }
+  history.replaceState(null, '', addressWatching());
+  openWatched();
+}
+window.addEventListener('popstate', openWatched);
+$('leaderboard').addEventListener('click', showBoard);
 $('close-replay').addEventListener('click', closeSharedReplay);
 $('play-replay-map').addEventListener('click', playReplayMap);
 replayCopyLink.addEventListener('click', async () => {
@@ -2069,6 +2103,7 @@ function enterPlay() {
   message = document.body.classList.contains('touch-input') ? goal : `${goal} ← → / A D · Space / ↑ / W jump · R retry · M mute · Esc settings.`; refresh(); $('play-mode').blur();
 }
 function exitPlay() {
+  if (recap?.run) { stopWatching(); return; }
   if (replayReturn) { if (!replayPage || recap.fromLibrary) closeSharedReplay(); return; }
   if (journey) location.href = journey.out;
   if (standalone) return;
@@ -2083,6 +2118,7 @@ const opensSettings = () => (playsLevel() || playTesting()) && !recap;
 function endAttempt(outcome) {
   const run = finishAttempt(attempt, game, outcome, attempts.length, Math.floor(Math.random() * (MAX_SPLAT + 1)));
   endTry(run);
+  if (!starter && boardPage()) noteTry(boardPage(), outcome === 'won');
   attempts.push(run); attempt = null; return run;
 }
 whenLeaving(() => { if (attempt?.ticks) endTry({ outcome: 'aborted', duration: attempt.ticks * STEP }); });
@@ -2110,6 +2146,7 @@ function retry() {
 function refreshRecap() {
   $('ending-actions').hidden = !recap;
   $('page-footer').hidden = !!recap;
+  $('placing').hidden = !recap || !!replayReturn || !boardPage();
   const paper = $('paper-wrap');
   if (!recap) { delete paper.dataset.ending; return; }
   const { time, intro, replayEnd, contact, total } = recap;
@@ -2119,11 +2156,11 @@ function refreshRecap() {
   const runs = recap.runs.length, deaths = recap.runs.filter(run => run.stain).length;
   paper.dataset.ending = runs > 1 && time >= contact ? 'bound' : 'loose';
   const splats = `${deaths} ink splat${deaths === 1 ? '' : 's'}`;
-  const result = runs === 1 ? 'First try! 1 run replayed' : `${runs} runs layered together`;
+  const result = recap.winner !== undefined ? 'Winning try replayed' : runs === 1 ? 'First try! 1 run replayed' : `${runs} runs layered together`;
   const playing = runs === 1 ? 'Replaying your run.' : `Playing ${runs} runs together on transparent sheets.`;
   const ending = time < replayEnd ? ' Finishing the handwriting…' : finished ? '' : ' Finishing the page…';
   $('replay-status').textContent = playbackTime < 0 ? `Page complete in ${runs === 1 ? 'one try' : `${runs} tries`}.`
-    : playbackTime < recap.playDuration ? playing : `${result} · ${splats} revealed.${ending}`;
+    : playbackTime < recap.playDuration ? playing : `${result}${recap.winner === undefined ? ` · ${splats} revealed` : ''}.${ending}`;
   if (time >= replayEnd && skipEnding.matches(':focus-visible')) recap.focusReplay = true;
   watchEnding.hidden = !finished;
   retryLevel.hidden = !finished || !!replayReturn;
@@ -2167,6 +2204,7 @@ function startRecap() {
   if (!standalone) { step('page_beaten'); activePage().beaten.add(gameplayText(level)); storeNotebook(); }
   showRecap(level, attempts, { own: true, page: activePage().cloud?.id });
   library.remember(recap);
+  if (boardPage()) placing.add(boardPage(), level, attempts.at(-1));
   sound.play('stamp', { delay: recap.stampLands });
 }
 function showRecap(page, runs, source) {
@@ -2174,14 +2212,19 @@ function showRecap(page, runs, source) {
   recap = { ...plan, ...source, cues: replayCues(plan), level: page, time: quiet && !replayReturn ? plan.total : 0, circle: 0, holdStartFrame: !!replayReturn };
   refresh(); placeEndingButtons();
 }
-function openSharedReplay({ level: page, runs, page: id, link, entry, fromLibrary }) {
+function openSharedReplay({ level: page, runs, page: id, link, entry, fromLibrary, winner, run }) {
   replayReturn = { mode, recap, discardedHidden: discarded.hidden, ...replayReturn, page: id };
   mode = 'play'; discarded.hidden = true; keys.clear();
   if (replayPage) document.title = `${page.name} replay - Book of Nope`;
-  showRecap(page, runs, { entry, link, page: id, own: !!entry, fromLibrary });
+  showRecap(page, runs, { entry, link, page: id, own: !!entry, fromLibrary, winner, run });
 }
-// Swaps the page's own level for the one in the replay. The editor keeps the player's pages, so it doesn't offer this.
-function playReplayMap() {
+// Goes on with the level under a run from its leaderboard, or opens the one that a replay was played on. A level that isn't published any more, or never
+// was, takes the place of this page's own. The editor keeps the player's pages, so it doesn't offer this.
+async function playReplayMap() {
+  if (recap.run) { stopWatching(); return; }
+  const source = recap, published = replayReturn.page && await loadMap(replayReturn.page).catch(() => null);
+  if (recap !== source) return;
+  if (published) { location.href = mapLink(published.address); return; }
   playingReplayMap = true;
   pages[0] = pageDraft(recap.level, replayReturn.page && { id: replayReturn.page });
   ({ level, activeLayer, undo, redo } = pages[0]);
@@ -2491,10 +2534,11 @@ if (sharedMap) {
   if (!sharedMap.draft) showLink((viewing ? viewLink : mapLink)(sharedMap.address));
 }
 const playLink = starter ? new URL(`/play/${starter}`, location.href).href : sharedMap && mapLink(sharedMap.address);
-$('share-map').addEventListener('click', () => { track('shared', { what: 'map link' }); shareLink(playLink, level.name); });
+$('share-map').addEventListener('click', () => { const run = recap?.run; track('shared', { what: run ? 'replay link' : 'map link' }); shareLink(run ? location.href : playLink, run ? $('shown-title').textContent : level.name); });
 attachMenu($('map-menu'), () => [
   { label: 'Add to list', act: () => { keys.clear(); showAddToList(sharedMap); } },
   { label: 'Look inside', href: viewLink(sharedMap.address) },
+  ...sharedMap.draft ? [] : [{ label: 'Report', act: () => { keys.clear(); reportLevel(sharedMap); } }],
 ]);
 if (viewing) {
   document.body.classList.add('viewing');
@@ -2505,14 +2549,14 @@ if (standalone) {
   if (starter) document.title = `${level.name} - Book of Nope`;
   enterPlay();
   // A replay's page shows someone else's run until the player chooses to play its map.
-  if (!replayPage) startLevel(starter);
+  if (!replayPage) { startLevel(starter); openWatched(); }
 } else {
   if (params.get('example') === '1') openExample(); else refresh();
   if (!viewing) { showAddress(); storeNotebook(); }
 }
 if (library.resume) library.open();
 else openLinkedReplay();
-showSite(library.signedIn, { editor: !!notebook && !viewing });
+showSite(() => { library.signedIn(); postAgain(); }, { editor: !!notebook && !viewing });
 if (!standalone && cloudReady) {
   if (!viewing) startAccount();
   // Someone who turns out to be signed in may have this map in their account.

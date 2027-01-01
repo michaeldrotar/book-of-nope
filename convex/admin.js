@@ -4,7 +4,7 @@ import { v } from 'convex/values';
 import { internal } from './_generated/api.js';
 import { internalMutation, mutation, query } from './_generated/server.js';
 import { findList, takeOffline as takeListOffline } from './lists.js';
-import { clearLive, currentPlayer, fail, findLinkedMap, findLinkedPlayer, mapAddress, takeOffline as takeMapOffline } from './maps.js';
+import { clearLive, clearReports, currentPlayer, fail, findLinkedMap, findLinkedPlayer, mapAddress, takeOffline as takeMapOffline } from './maps.js';
 import { findReplay, removeReplay } from './replays.js';
 import { isSiteOwner } from './siteOwner.js';
 import { LIMITS, findUsage, isPaused, recount, track } from './usage.js';
@@ -132,7 +132,9 @@ export const takeDown = mutation({
   args: { kind: v.union(v.literal('map'), v.literal('list'), v.literal('replay')), address: v.string() },
   handler: forOwner(async (ctx, { kind, address }) => {
     const [find, remove] = { map: [findLinkedMap, takeMapOffline], list: [findList, takeListOffline], replay: [findReplay, removeReplay] }[kind];
-    await remove(ctx, await find(ctx, address) ?? fail(`That ${kind} is already gone.`));
+    const found = await find(ctx, address) ?? fail(`That ${kind} is already gone.`);
+    await remove(ctx, found);
+    if (kind === 'map') await clearReports(ctx, found._id);
   }),
 });
 

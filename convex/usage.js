@@ -3,7 +3,7 @@
 import { ConvexError } from 'convex/values';
 
 const MB = 1024 * 1024;
-// `bytes` is the size of an account's pages, published versions and replays together. Earlier versions of pages fill what is left of it.
+// `bytes` is the size of an account's pages, published versions, replays and runs on leaderboards together. Earlier versions of pages fill what is left of it.
 export const LIMITS = { maps: 200, lists: 50, replays: 200, bytes: 20 * MB };
 // How much an account may do in one minute and in one day, which starts at midnight UTC. `bytes` is how much it sends.
 const RATES = {
@@ -25,7 +25,7 @@ const sum = (rows, count) => rows.reduce((total, row) => total + count(row), 0);
 export async function recount(ctx, owner) {
   const owned = table => ctx.db.query(table).withIndex('by_owner', q => q.eq('owner', owner)).collect();
   const sizeOf = async body => (await ctx.db.get('bodies', body)).data.byteLength;
-  const [maps, lists, replays, versions] = [await owned('maps'), await owned('lists'), await owned('replays'), await owned('versions')];
+  const [maps, lists, replays, versions, runs] = [await owned('maps'), await owned('lists'), await owned('replays'), await owned('versions'), await owned('runs')];
   for (const map of maps) if (map.size === undefined || map.live && map.live.size === undefined) {
     map.size = await sizeOf(map.draft);
     if (map.live) map.live.size = await sizeOf(map.live.body);
@@ -38,7 +38,7 @@ export async function recount(ctx, owner) {
   const counts = {
     maps: maps.length, published: maps.filter(({ live }) => live).length,
     lists: lists.length, publishedLists: lists.filter(({ publishedAt }) => publishedAt).length,
-    replays: replays.length, bytes: sum(maps, ({ size, live, lastPublished }) => size + (live?.size ?? lastPublished?.size ?? 0)) + sum(replays, ({ size }) => size),
+    replays: replays.length, bytes: sum(maps, ({ size, live, lastPublished }) => size + (live?.size ?? lastPublished?.size ?? 0)) + sum(replays, ({ size }) => size) + sum(runs, ({ size }) => size),
   };
   const usage = await findUsage(ctx, owner), row = { owner, ...counts, earlier: sum(versions, ({ size }) => size), fullness: fullnessOf(counts) };
   if (usage) await ctx.db.patch('usage', usage._id, row); else await ctx.db.insert('usage', row);

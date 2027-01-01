@@ -4,13 +4,14 @@ import { convexTest } from 'convex-test';
 import { api, internal } from '../convex/_generated/api.js';
 import schema from '../convex/schema.js';
 import { recordStroll, strollLevel } from '../e2e/stroll.js';
+import { weekOf } from '../convex/tallies.js';
 import { packLevel } from '../src/format.js';
 import { TYPES, paintObject } from '../src/level.js';
 import { decodeReplay, encodeReplay } from '../src/replay-format.js';
 import { rerunAttempt } from '../src/replay.js';
 
-const modules = Object.fromEntries(['_generated/api', 'maps', 'replays', 'replayUploads', 'replayShares'].map(name => [`../convex/${name}.js`, () => import(`../convex/${name}.js`)]));
-const PAGE = 'abcdefgh12', RIGHT = 2;
+const modules = Object.fromEntries(['_generated/api', 'maps', 'replays', 'replayUploads', 'replayShares', 'reports', 'tallies'].map(name => [`../convex/${name}.js`, () => import(`../convex/${name}.js`)]));
+const PAGE = 'abcdefgh12', LEFT = 0, RIGHT = 2;
 
 function setUp() {
   const guest = convexTest(schema, modules);
@@ -195,4 +196,126 @@ test('leaderboards keep only verified best times under current public names', as
   await ada.mutation(api.maps.save, { page: PAGE, data: packLevel(different).buffer, base: 1, beaten: true });
   await ada.mutation(api.maps.publish, { page: PAGE, revision: 2 });
   assert.deepEqual(await board(), []);
+});
+
+// A published level of Ada's, with a way to win it later or earlier and to read its boards.
+async function race(names) {
+  const { guest, ada } = setUp(), level = strollLevel('Race'), players = Object.fromEntries(names.map(name => [name, guest.withIdentity({ subject: name })]));
+  await ada.mutation(api.maps.save, { page: PAGE, data: packLevel(level).buffer, base: 0, beaten: true });
+  await ada.mutation(api.maps.publish, { page: PAGE, revision: 1, maker: 'Ada' });
+  for (const name of names) await players[name].mutation(api.maps.setName, { name });
+  // Walks the wrong way for a while first. Standing still costs no time.
+  const win = (detour, map = level) => rerunAttempt(map, [...detour ? [[LEFT, detour]] : [], [RIGHT, 600]], 0, 1);
+  const post = async (name, detour, watchable = true) => (players[name] ?? ada).action(api.replayUploads.postTime, { page: PAGE, data: (await encodeReplay(level, [win(detour)])).buffer, watchable });
+  const board = async () => (await guest.query(api.replays.leaderboard, { page: PAGE, paginationOpts: { numItems: 10, cursor: null } })).page;
+  const rows = table => guest.run(ctx => ctx.db.query(table).collect());
+  return { guest, ada, level, players, win, post, board, rows, standing: name => (players[name] ?? guest).query(api.replays.standing, { page: PAGE }) };
+}
+
+test('the board keeps each player’s fastest win', async () => {
+  const { ada, post, board, standing } = await race(['ben', 'cam', 'dee']);
+  assert.equal(await standing('ben'), null);
+  const fast = await post('ben', 0);
+  await post('ben', 20); await post('cam', 10); await post('dee', 30); await post('dee', 0);
+  assert.deepEqual((await board()).map(({ name }) => name), ['ben', 'dee', 'cam'], 'whoever was first comes first');
+  assert.deepEqual(await Promise.all(['ben', 'cam', 'dee'].map(async name => (await standing(name)).place)), [1, 3, 1], 'equal times share a place');
+  assert.deepEqual(await standing('ben'), { hundredths: fast, place: 1, watchable: true });
+  await ada.mutation(api.maps.unpublish, { page: PAGE });
+  await refuses(post('ben', 0), /isn’t published/);
+});
+
+test('anyone can watch the winning try of a run on the board, and nothing else the player sent', async () => {
+  const { guest, level, players, win, post, board, rows } = await race(['ben']);
+  const rude = { ...structuredClone(level), name: 'Something rude' };
+  const tries = [{ ...rerunAttempt(rude, [[RIGHT, 10]], 0, 1), outcome: 'aborted' }, win(0, rude)];
+  await players.ben.action(api.replayUploads.postTime, { page: PAGE, watchable: true, data: (await encodeReplay(rude, tries)).buffer });
+  const [{ replay }] = await board(), watched = await open(guest, replay), { level: shown, runs } = await decodeReplay(watched.data);
+  assert.deepEqual([watched.page, watched.winner, shown.name, runs.length, runs[0].outcome], [PAGE, 'ben', 'Race', 1, 'won']);
+  assert.equal(await stored(guest), 0, 'it doesn’t use up what the player can share');
+
+  const held = async () => [(await rows('runs')).length, (await rows('usage')).reduce((sum, { bytes }) => sum + bytes, 0) === (await rows('bodies')).reduce((sum, { data }) => sum + data.byteLength, 0)];
+  assert.deepEqual(await held(), [1, true]);
+  await post('ben', 10);
+  assert.deepEqual(await held(), [1, true], 'a slower one isn’t kept');
+  assert.ok(await open(guest, replay), 'links to a run that its player has beaten keep opening');
+});
+
+test('a time that was posted as private stays private until its player posts again', async () => {
+  const { guest, post, board, standing } = await race(['ben', 'cam']);
+  await post('ben', 0, false); await post('cam', 10); await post('cam', 0, false);
+  assert.deepEqual([(await board()).map(({ name, replay }) => [name, replay]), (await standing('ben')).watchable], [[['ben', undefined], ['cam', undefined]], false]);
+  await post('ben', 10);
+  assert.equal((await standing('ben')).watchable, false);
+  await post('ben', 0);
+  const [{ name, replay }] = await board();
+  assert.equal(name, 'ben');
+  assert.ok(await open(guest, replay));
+});
+
+test('a new version starts with empty boards, and a deleted level or account takes its runs along', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { guest, ada, level, players, post, board, rows } = await race(['ben', 'cam']);
+  await post('ben', 0); await post('cam', 0);
+  for (const name of ['ben', 'cam']) await players[name].mutation(api.tallies.count, { notes: [{ id: name, page: PAGE, tries: 2, wins: 1 }] });
+  const harder = structuredClone(level);
+  paintObject(harder, harder.layers[0].id, TYPES.BLOCK, 1, 1);
+  const publish = async (level, base) => { await ada.mutation(api.maps.save, { page: PAGE, data: packLevel(level).buffer, base, beaten: true }); await ada.mutation(api.maps.publish, { page: PAGE, revision: base + 1 }); };
+  await publish(harder, 1);
+  assert.deepEqual(await board(), []);
+  await publish(level, 2);
+  assert.equal((await board()).length, 2, 'publishing the old one again brings them back');
+
+  process.env.CLERK_JWT_ISSUER_DOMAIN = 'https://convex.test';
+  await guest.run(async ctx => { const ben = (await ctx.db.query('players').collect()).find(({ name }) => name === 'ben'); await ctx.db.patch('players', ben._id, { token: 'https://convex.test|ben' }); });
+  await guest.mutation(internal.maps.accountDeleted, { subject: 'ben' });
+  assert.deepEqual([(await board()).map(({ name }) => name), (await rows('runs')).length, (await rows('plays')).length], [['cam'], 1, 1]);
+  await ada.mutation(api.maps.remove, { page: PAGE });
+  const later = Date.now() + 31 * 86_400_000;
+  t.mock.method(Date, 'now', () => later);
+  await guest.finishAllScheduledFunctions(() => t.mock.timers.runAll());
+  for (const table of ['times', 'runs', 'tallies', 'plays', 'bodies']) assert.deepEqual(await rows(table), [], table);
+});
+
+test('levels are sorted by players, tries, wins or how few tries win, this week or ever', async t => {
+  const DAY = 86_400_000, monday = Date.UTC(2026, 11, 28), other = 'zyxwvuts98';
+  assert.deepEqual([monday - 1, monday, monday + 7 * DAY - 1].map(time => weekOf(time) - weekOf(monday)), [-1, 0, 0]);
+  let now = monday, sent = 0;
+  t.mock.method(Date, 'now', () => now);
+  const { guest, ada, level, players, post } = await race(['ben', 'cam', 'dee']);
+  const sorted = async (by, period = 'all') => (await guest.query(api.tallies.sorted, { by, period })).map(({ title, counts }) => counts ? [title, counts.players, counts.tries, counts.wins] : [title]);
+  const played = (name, page, tries, wins, id = `note${++sent}`) => (players[name] ?? ada).mutation(api.tallies.count, { notes: [{ id, page, tries, wins }] });
+  await players.ben.mutation(api.maps.save, { page: other, data: packLevel(strollLevel('Newer')).buffer, base: 0, beaten: true });
+  await players.ben.mutation(api.maps.publish, { page: other, revision: 1 });
+  assert.deepEqual([await sorted('players', 'week'), await sorted('players'), await sorted('hardest')], [[], [['Newer'], ['Race']], []]);
+  await played('ada', PAGE, 50, 1);
+  assert.deepEqual(await sorted('tries', 'week'), [], 'makers don’t count on their own levels');
+
+  await played('ben', PAGE, 2, 1); await played('cam', PAGE, 1, 1); await played('ben', PAGE, 1, 1);
+  await played('cam', other, 50, 1);
+  const race_ = ['Race', 2, 4, 3], newer = ['Newer', 1, 50, 1];
+  for (const period of ['week', 'all']) assert.deepEqual([await sorted('players', period), await sorted('tries', period), await sorted('wins', period), await sorted('hardest', period)],
+    [[race_, newer], [newer, race_], [race_, newer], [newer, race_]], period);
+  await played('dee', PAGE, 1, 0, 'lost'); await players.dee.mutation(api.tallies.count, { notes: [{ id: 'lost', page: PAGE, tries: 1, wins: 0 }, { id: 'next', page: PAGE, tries: 2, wins: 0 }] });
+  assert.deepEqual((await sorted('players'))[0], ['Race', 3, 7, 3], 'a note whose answer got lost counts once');
+  await refuses(played('dee', PAGE, 1, 2), /can’t be read/);
+  await refuses(guest.mutation(api.tallies.count, { notes: [{ id: 'guest', page: PAGE, tries: 1, wins: 0 }] }), /Sign in/);
+
+  now = monday + 7 * DAY;
+  assert.deepEqual(await sorted('players', 'week'), []);
+  await played('cam', PAGE, 3, 0);
+  assert.deepEqual([await sorted('players', 'week'), (await sorted('players'))[0]], [[['Race', 1, 3, 0]], ['Race', 3, 10, 3]], 'coming back counts again in a new week');
+
+  // A version from before the site kept count starts with the times it has.
+  await post('ben', 0); await post('cam', 0);
+  await guest.run(async ctx => { for (const table of ['tallies', 'plays']) for (const { _id } of await ctx.db.query(table).collect()) await ctx.db.delete(table, _id); });
+  await played('cam', PAGE, 1, 0);
+  assert.deepEqual(await sorted('players'), [['Race', 2, 3, 2], ['Newer']]);
+
+  const harder = structuredClone(level);
+  paintObject(harder, harder.layers[0].id, TYPES.BLOCK, 1, 1);
+  await ada.mutation(api.maps.save, { page: PAGE, data: packLevel(harder).buffer, base: 1, beaten: true });
+  await ada.mutation(api.maps.publish, { page: PAGE, revision: 2 });
+  assert.deepEqual([await sorted('tries', 'week'), await sorted('tries')], [[], [['Newer'], ['Race']]], 'a new version starts over');
+  await players.ben.mutation(api.maps.unpublish, { page: other });
+  assert.deepEqual(await sorted('wins'), [['Race']]);
 });

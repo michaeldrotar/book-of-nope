@@ -15,10 +15,12 @@
   %HEADER%
   <main>
     <div class="page-head">
-      <div><h1>Levels</h1><p>Drawn by other players. Each one has been beaten at least once.</p></div>
+      <div><h1>Levels</h1><p id="about">Drawn by other players. Each one has been beaten at least once.</p></div>
       <div class="search" id="player-search" hidden><input type="search" id="player-name" aria-label="Find a player" placeholder="Find a player" maxlength="24" autocomplete="off"><div id="player-results" aria-live="polite"></div></div>
     </div>
     <p id="missing" class="missing" role="alert" hidden>That level isn’t here. It may have been unpublished, or the link may be cut short.</p>
+    <nav class="tabs" id="sorts" aria-label="Sort levels" hidden><a id="sort-new" href="/levels">New</a><a id="sort-players" href="/levels?sort=players">Most players</a><a id="sort-tries" href="/levels?sort=tries">Most tries</a><a id="sort-wins" href="/levels?sort=wins">Most wins</a><a id="sort-hardest" href="/levels?sort=hardest">Hardest</a></nav>
+    <nav class="tabs" id="periods" aria-label="Count" hidden><a id="period-all">All time</a><a id="period-week">This week</a></nav>
     <ul id="maps" class="cards"></ul>
     <p id="status" role="status">Loading…</p>
     <button id="more" type="button" hidden>Show more</button>

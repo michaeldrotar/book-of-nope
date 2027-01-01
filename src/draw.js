@@ -303,10 +303,10 @@ function drawStamp(ctx, box, unit, progress, tries) {
     pencilLine(ctx, [[-120,-30],[-42,-31],[49,-30],[120,-31],[119,29],[30,30],[-63,29],[-120,30],[-120,-30]], ink, 3.7, 21);
     pencilLine(ctx, [[-114,-25],[114,-25],[113,24],[-113,24],[-114,-25]], `${ink}83`, 1.15, 87);
     ctx.font = 'bold 25px ui-monospace, monospace';
-    ctx.textAlign = 'center'; ctx.fillStyle = ink; ctx.fillText(firstTry ? 'FIRST TRY!' : 'PAGE COMPLETE', 0, -4);
-    pencilLine(ctx, [[-105,2],[105,2]], `${ink}8a`, 1.15, 24);
+    ctx.textAlign = 'center'; ctx.fillStyle = ink; ctx.fillText(firstTry ? 'FIRST TRY!' : 'PAGE COMPLETE', 0, tries ? -4 : 7);
+    if (tries) pencilLine(ctx, [[-105,2],[105,2]], `${ink}8a`, 1.15, 24);
     ctx.font = 'bold 15px ui-monospace, monospace';
-    ctx.fillText(firstTry ? 'PAGE COMPLETE' : `${tries} TRIES`, 0, 19);
+    if (tries) ctx.fillText(firstTry ? 'PAGE COMPLETE' : `${tries} TRIES`, 0, 19);
     if (firstTry) firstTryStars(ctx, ink, progress);
     const wear = random(624);
     ctx.fillStyle = '#f7f0db70';

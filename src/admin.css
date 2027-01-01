@@ -7,6 +7,7 @@
 .admin .full,.admin .full small{color:var(--red)}
 .admin section>:is(p,.actions,.tabs){margin-top:8px}
 .admin .rows{margin-top:14px}
+#reports ul{flex-basis:100%;margin:0;padding:0;list-style:none}#reports ul li{min-height:0;padding:2px 0;border:0}
 .admin #status{margin-bottom:18px}
 .admin #find{margin:14px 0 20px}
 .admin #hide-choice{display:flex;align-items:center;gap:10px;min-height:44px}

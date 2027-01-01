@@ -19,7 +19,9 @@ import type * as progress from "../progress.js";
 import type * as replayShares from "../replayShares.js";
 import type * as replayUploads from "../replayUploads.js";
 import type * as replays from "../replays.js";
+import type * as reports from "../reports.js";
 import type * as siteOwner from "../siteOwner.js";
+import type * as tallies from "../tallies.js";
 import type * as usage from "../usage.js";
 import type * as versions from "../versions.js";
 
@@ -41,7 +43,9 @@ declare const fullApi: ApiFromModules<{
   replayShares: typeof replayShares;
   replayUploads: typeof replayUploads;
   replays: typeof replays;
+  reports: typeof reports;
   siteOwner: typeof siteOwner;
+  tallies: typeof tallies;
   usage: typeof usage;
   versions: typeof versions;
 }>;

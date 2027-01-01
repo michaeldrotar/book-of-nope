@@ -37,10 +37,28 @@ export default defineSchema({
   editing: defineTable({
     map: v.id('maps'), player: v.id('players'), tab: v.string(), until: v.number(),
   }).index('by_map_player', ['map', 'player']),
-  // One verified personal best per player and playable version, in hundredths of a second.
+  // One verified personal best per player and playable version, in hundredths of a second. `run` is what others can watch. Times that were posted
+  // while the site promised to keep their replays private have none.
   times: defineTable({
-    board: v.string(), gameplay: v.string(), player: v.id('players'), hundredths: v.number(),
+    board: v.string(), gameplay: v.string(), player: v.id('players'), hundredths: v.number(), run: v.optional(v.id('runs')),
   }).index('by_time', ['board', 'gameplay', 'hundredths']).index('by_player', ['player', 'board', 'gameplay']),
+  // The winning tries that got a player on a leaderboard or further up, which anyone can watch. `replay` is the ID in the address, and `page` is the map to play after it.
+  runs: defineTable({
+    owner: v.id('players'), board: v.string(), replay: v.string(), page: v.optional(v.string()), body: v.id('bodies'), size: v.number(),
+  }).index('by_replay', ['replay']).index('by_owner', ['owner']).index('by_board', ['board']),
+  // How much a version of a map has been played, apart from by its makers. Each has a row for all time, where `week` is 0, and one for the last week that
+  // someone played it. They're kept apart from the map so that open editors don't reload.
+  tallies: defineTable({
+    map: v.id('maps'), gameplay: v.string(), week: v.number(), tries: v.number(), players: v.number(), wins: v.number(), ease: v.number(),
+  }).index('by_map', ['map', 'gameplay']).index('by_tries', ['week', 'tries']).index('by_players', ['week', 'players']).index('by_wins', ['week', 'wins']).index('by_ease', ['week', 'ease']),
+  // Who has played a version of a map and when they last did, so that each player counts once. `notes` are the IDs of what last came from their browser.
+  plays: defineTable({
+    map: v.id('maps'), gameplay: v.string(), player: v.id('players'), week: v.number(), notes: v.array(v.string()),
+  }).index('by_map', ['map', 'gameplay', 'player']).index('by_player', ['player']),
+  // What players say is wrong with a published map, one for each player and map. Only the site's owner sees them.
+  reports: defineTable({
+    map: v.id('maps'), player: v.id('players'), reason: v.string(),
+  }).index('by_map_player', ['map', 'player']).index('by_player', ['player']),
   // Runs that the server has confirmed by replaying them. `replay` is the ID in the replay's address, and `print` is the fingerprint of its data.
   // `map` is the published map it was played on, with the fingerprint of what affects play in that version. Renaming a map doesn't change it.
   replays: defineTable({

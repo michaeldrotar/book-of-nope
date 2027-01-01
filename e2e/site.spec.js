@@ -74,7 +74,7 @@ test('a picture in What’s new plays and pauses, and its title opens the update
 test('an admin can see more of a level while playing it', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/play/mind-the-margin');
-  await expect(page.getByText('Ink blots')).toBeVisible();
+  await expect(page.getByText('Splats:')).toBeVisible();
   const picture = () => page.locator('#page').evaluate(canvas => canvas.toDataURL()), before = await picture();
   await page.getByRole('button', { name: 'Level tools' }).click();
   await page.getByRole('button', { name: 'Triggers' }).click();

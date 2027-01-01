@@ -76,7 +76,7 @@ function mapState({ live, changed, unsent, beaten, inGame }) {
 // `map` has the `id`, `level` and state of one of the player's maps, and `address` while it is published.
 function yourCard(map) {
   const { id, level, address } = map, item = card({
-    href: editLink(id), title: level.name, level, lines: [level.note], badge: mapState(map),
+    href: editLink(id), title: level.name, level, lines: [level.note], badge: mapState(map), board: address && { page: id, link: mapLink(address) },
     menu: () => [
       { label: 'Edit', href: editLink(id) },
       ...address ? [{ label: 'Play', href: mapLink(address) }, { label: 'Share', act: () => shareLink(mapLink(address), level.name) }] : [],

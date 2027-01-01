@@ -6,8 +6,8 @@ import schema from '../convex/schema.js';
 import { recordStroll, strollLevel } from '../e2e/stroll.js';
 import { packLevel } from '../src/format.js';
 
-const modules = Object.fromEntries(['_generated/api', 'admin', 'http', 'lists', 'maps', 'replays', 'replayUploads', 'versions'].map(name => [`../convex/${name}.js`, () => import(`../convex/${name}.js`)]));
-const { admin, lists, maps, replays, replayUploads, versions } = api;
+const modules = Object.fromEntries(['_generated/api', 'admin', 'http', 'lists', 'maps', 'replays', 'replayUploads', 'reports', 'tallies', 'versions'].map(name => [`../convex/${name}.js`, () => import(`../convex/${name}.js`)]));
+const { admin, lists, maps, replays, replayUploads, reports, versions } = api;
 const id = name => name.padEnd(10, '0'), paginationOpts = { numItems: 24, cursor: null };
 const refuses = (promise, message) => assert.rejects(promise, error => message.test(String(error.data?.later ?? error.data ?? error.message)));
 
@@ -231,4 +231,28 @@ test('deleting an account deletes what was private to it, and leaves shared and 
   });
   await owner.mutation(admin.takeDown, { kind: 'map', address: id('public') });
   assert.equal(await guest.query(maps.shared, { page: id('public') }), null);
+});
+
+test('the owner sees what players report, until they unpublish the level or find it fine', async () => {
+  const { guest, owner, ada, ben, publish, save } = setUp();
+  await publish(ada, 'ada1', 'Ada'); await publish(ada, 'ada2', 'Ada'); await save(ada, 'ada3'); await save(ben, 'ben1');
+  const report = (as, name, reason) => as.mutation(reports.send, { page: id(name), reason });
+  await refuses(report(guest, 'ada1', 'Rude'), /Sign in/);
+  await refuses(report(ben, 'ada1', '  '), /Say what’s wrong/);
+  await refuses(report(ben, 'ada1', 'x'.repeat(301)), /Say what’s wrong/);
+  await refuses(report(ben, 'ada3', 'Rude'), /isn’t published/);
+  await refuses(report(ada, 'ada1', 'Rude'), /your own level/);
+  for (const as of [guest, ada, ben]) { await refuses(as.query(reports.open), /only for the site’s owner/); await refuses(as.mutation(reports.dismiss, { page: id('ada1') }), /only for the site’s owner/); }
+
+  await report(ben, 'ada1', 'Rude'); await report(ben, 'ada1', ' Very rude '); await report(owner, 'ada1', 'I agree'); await report(ben, 'ada2', 'Copied');
+  const open = async () => (await owner.query(reports.open)).map(({ title, maker, reports }) => [title, maker.name, reports.map(({ reason, by }) => [reason, by.name])]);
+  assert.deepEqual(await open(), [['ada2', 'Ada', [['Copied', null]]], ['ada1', 'Ada', [['I agree', null], ['Very rude', null]]]]);
+  await owner.mutation(reports.dismiss, { page: id('ada2') });
+  await ada.mutation(maps.unpublish, { page: id('ada1') });
+  assert.deepEqual(await open(), []);
+  await ada.mutation(maps.publish, { page: id('ada1'), revision: 1 });
+  assert.equal((await open()).length, 1, 'publishing it again doesn’t get rid of the reports');
+  await owner.mutation(admin.takeDown, { kind: 'map', address: id('ada1') });
+  await ada.mutation(maps.publish, { page: id('ada1'), revision: 1 });
+  assert.deepEqual(await open(), []);
 });

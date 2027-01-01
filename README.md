@@ -15,7 +15,7 @@ npm run dev -- --port 4173
 | [`/play`](http://127.0.0.1:4173/play) | The map of the main game, where you travel from one level to the next. |
 | [`/play/baby-steps`](http://127.0.0.1:4173/play/baby-steps) | One level of the main game. Each has its own address. |
 | [`/editor`](http://127.0.0.1:4173/editor) | The editor, with the level of yours that was open last. `/editor/<id>` opens one of your own, and `/editor?new=1` starts a blank one. |
-| [`/levels`](http://127.0.0.1:4173/levels) | The gallery of published levels. `/levels/<key>-<title>` plays one. |
+| [`/levels`](http://127.0.0.1:4173/levels) | The gallery of published levels, newest first. `?sort=players`, `tries`, `wins` or `hardest` puts them in another order, and `&period=week` counts only what happened since Monday (UTC). `/levels/<key>-<title>` plays one. |
 | [`/lists`](http://127.0.0.1:4173/lists) | Everyone’s published lists of levels. `/lists/<key>-<name>` opens one, and `/levels/<key>-<title>?list=<key>-<name>` plays a level as part of it. |
 | [`/me`](http://127.0.0.1:4173/me) | Your own page: your player name, levels, lists, drafts that others share with you, and Trash. `/me?view=lists` shows your lists. |
 | `/players/<key>-<name>` | A player’s name, published levels and published lists. |
@@ -55,7 +55,11 @@ Owners can undo a bad edit with **Level → Earlier versions…** in the editor.
 
 Choose or change your player name on [your page](http://127.0.0.1:4173/me), which opens from **Your levels** in the account menu. Names are unique regardless of case and can be up to 24 characters. You can also choose one when you first publish. **Public profile** shows what everyone else sees of you. On [Levels](http://127.0.0.1:4173/levels), start typing a name under **Find a player** to see matching profiles. A profile shows the current name and published levels and lists, newest first. It also links to public replays.
 
-Choose **Leaderboard** while playing any published level to see the fastest times. After a win, open it and choose **Post** to enter your time under your public name. The server checks the winning attempt and keeps your best time for that version of the level. Times tied to the hundredth of a second share a rank. Posting a time doesn’t publish a replay.
+Every published level has a leaderboard of the fastest wins. The trophy on its card opens it, and so does **Leaderboard** while you play it. If you’re signed in and have a player name, your wins go there by themselves, and a line under the page says where you placed. **Watch** plays someone’s winning try over the level, at `/levels/<key>-<title>?watch=<id>`, and **Play this level** or Back goes on where you were. Anyone can use it. A win that can’t get there, without a connection or a player name, waits in the browser for the account it belongs to. Wins and tries from while nobody was signed in join the next account that signs in there. The server reruns the winning try and keeps your fastest one for that version of the level. Ties share a rank. Times posted while replays stayed private can’t be watched.
+
+[Levels](http://127.0.0.1:4173/levels) can be sorted by the most players, tries or wins, and by **Hardest**, the smallest share of tries that win, which counts the maker’s own win too. Each can go by all time or this week, and a new version of a level starts over. Guests count once they sign in, and makers don’t count on their own levels. [src/plays.js](src/plays.js) keeps tries and wins in the browser, [src/send-plays.js](src/send-plays.js) sends them in one short note when someone leaves a level, and [convex/tallies.js](convex/tallies.js) adds them up.
+
+Choose **Report** in the **⋯** menu of a published level to tell the site’s owner what’s wrong with it. That needs an account.
 
 ### Sharing a draft
 
@@ -109,15 +113,15 @@ Choose **Look inside** in the **⋯** menu of a published level to see how it wa
 
 [stay-put-games](https://github.com/michaeldrotar/stay-put-games#publishing) publishes `main` to [bookofnope.stayputgames.com](https://bookofnope.stayputgames.com) every night.
 
-[Admin](http://127.0.0.1:4173/admin) is for the site’s owner, who also finds it in their account menu. To anyone else, and to the owner while signed out, the live page looks like an address with nothing there. It puts the levels of [the main game](#change-the-main-game) in order. It shows how much everyone has saved, whether or not they have a name or anything published, and who is near a limit. Find a player there to block them, unpublish their levels and lists, or delete a replay. It gives the number and size of someone’s private levels, never their titles or drawings.
+[Admin](http://127.0.0.1:4173/admin) is for the site’s owner, who also finds it in their account menu. To anyone else, and to the owner while signed out, the live page looks like an address with nothing there. It puts the levels of [the main game](#change-the-main-game) in order. It shows how much everyone has saved, whether or not they have a name or anything published, and who is near a limit. **Reported levels** shows what players reported and who did, until you choose **It’s fine** or **Unpublish**. Find a player there to block them, unpublish their levels and lists, or delete a replay. It gives the number and size of someone’s private levels, never their titles or drawings.
 
 - A blocked player can’t save, publish or upload. They can still play, and open, unpublish or delete what they have.
 - **Pause all saving** stops saves for everyone. Work stays on each player’s device and is sent once saving resumes.
 - The server knows the owner by the `admin` role of their Clerk account, which works on [every Stay Put Games site](https://github.com/michaeldrotar/stay-put-games#roles).
 
-An account holds up to 200 levels, 50 lists, 200 replays and 20 MB in all. It can make 120 changes a minute and 2,000 a day, check 10 replays a minute and 100 a day, and send 20 MB a day. [convex/usage.js](convex/usage.js) sets these limits and counts what each account holds. Anything that adds, replaces or removes something a player owns has to call `track` there. [convex/admin.js](convex/admin.js) answers the page.
+An account holds up to 200 levels, 50 lists, 200 replays and 20 MB in all. Runs on leaderboards count towards the 20 MB, and a full account gets its times there without a run to watch. It can make 120 changes a minute and 2,000 a day, check 10 replays a minute and 100 a day, and send 20 MB a day. [convex/usage.js](convex/usage.js) sets these limits and counts what each account holds. Anything that adds, replaces or removes something a player owns has to call `track` there. [convex/admin.js](convex/admin.js) answers the page.
 
-For account deletion, subscribe to [Clerk’s signed webhooks](https://clerk.com/docs/guides/development/webhooks/syncing) for `user.deleted` at the deployment’s Convex HTTP actions URL with the path `/clerk-events`. Set `CLERK_WEBHOOK_SIGNING_SECRET` in that deployment. When an account is deleted, its private levels, earlier versions, lists, replays, times and progress go with it. Remaining owners keep control of shared levels, editors and players keep levels that were shared with them, and public levels stay playable without their maker’s unpublished changes. Levels with no owners appear under **Abandoned levels** in [Admin](http://127.0.0.1:4173/admin), where private ones are identified only by level ID.
+For account deletion, subscribe to [Clerk’s signed webhooks](https://clerk.com/docs/guides/development/webhooks/syncing) for `user.deleted` at the deployment’s Convex HTTP actions URL with the path `/clerk-events`. Set `CLERK_WEBHOOK_SIGNING_SECRET` in that deployment. When an account is deleted, its private levels, earlier versions, lists, replays, times, leaderboard runs, reports and progress go with it. Remaining owners keep control of shared levels, editors and players keep levels that were shared with them, and public levels stay playable without their maker’s unpublished changes. Levels with no owners appear under **Abandoned levels** in [Admin](http://127.0.0.1:4173/admin), where private ones are identified only by level ID.
 
 ### Say what’s new
 
@@ -171,7 +175,7 @@ A copy is only made on the site and on addresses that end in `.localhost`. To tr
 
 ## Count how the game gets played
 
-[PostHog](https://posthog.com) counts visits, tries at each level, editor use, how smoothly the game runs, sign-ins, sharing and errors. A production build needs PostHog's public project key in `VITE_POSTHOG_KEY`, and nothing is counted without it. The project needs **Cookieless tracking** turned on in its Web analytics settings, or PostHog throws the events away. [vercel.json](vercel.json) passes `/ingest` on the site to PostHog.
+[PostHog](https://posthog.com) counts visits, tries at each level, how people sort levels and whether they play one from there, editor use, how smoothly the game runs, sign-ins, sharing and errors. A production build needs PostHog's public project key in `VITE_POSTHOG_KEY`, and nothing is counted without it. The project needs **Cookieless tracking** turned on in its Web analytics settings, or PostHog throws the events away. [vercel.json](vercel.json) passes `/ingest` on the site to PostHog.
 
 - [src/counting-rules.js](src/counting-rules.js) decides who is counted and what an event may hold. Only `bookofnope.stayputgames.com` counts, so local copies, tests and previews send nothing. A browser that sends Do Not Track or Global Privacy Control, or whose player turned counting off when `/privacy` had a button for it, isn't counted. A property that isn't on the list there is dropped, and addresses lose their names, IDs, queries and everything after the `#`.
 - [src/analytics.js](src/analytics.js) sends the events. The rest of the game calls it with one line each.

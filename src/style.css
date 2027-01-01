@@ -286,6 +286,9 @@ body.playing .page-area{display:grid;grid-template:"stage" minmax(0,1fr) "footer
 body.playing .stage{grid-area:stage;container-type:size;display:grid;place-items:center}
 body.playing .paper-wrap{width:min(100cqw,(100cqh - 8px) * var(--aspect))}
 body.playing .page-footer{grid-area:footer;width:100%;max-width:1040px;margin:0 auto;font:700 21px/1.2 var(--hand)}body.playing #retry{font:inherit}
+/* Where a win landed on the leaderboard, in place of the line that shows while playing. */
+.placing{grid-area:footer;display:flex;align-items:center;justify-content:center;gap:4px 14px;width:100%;max-width:1040px;min-height:44px;margin:0 auto;font:700 23px/1 var(--hand)}
+.placing p{margin:0;text-wrap:balance}.placing button{flex:none;min-height:38px}
 /* The moving pad rests in the corner until a thumb lands, then sits under it. Light and dark edges keep the see-through controls clear over paper and tiles. */
 .touch-controls{display:flex;justify-content:space-between;align-items:end;margin-top:8px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 .touch-controls :is(.pad,button){border:1.5px solid #fff6e666;border-radius:50% 48% 51% 49%/49% 51% 48% 50%;box-shadow:0 0 0 1px #29232a33;color:#fff6e6}
@@ -302,7 +305,7 @@ body.playing .page-footer{grid-area:footer;width:100%;max-width:1040px;margin:0 
   body.playing .workbench{padding-top:4px}
   body.playing .stage{align-items:start}
   body.playing .page-area{grid-template:"footer" minmax(44px,auto) "stage" minmax(0,1fr)/minmax(0,1fr)}
-  body.playing .page-footer{padding:0 0 6px}
+  body.playing .page-footer,.placing{padding:0 0 6px}
   body.playing #touch{grid-area:stage;position:relative;z-index:1;margin:0;pointer-events:none}
   body.playing #touch :is(.steer,button){pointer-events:auto}
 }
@@ -317,7 +320,8 @@ body.playing .page-footer{grid-area:footer;width:100%;max-width:1040px;margin:0 
   body.playing .topline{padding-block:2px}
   body.playing .workbench{padding-block:0 4px}
   body.playing .page-area{grid-template-rows:32px minmax(0,1fr)}
-  body.playing .page-footer{min-height:0;padding:0}
+  body.playing .page-footer,.placing{min-height:0;padding:0}
+  .placing{font-size:19px}.placing button{min-height:30px}
   body.playing #message{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   body.playing #retry{min-height:30px}
 }
@@ -352,11 +356,6 @@ body.playing .page-footer{grid-area:footer;width:100%;max-width:1040px;margin:0 
 #send-dialog input{margin-top:6px}
 #send-dialog #share-by-link{margin-right:auto}
 
-.leaderboard ol{margin:14px 0 0;padding:0;font-variant-numeric:tabular-nums;list-style:none}
-.leaderboard li{display:grid;grid-template-columns:2.2em 1fr auto;gap:8px;align-items:center;min-height:46px;border-bottom:1px solid var(--line)}
-.leaderboard li:first-child{font-weight:700}
-.leaderboard a{color:inherit}
-.board-empty{padding:24px 0;text-align:center}
 
 /* The shelf of replays. On its own page it is the page, and elsewhere it opens over the game. */
 #history-dialog{width:min(680px,calc(100% - 24px))}

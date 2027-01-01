@@ -115,7 +115,7 @@ export function chooseName(name = '', onSaved) {
   const dialog = make('dialog', { 'aria-labelledby': 'name-heading', innerHTML: `
     <form>
       <h2 id="name-heading">Your player name</h2>
-      <p>People find you and share levels with you by this name. It’s on your profile, on leaderboards, and on the levels and lists you publish.</p>
+      <p>People find you and share levels with you by this name. It’s on your profile, on leaderboards, where anyone can watch your best wins, and on the levels and lists you publish.</p>
       <label class="field">Player name<input maxlength="24" autocomplete="off" required autofocus></label>
       <p role="status"></p>
       <div class="actions"><button type="button">Cancel</button><button type="submit" class="primary">Save name</button></div>
