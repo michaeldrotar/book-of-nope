@@ -127,3 +127,24 @@ test('a win that can’t be sent stays in the browser until it gets through', as
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await expect.poll(() => saved('user_ada')).toEqual(['one']);
 });
+
+test('the map and the homepage say when progress isn’t reaching the account', async ({ browser }) => {
+  const page = await device(browser, 'user_ada'), context = page.context(), note = page.getByText('Your progress isn’t reaching your account right now.');
+  await openMap(page);
+  await expect(tally(page)).toHaveText('0 of 3 done');
+  await expect(note).toHaveCount(0);
+  for (const path of ['/play', '/']) {
+    const restore = await cutOff(context, 'progress');
+    await page.goto(site() + path);
+    await expect(note).toBeVisible();
+    await restore();
+    await page.evaluate(() => dispatchEvent(new Event('online')));
+    await expect(note).toHaveCount(0);
+  }
+  await signIn(context, null);
+  await cutOff(context, '');
+  await openMap(page);
+  await expect(tally(page)).toHaveText('0 of 10 done');
+  await page.evaluate(() => dispatchEvent(new Event('offline')));
+  await expect(note).toHaveCount(0);
+});

@@ -1,11 +1,13 @@
 // The maps that a player is making, as this browser keeps them. Guests have one notebook, and so does each account that has signed in here.
 // The editor changes one map at a time and `sync.js` keeps an account's notebook the same as the account.
+import { copyLevel } from './copy.js';
 import { emptyLevel } from './level.js';
 import { fromWire, gameplayText, parseLevel, stringifyLevel, toWire } from './format.js';
+import { NOTEBOOK, noteJoined, readJoined } from './joining.js';
 import { sampleLevel } from './starters.js';
-import { newPageId } from './sync.js';
+import { newPageId, unsaved } from './sync.js';
 
-const NOTEBOOK = 'margin-of-error:notebook:v1', DRAFT = 'margin-of-error:page:v1';
+const DRAFT = 'margin-of-error:page:v1';
 export const notebookKey = account => account ? `${NOTEBOOK}:${account}` : NOTEBOOK;
 
 export const blankLevel = (name = 'Untitled level') => emptyLevel(32, 18, name, ['Layer 1']);
@@ -111,8 +113,60 @@ export function deviceNotebook() {
   const notebook = readNotebook(null), untouched = [sampleLevel(), blankLevel(), blankLevel('Untitled page')].map(stringifyLevel);
   return { ...notebook, made: notebook.pages.filter(page => isBeaten(page) || !untouched.includes(textOf(page))) };
 }
-// Takes maps out of the guest's notebook, once an account has them.
-export function removeFromDevice(moved) {
-  const texts = new Set(moved.map(page => textOf(page))), pages = readNotebook(null).pages.filter(page => !texts.has(textOf(page)));
-  return writeNotebook(null, { pages });
+
+// Short, and the same for the same text.
+function markOf(text) {
+  let one = 0x811c9dc5, two = 5381;
+  for (let i = 0; i < text.length; i++) { one = Math.imul(one ^ text.charCodeAt(i), 0x01000193); two = Math.imul(two, 33) ^ text.charCodeAt(i); }
+  return `${text.length}-${(one >>> 0).toString(36)}-${(two >>> 0).toString(36)}`;
+}
+
+// Makes what was drawn here before signing in `account`'s. A map keeps its ID on the way, so it arrives once however often this is interrupted, and
+// with several tabs open. Levels that nobody touched stay behind, except the one whose text is `wanted`.
+export function joinAccount(account, wanted) {
+  const { made, pages: here, active } = deviceNotebook();
+  if (!account || !here.length) return;
+  const notebook = readNotebook(account), { pages } = notebook, joined = readJoined(), marks = [];
+  for (const page of here.filter(page => made.includes(page) || textOf(page) === wanted)) {
+    const text = textOf(page), before = joined[page.id]?.mark, held = pages[findPage(pages, page.id)];
+    let { level } = page, id = page.id;
+    // It had joined already, and only leaving this notebook was interrupted.
+    if (held && (textOf(held) === text || markOf(text) === before)) continue;
+    // A tab from before signing in went on with a map that has been left alone since.
+    if (held && markOf(textOf(held)) === before) { Object.assign(held, { level, beaten: page.beaten }); marks.push([id, text]); continue; }
+    if (held) level = copyLevel(level, pages.map(({ level }) => level.name));
+    if (held || before) id = newPageId();
+    const arrived = { ...pageDraft(level, { ...unsaved(), id }), beaten: page.beaten };
+    if (page === here[active]) notebook.active = pages.length;
+    pages.push(arrived); marks.push([id, textOf(arrived)]);
+  }
+  // The device keeps its copy unless the account's notebook has it.
+  if (marks.length && !writeNotebook(account, notebook)) return;
+  for (const [id, text] of marks) noteJoined(id, { account, mark: markOf(text), told: undefined });
+  writeNotebook(null, { pages: [] });
+  // A new guest would otherwise find it again.
+  localStorage.removeItem(DRAFT);
+}
+// The maps that joined `account` here and that it doesn't have yet.
+export const joinedUnsent = (account, pages) => pages.filter(page => readJoined()[idOf(page)]?.account === account && page.cloud.text !== textOf(page));
+// Which of two versions of a map goes on, when another tab sent it right after it joined. Gives nothing when both were changed since.
+export function sinceJoining({ cloud }, ours, theirs) {
+  const mark = readJoined()[cloud.id]?.mark;
+  return !mark || cloud.revision ? undefined : markOf(theirs) === mark ? ours : markOf(ours) === mark ? theirs : undefined;
+}
+
+// What to tell the player about the maps that joined, once each. `refusals` has the account's reasons by ID.
+export function joiningNews(account, pages, refusals = new Map()) {
+  const joined = readJoined(), added = [], refused = [];
+  for (const page of pages) {
+    const id = idOf(page), { told } = joined[id]?.account === account ? joined[id] : { told: true }, refusal = refusals.get(id);
+    if (told === true) continue;
+    if (refusal) { if (told !== refusal) { refused.push([page, refusal]); noteJoined(id, { told: refusal }); } }
+    else if (page.cloud.revision && page.cloud.text === textOf(page)) { added.push(page); noteJoined(id, { told: true }); }
+  }
+  const names = maps => maps.length > 3 ? `${maps.length} levels` : new Intl.ListFormat('en').format(maps.map(({ level }) => `“${level.name}”`));
+  return [
+    added.length && `${names(added)} ${added.length > 1 ? 'are' : 'is'} in your account now.`,
+    refused.length && `${names(refused.map(([page]) => page))} couldn’t go to your account, and ${refused.length > 1 ? 'stay' : 'stays'} on this device. ${refused[0][1]}`,
+  ].filter(Boolean).join(' ');
 }

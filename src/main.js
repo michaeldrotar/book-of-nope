@@ -43,7 +43,7 @@ import { canEdit as canEditDraft, canShare, roles } from './roles.js';
 import { songArt } from './song-art.js';
 import { accountMenuOpen, followUser, isAdmin, lastPlayer, openAs, refreshProfile, sessionOnceConnected, signIn } from './session.js';
 import { createSync, placeholder, SHARED_DELAY, unsaved } from './sync.js';
-import { blankLevel, deviceNotebook, findPage, firstLevel, idOf, isBeaten as beatenIn, pageDraft, notebookKey, readNotebook, removeFromDevice, writeNotebook } from './notebook.js';
+import { blankLevel, findPage, firstLevel, idOf, isBeaten as beatenIn, joinAccount, joiningNews, pageDraft, readNotebook, sinceJoining, writeNotebook } from './notebook.js';
 import { attachMenu, moveFocus, shareLink } from './menu.js';
 import { olderRules, showOlderRules } from './older-rules.js';
 import { loadMainLevel } from './main-game.js';
@@ -76,6 +76,8 @@ if (standalone) document.body.classList.add('playing', 'standalone');
 const starter = starterAt(location), starterLevel = starter && await loadMainLevel(starter);
 // The game may have changed since the link was made.
 if (starter && !starterLevel) { location.replace('/play'); await new Promise(() => {}); }
+// The level that a player signed in to publish.
+const PUBLISHING = 'margin-of-error:publishing';
 // The last player to sign in on this device. Their maps show right away, while sign-in is still loading.
 let account = standalone ? null : lastPlayer();
 const accountAtStart = account;
@@ -152,6 +154,7 @@ async function openSharedMap() {
 }
 
 function openNotebook() {
+  joinAccount(account, sessionStorage.getItem(PUBLISHING));
   const notebook = readNotebook(account);
   removed.clear();
   for (const id of notebook.removed) removed.add(id);
@@ -307,8 +310,8 @@ function showAddress() {
   if (!viewing && !standalone) history.replaceState(null, '', `/editor/${idOf(activePage())}`);
 }
 
-function appendPage(next, text, beaten) {
-  pages.push(pageDraft(next, account && unsaved(), beaten));
+function appendPage(next, text) {
+  pages.push(pageDraft(next, account && unsaved()));
   showPage(pages.length - 1, text);
 }
 
@@ -1604,6 +1607,8 @@ const accountNotebook = {
     else { if (index < pageIndex) pageIndex--; refresh(); }
   },
   merge(page, ours, theirs) {
+    const newer = sinceJoining(page, ours, theirs);
+    if (newer) return newer;
     // Players who draw together see what the others do, and the last one wins. Nobody sees what two devices did apart from each other.
     const careful = !mapDetails(page.cloud.id)?.sharedEditing;
     return mergeEdits(page.cloud.text, ours, theirs, changes => {
@@ -1682,12 +1687,15 @@ function openAccountNotebook(user) {
     pages.splice(0, pages.length, ...notebook.pages);
     openPage(notebook.active, user ? 'Signed in.' : 'Signed out. Your account’s levels come back when you sign in.');
   }
-  devicePages = user ? deviceNotebook().made : [];
   $('save').hidden = !user;
   refreshSharing();
   if (!user) return;
   liveDelay = SHARED_DELAY;
-  sync = createSync({ api: cloud, notebook: accountNotebook, onStatus: showSaving, onPace: updatePace });
+  const onStatus = (status, problem) => {
+    showSaving(status, problem);
+    if (['saved', 'refused'].includes(status)) tellJoined();
+  };
+  sync = createSync({ api: cloud, notebook: accountNotebook, onStatus, onPace: updatePace });
   sync.edited();
 }
 
@@ -1715,7 +1723,7 @@ async function startAccount() {
       player = details;
       refreshSharing();
       await syncing?.receive([...details.maps, ...details.shared.filter(map => canEditDraft(map.role))]);
-      if (first && syncing === sync) welcome();
+      if (first && syncing === sync) goOnPublishing();
     },
   });
 }
@@ -1730,36 +1738,22 @@ window.addEventListener('pagehide', stopEditing);
 window.addEventListener('blur', () => sync?.flush());
 document.querySelector('stay-put-header').addEventListener('click', () => { sync?.flush(); sessionStorage.removeItem(PUBLISHING); }, true);
 
-// Maps that were made before signing in stay in this browser until the player adds them to the account.
-const OFFERED = 'margin-of-error:offered', PUBLISHING = 'margin-of-error:publishing';
-let devicePages = [];
-const markOffered = () => localStorage.setItem(`${OFFERED}:${account}`, localStorage.getItem(notebookKey(null)));
-
-function moveToAccount(moving) {
-  const [first] = pages, replaced = pages.length === 1 && first.cloud.placeholder && textOf(first) === first.cloud.text;
-  for (const page of moving) appendPage(page.level, 'Added to your account.', isBeaten(page));
-  if (replaced) accountNotebook.drop(first);
-  // The device keeps its copy unless the account's notebook has it.
-  if (!storeNotebook()) return;
-  removeFromDevice(moving);
-  markOffered();
-  devicePages = deviceNotebook().made;
-  refresh();
-  sync?.flush();
+// What was drawn before signing in goes to the account with everything else.
+function tellJoined() {
+  const refusals = new Map(pages.flatMap(page => page.cloud.refused === textOf(page) ? [[idOf(page), page.cloud.refusal]] : []));
+  const news = joiningNews(account, pages.map(page => ({ ...page, level: levelOf(page) })), refusals);
+  if (news) setMessage(news);
 }
 
-// A player who signed in to publish a map goes on with that map. Anyone else can bring all of theirs.
-async function welcome() {
+// A player who signed in to publish a map goes on with that map.
+async function goOnPublishing() {
   // An account that is reached late may find the player in the middle of something.
   while (!idle()) await new Promise(resolve => setTimeout(resolve, 500));
-  const text = sessionStorage.getItem(PUBLISHING), publishing = text && readNotebook(null).pages.find(page => textOf(page) === text);
+  const text = sessionStorage.getItem(PUBLISHING), index = text ? pages.findIndex(page => textOf(page) === text) : -1;
   sessionStorage.removeItem(PUBLISHING);
-  if (publishing) { moveToAccount([publishing]); showPublish(); return; }
-  if (!devicePages.length || localStorage.getItem(`${OFFERED}:${account}`) === localStorage.getItem(notebookKey(null)) || document.querySelector('dialog[open]')) return;
-  const many = devicePages.length > 1, names = new Intl.ListFormat('en').format(devicePages.map(({ level }) => `“${level.name}”`));
-  $('guest-help').textContent = `You made ${names} in this browser before signing in. Add ${many ? 'them' : 'it'} to your account to open ${many ? 'them' : 'it'} anywhere. You can also do this later in “Your levels”.`;
-  $('add-guest-maps').textContent = many ? `Add ${devicePages.length} levels` : 'Add level';
-  if (await ask($('guest-dialog')) === 'add') moveToAccount(devicePages); else markOffered();
+  if (index < 0) return;
+  if (index !== pageIndex) openPage(index, message);
+  showPublish();
 }
 
 const publishDialog = $('publish-dialog'), publishStatus = $('publish-status'), makerInput = $('maker-name');
@@ -2423,7 +2417,7 @@ if (standalone) {
 }
 if (library.resume) library.open();
 else openLinkedReplay();
-showSite(library.signedIn);
+showSite(library.signedIn, { editor: !!notebook && !viewing });
 if (!standalone && cloudReady) {
   if (!viewing) startAccount();
   // Someone who turns out to be signed in may have this map in their account.

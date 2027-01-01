@@ -8,9 +8,10 @@ import { COMES_BACK, keepTrying, noConnection, offline } from './connection.js';
 import { copyLevel } from './copy.js';
 import { $, ask, make, makeButton } from './elements.js';
 import { packLevel, stringifyLevel } from './format.js';
+import { joinLevels } from './join-levels.js';
 import { loadYourLists, openMyLists } from './list-data.js';
 import { say, shareLink } from './menu.js';
-import { deviceNotebook, findPage, idOf, isBeaten, pageDraft, readNotebook, removeFromDevice, textOf, writeNotebook } from './notebook.js';
+import { deviceNotebook, findPage, idOf, isBeaten, joinAccount, pageDraft, readNotebook, textOf, writeNotebook } from './notebook.js';
 import { canEdit, roles } from './roles.js';
 import { followUser, lastPlayer, openAs, refreshProfile, sessionOnceConnected, setName, signIn } from './session.js';
 import { showSite } from './site.js';
@@ -182,43 +183,6 @@ async function showOthers(mine) {
     action('Restore', `Restore ${title}`, async () => { await server.change('restore', { page }); location.reload(); }))));
 }
 
-// Maps that were made here before signing in stay in this browser until the player adds them to the account.
-const newIds = new Map();
-async function moveToAccount(pages) {
-  try {
-    for (const page of pages) {
-      // The account may have got a level that this browser never heard back about, so another try sends the same one.
-      if (!newIds.has(idOf(page))) newIds.set(idOf(page), newPageId());
-      const level = copyLevel(page.level, titles()), id = newIds.get(idOf(page)), beaten = isBeaten(page);
-      await server.change('save', { page: id, data: pack(level), base: 0, beaten });
-      removeFromDevice([page]);
-      addFirst({ id, level, beaten });
-    }
-  } finally { showDevice(); }
-  say(pages.length === 1 ? 'Added to your account.' : `Added ${pages.length} levels to your account.`);
-}
-function showDevice() {
-  const { made } = deviceNotebook();
-  let moving = false;
-  // One press at a time, so that no map is added twice.
-  const add = pages => { if (!moving) { moving = true; attempt(() => moveToAccount(pages))(); } };
-  $('device').hidden = !made.length;
-  $('add-all').hidden = made.length < 2;
-  $('add-all').onclick = () => add(made);
-  $('device-maps').replaceChildren(...made.map(page => {
-    const { level } = page;
-    const item = card({ href: '#', title: level.name, level, badge: { text: 'Only in this browser' }, menu: () => [
-      { label: 'Add to your account', act: () => add([page]) },
-      { label: 'Delete…', danger: true, act: async () => {
-        if (!await confirmDelete(level.name, 'It will be erased from this browser. You can’t undo this.')) return;
-        removeFromDevice([page]); showDevice();
-      } },
-    ] });
-    for (const link of item.querySelectorAll('a')) link.addEventListener('click', event => { event.preventDefault(); add([page]); });
-    return item;
-  }));
-}
-
 async function showLists() {
   const mine = await reach(openMyLists), form = $('new-list');
   form.hidden = false;
@@ -253,12 +217,15 @@ async function show(user) {
     if (view === 'maps') showGuest(); else $('lists-status').textContent = 'Sign in to make lists of levels, your own and other people’s.';
     return;
   }
+  joinAccount(user);
   notebook = readNotebook(user);
   server = await reach(() => openAs(api.maps));
   const named = keepTrying(refreshProfile).then(showWho);
   if (view === 'lists') await showLists();
   else {
-    showDevice();
+    // What was drawn here before signing in is listed with the rest, unless the account takes long to answer.
+    await Promise.race([joinLevels().catch(() => {}), new Promise(resolve => setTimeout(resolve, 2000))]);
+    notebook = readNotebook(user);
     const mine = await reach(() => server.ask('mine'));
     await Promise.all([showMaps(mine), showOthers(mine)]);
   }
