@@ -13,8 +13,8 @@ const SAVES = 'margin-of-error:', NOTEBOOK = `${SAVES}notebook:v1`, PROGRESS = `
 const goes = key => key.startsWith(SAVES) && !key.startsWith(TAKEN);
 const MAGIC = 'MOM1', PREFIX = `${MAGIC}.`, LIMIT = 64 * 1024 * 1024, TOO_LARGE = 'There is too much here to copy.';
 
-const plain = run => ({ ...run, frames: Array.from(run.frames), tracks: run.tracks.map(({ id, frames }) => ({ id, frames: Array.from(frames) })) });
-const rebuild = run => ({ ...run, frames: Float32Array.from(run.frames), tracks: run.tracks.map(({ id, frames }) => ({ id, frames: Float32Array.from(frames) })) });
+const framesAs = List => run => ({ ...run, frames: List.from(run.frames), tracks: run.tracks.map(({ id, frames }) => ({ id, frames: List.from(frames) })) });
+const plain = framesAs(Array), rebuild = framesAs(Float32Array);
 const same = (a, b) => JSON.stringify(plain(a)) === JSON.stringify(plain(b));
 
 // A run is sent as the keys pressed, which is far smaller than its poses, whenever the engine gets exactly the same run from them.

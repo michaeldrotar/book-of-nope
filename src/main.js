@@ -684,10 +684,12 @@ function groupSelection() {
   change(() => { selection = regroup(level, chosen); updateActiveTrigger(); }, action === 'Group' ? 'Selection grouped.' : 'Selection ungrouped.');
 }
 
+const turnsBrush = () => tool === 'paint' && canRotateTile(brush);
+const tilesToTurn = () => selectedObjects(level, selection).filter(tile => canRotateTile(tile.type));
 function rotateTiles() {
   if (mode !== 'edit') return;
   used('rotate');
-  if (tool === 'paint' && canRotateTile(brush)) {
+  if (turnsBrush()) {
     const type = brushType(brush), button = paletteButtons.get(type);
     brush = turnTile(brush);
     brushDirections.set(type, brush);
@@ -698,18 +700,19 @@ function rotateTiles() {
     refresh();
     return;
   }
-  const tiles = selectedObjects(level, selection).filter(tile => canRotateTile(tile.type));
+  const tiles = tilesToTurn();
   if (tiles.length) change(() => {
     for (const tile of tiles) tile.type = turnTile(tile.type);
   }, 'Selected tiles rotated.');
 }
-const isBlock = tile => tile.type === TYPES.BLOCK;
+const colorsBrush = () => tool === 'paint' && brush === TYPES.BLOCK;
+const blockSelected = () => selectedObjects(level, selection).some(tile => tile.type === TYPES.BLOCK);
 // Turns the brush, or the selected blocks, to the other of the level's two block colors.
 function changeColor() {
   if (mode !== 'edit') return;
-  if (tool === 'paint' && brush === TYPES.BLOCK) {
+  if (colorsBrush()) {
     used('color'); blockColor = 1 - blockColor; message = 'Blocks you draw now are the other color.'; refresh();
-  } else if (selectedObjects(level, selection).some(isBlock)) { used('color'); change(() => switchColor(level, selection), 'Selected blocks changed color.'); }
+  } else if (blockSelected()) { used('color'); change(() => switchColor(level, selection), 'Selected blocks changed color.'); }
 }
 // The palette and the buttons take their colors from the level.
 let dressed;
@@ -900,8 +903,8 @@ function refresh() {
     const action = groupingAction(selectedItems());
     $('group-action').textContent = action || 'Group';
     $('group-items').disabled = mode !== 'edit' || !action;
-    $('switch-color').disabled = mode !== 'edit' || !(tool === 'paint' && brush === TYPES.BLOCK) && !selectedObjects(level, selection).some(isBlock);
-    $('rotate-tiles').disabled = mode !== 'edit' || !(tool === 'paint' && canRotateTile(brush)) && !selectedObjects(level, selection).some(tile => canRotateTile(tile.type));
+    $('switch-color').disabled = mode !== 'edit' || !colorsBrush() && !blockSelected();
+    $('rotate-tiles').disabled = mode !== 'edit' || !turnsBrush() && !tilesToTurn().length;
   }
   refreshRecap();
   invalidate();
@@ -2099,6 +2102,7 @@ window.addEventListener('resize', placeEndingButtons);
 $('play-mode').addEventListener('click', enterPlay); $('edit-mode').addEventListener('click', exitPlay); $('retry').addEventListener('click', () => { retry(); $('retry').blur(); });
 const bindings = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'jump', KeyW: 'jump', Space: 'jump' };
 const toolShortcuts = { KeyV: 'select', KeyT: 'trigger', KeyE: 'erase' };
+const editShortcuts = { KeyG: groupSelection, KeyR: rotateTiles, KeyX: changeColor };
 const nudges = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 const layerSteps = { BracketRight: 1, BracketLeft: -1 };
 window.addEventListener('keydown', event => {
@@ -2107,7 +2111,7 @@ window.addEventListener('keydown', event => {
     if (event.code !== 'Escape' || !$('cue-sheet').contains(event.target) && tool !== 'trigger') return;
     event.target.blur();
   }
-  const browserModifier = event.metaKey || event.ctrlKey || event.altKey;
+  const command = event.metaKey || event.ctrlKey, browserModifier = command || event.altKey;
   if (mode === 'play') {
     if (browserModifier) return;
     if (!recap && bindings[event.code]) { event.preventDefault(); keys.add(event.code); }
@@ -2130,9 +2134,12 @@ window.addEventListener('keydown', event => {
     }
     clearSelection(); refresh(); return;
   }
-  if ((event.metaKey || event.ctrlKey) && event.code === 'KeyZ') { event.preventDefault(); event.shiftKey ? restoreHistory(redo, undo) : restoreHistory(undo, redo); return; }
-  if ((event.metaKey || event.ctrlKey) && event.code === 'KeyY') { event.preventDefault(); restoreHistory(redo, undo); return; }
-  if ((event.metaKey || event.ctrlKey) && event.code === 'KeyA' && !event.shiftKey && !event.altKey) {
+  if (command && (event.code === 'KeyZ' || event.code === 'KeyY')) {
+    event.preventDefault();
+    if (event.code === 'KeyY' || event.shiftKey) restoreHistory(redo, undo); else restoreHistory(undo, redo);
+    return;
+  }
+  if (command && event.code === 'KeyA' && !event.shiftKey && !event.altKey) {
     event.preventDefault();
     if (!gesture && !fileBusy) {
       selectLayerItems(layerItems(layerById(level, activeLayer)));
@@ -2140,7 +2147,7 @@ window.addEventListener('keydown', event => {
     }
     return;
   }
-  if ((event.metaKey || event.ctrlKey) && !event.altKey && layerSteps[event.code]) {
+  if (command && !event.altKey && layerSteps[event.code]) {
     // Without this, the browser would go back or forward in its history.
     event.preventDefault();
     if (mode !== 'edit' || !selection.size) return;
@@ -2155,9 +2162,7 @@ window.addEventListener('keydown', event => {
   }
   if (event.code === 'Delete' || event.code === 'Backspace') { if (mode === 'edit' && selection.size) { event.preventDefault(); deleteSelection(); } }
   if (toolShortcuts[event.code]) { event.preventDefault(); setTool(toolShortcuts[event.code]); }
-  if (mode === 'edit' && event.code === 'KeyG' && !event.repeat) { event.preventDefault(); groupSelection(); }
-  if (mode === 'edit' && event.code === 'KeyR' && !event.repeat) { event.preventDefault(); rotateTiles(); }
-  if (mode === 'edit' && event.code === 'KeyX' && !event.repeat) { event.preventDefault(); changeColor(); }
+  if (editShortcuts[event.code] && !event.repeat) { event.preventDefault(); editShortcuts[event.code](); }
   const brushButton = paletteKeys.get(event.key.toLowerCase());
   if (canEdit() && brushButton) {
     event.preventDefault();
