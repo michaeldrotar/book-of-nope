@@ -2,11 +2,13 @@ import { DEATH_CAUSE, PLAYER, STEP, overlaps, startGame, stepGame } from './engi
 import { layoutHandwriting } from './handwriting.js';
 import { jelly, sway } from './jelly.js';
 import { triggers } from './level.js';
-import { waking } from './stage.js';
+import { drainInk, openInk, spill, stepInk } from './splatter.js';
+import { follow, waking } from './stage.js';
 
 const EVERY = 4; // 30 Hz poses from the 120 Hz simulation.
 export const PLAYER_FIELDS = 6;
 export const OBJECT_FIELDS = 3;
+const AIR_FIELDS = 5;
 export const MAX_SPLAT = 0xffff;
 const TRAP_REACH = 1.25;
 const HARD_LANDING_SPEED = 20;
@@ -27,14 +29,17 @@ const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const pose = (tick, p) => [tick, p.x, p.y, p.facing, p.vy, p.vx];
 const playerCenter = player => ({ x: player.x + player.w / 2, y: player.y + player.h / 2 });
 
-export function beginAttempt({ player, level, objects }) {
+// The ink of every attempt. It isn't kept with a saved replay, because the pressed keys give it again.
+const spilled = new WeakMap();
+export function beginAttempt(game) {
+  const { player, level, objects } = game;
   const ids = new Set();
   for (const trigger of triggers(level)) for (const target of trigger.targets) ids.add(target.id);
   const tracks = Array.from(ids, id => {
     const object = objects.get(id);
-    return { object, x: object.x, y: object.y, frames: [] };
+    return { object, x: object.x, y: object.y, frames: [], flight: null, air: [] };
   });
-  return { ticks: 0, frames: pose(0, player), tracks, coinPickups: [], triggerHits: [], reaction: null, player: { ...player }, inputs: [] };
+  return { ticks: 0, frames: pose(0, player), tracks, coinPickups: [], triggerHits: [], ink: openInk(game), reaction: null, player: { ...player }, inputs: [] };
 }
 
 // Each entry holds the pressed keys, coded 0–5, and how many ticks they were held.
@@ -44,13 +49,13 @@ function recordInput(inputs, { left, right, jump }) {
   else inputs.push([pressed, 1]);
 }
 
-export function recordAttempt(attempt, { player, status, events = [] }, input) {
-  const previous = attempt.player;
+export function recordAttempt(attempt, game, input) {
+  const { player, status, events = [] } = game, previous = attempt.player;
   const landedHard = player.grounded && previous.vy >= HARD_LANDING_SPEED;
   const pickups = events.filter(event => event.type === 'coin');
   attempt.player = { ...player };
   const changed = player.x !== previous.x || player.y !== previous.y || landedHard || pickups.length || status === 'won' || status === 'dead' ||
-    attempt.tracks.some(track => track.x !== track.object.x || track.y !== track.object.y);
+    attempt.tracks.some(track => track.x !== track.object.x || track.y !== track.object.y || track.object.motion?.lift);
   // A tick that leaves the game exactly as it was can be left out without affecting the rest of the run.
   if (input && (changed || attempt.tracks.some(track => track.object.motion) ||
       Object.keys(player).some(key => player[key] !== previous[key]))) recordInput(attempt.inputs, input);
@@ -66,41 +71,68 @@ export function recordAttempt(attempt, { player, status, events = [] }, input) {
     w: player.w + 2 * TRAP_REACH,
     h: player.h + 2 * TRAP_REACH,
   };
-  let nearTrap = false;
-  for (const track of attempt.tracks) {
-    const { x, y } = track.object;
-    if (x === track.x && y === track.y) continue;
-    // Keep the last stationary tick so interpolation cannot start a trap early.
-    if (track.frames.at(-OBJECT_FIELDS) !== attempt.ticks - 1) {
-      track.frames.push(attempt.ticks - 1, track.x, track.y);
-    }
-    track.frames.push(attempt.ticks, x, y);
-    track.x = x;
-    track.y = y;
-    if (!nearTrap) nearTrap = overlaps(nearby, { x, y, w: 1, h: 1 });
-  }
+  const nearTrap = trackMovers(attempt, attempt.ticks, ({ x, y }) => overlaps(nearby, { x, y, w: 1, h: 1 }));
+  stepInk(attempt.ink, previous, game);
   if (!attempt.reaction && (landedHard || nearTrap)) {
     attempt.reaction = { text: landedHard ? 'Oof!' : 'Yikes!', time: attempt.ticks * STEP, ...playerCenter(player) };
   }
 }
+// Keeps where everything that moves is at a tick. Returns whether something that moved is `near`.
+function trackMovers({ tracks }, tick, near = () => false) {
+  let found = false;
+  for (const track of tracks) {
+    const { x, y } = track.object, flight = follow(track.flight, track.object);
+    if (flight || track.flight) {
+      if (!track.flight) track.air.push(tick - 1, 0, track.x, track.y, 0);
+      track.air.push(tick, flight?.up ?? 0, flight?.x ?? x, flight?.y ?? y, flight?.turn ?? 0); track.flight = flight;
+    }
+    if (x === track.x && y === track.y) continue;
+    // Keep the last stationary tick so interpolation cannot start a trap early.
+    if (track.frames.at(-OBJECT_FIELDS) !== tick - 1) {
+      track.frames.push(tick - 1, track.x, track.y);
+    }
+    track.frames.push(tick, x, y);
+    track.x = x;
+    track.y = y;
+    found ||= near(track);
+  }
+  return found;
+}
+const framesOf = ({ tracks }) => tracks.filter(track => track.frames.length).map(({ object, frames, air }) => ({
+  id: object.id,
+  frames: Float32Array.from(frames),
+  ...(air.length ? { air: Float32Array.from(air) } : {}),
+}));
+// Gets the rest of the ink down once he is gone, and what was still on its way to where it was going. That takes a moment, so it waits until
+// someone looks. It has its own copy of what moves, because the page of the game is still shown.
+function playOut(attempt, game) {
+  const objects = new Map(game.objects), { ink } = attempt;
+  for (const track of attempt.tracks) { const { id, motion } = track.object; objects.set(id, track.object = { ...track.object, ...(motion && { motion: { ...motion } }) }); }
+  for (const thing of ink.moving) thing.object = objects.get(thing.object.id);
+  return () => {
+    let tick = attempt.ticks;
+    drainInk(ink, { ...game, objects }, () => trackMovers(attempt, ++tick));
+    return { drops: ink.drops, stains: ink.stains, fixed: ink.fixed, body: ink.body, tracks: framesOf(attempt) };
+  };
+}
 
 // `splat` picks the shape of the spill a death leaves.
-export function finishAttempt(attempt, { player, level, deathCause }, outcome, index, splat = index + 20) {
+export function finishAttempt(attempt, game, outcome, index, splat = index + 20) {
+  const { player, level, deathCause } = game;
   if (attempt.ticks % EVERY) attempt.frames.push(...pose(attempt.ticks, player));
   const duration = attempt.ticks * STEP;
   const center = playerCenter(player);
   const x = clamp(center.x, .22, level.width - .22);
   const y = clamp(center.y, .22, level.height - .22);
   const stain = outcome === 'dead' ? { x, y, seed: splat } : null;
-  const tracks = attempt.tracks.filter(track => track.frames.length).map(({ object, frames }) => ({
-    id: object.id,
-    frames: Float32Array.from(frames),
-  }));
+  const tracks = framesOf(attempt);
   const ending = stain || outcome === 'won' ? { time: duration, x, y, cause: deathCause } : null;
-  return { frames: Float32Array.from(attempt.frames), tracks, reaction: attempt.reaction, duration, outcome, stain, ending,
+  const run = { frames: Float32Array.from(attempt.frames), tracks, reaction: attempt.reaction, duration, outcome, stain, ending,
     ...(attempt.coinPickups.length ? { coinPickups: attempt.coinPickups } : {}),
     ...(attempt.triggerHits.length ? { triggerHits: attempt.triggerHits } : {}),
     ...(attempt.inputs.length ? { inputs: attempt.inputs } : {}) };
+  spilled.set(run, playOut(attempt, game));
+  return run;
 }
 
 // Hands back the recorded keys one tick at a time.
@@ -119,6 +151,18 @@ export function rerunAttempt(level, inputs, index, splat) {
     recordAttempt(attempt, game, input);
   }
   return finishAttempt(attempt, game, game.status === 'playing' ? 'aborted' : game.status, index, splat);
+}
+// The ink of an attempt, or null when it isn't worked out yet. That takes a moment, so `may` tells whether there is time.
+const DRY = { drops: [], stains: [] };
+export function inkOf(run, level, may = true) {
+  if (!spilled.has(run)) {
+    if (!run.inputs) spilled.set(run, run.stain ? spill(startGame(level), run.stain, run.duration, run.ending?.cause) : DRY);
+    else if (may) spilled.set(run, spilled.get(rerunAttempt(level, run.inputs, 0)));
+  }
+  const ink = spilled.get(run);
+  if (typeof ink !== 'function') return ink ?? null;
+  if (may) spilled.set(run, ink());
+  return may ? spilled.get(run) : null;
 }
 
 function sample(frames, fields, tick) {
@@ -229,12 +273,13 @@ export function planReplay(runs) {
 }
 
 export function replayFrame(runs, elapsed, { timings = scheduleAttempts(runs), notes = [] } = {}) {
-  const ghosts = [], stains = [], terrain = new Map(), collectedCoins = new Set();
+  const ghosts = [], stains = [], tries = [], terrain = new Map(), collectedCoins = new Set();
   for (const [index, run] of runs.entries()) {
     const { start, end } = timings[index];
     const ended = elapsed >= end;
     const time = ended ? run.duration : elapsed <= start ? 0 : (elapsed - start) / (end - start) * run.duration;
-    const tick = time / STEP;
+    const tick = time / STEP, after = time + Math.max(0, elapsed - end);
+    if (elapsed > start) tries.push({ index, run, time: after });
     if (index === runs.length - 1) for (const [id, pickedUpAt] of run.coinPickups ?? []) {
       if (tick >= pickedUpAt - 1e-6) collectedCoins.add(id);
     }
@@ -247,14 +292,15 @@ export function replayFrame(runs, elapsed, { timings = scheduleAttempts(runs), n
       ghosts.push({ x: lerp(1), y: lerp(2), facing: run.frames[frame.a + 3], vy: lerp(4), vx: lerp(5), w: PLAYER.w, h: PLAYER.h, index, won: run.outcome === 'won',
         grounded: run.frames[frame.a + 4] === 0, run: body(0), sway: { x: body(1), y: body(2), sit: body(3) }, t: time });
     }
-    for (const { id, frames } of run.tracks) {
-      const frame = sample(frames, OBJECT_FIELDS, tick);
+    // What was on its way when he was gone still gets there.
+    for (const { id, frames, air } of spilled.get(run)?.tracks ?? run.tracks) {
+      const now = after / STEP, frame = sample(frames, OBJECT_FIELDS, now), high = air && sample(air, AIR_FIELDS, now), up = high ? interpolate(air, high, 1) : 0;
       if (!terrain.has(id)) terrain.set(id, new Map());
-      terrain.get(id).set(index, { x: interpolate(frames, frame, 1), y: interpolate(frames, frame, 2), wake: trapWake(frames, frame, tick) });
+      terrain.get(id).set(index, { ...(up ? { x: interpolate(air, high, 2), y: interpolate(air, high, 3) } : { x: interpolate(frames, frame, 1), y: interpolate(frames, frame, 2) }), wake: trapWake(frames, frame, now), up, turn: up ? interpolate(air, high, 4) : 0 });
     }
   }
   const reactions = notes.filter(note => elapsed >= note.start).map(note => ({
     ...note, inkTime: elapsed >= note.end ? note.writing.duration : elapsed - note.start,
   }));
-  return { ghosts, stains, terrain, reactions, collectedCoins, sheetCount: runs.length };
+  return { ghosts, stains, tries, terrain, reactions, collectedCoins, sheetCount: runs.length };
 }

@@ -1,4 +1,4 @@
-import { TYPES, BUZZSAW_RADIUS, COIN_RADIUS, isSpike, isSpring, cellKey, playabilityIssues, targetSpeed } from './level.js';
+import { TYPES, brushType, BUZZSAW_RADIUS, COIN_RADIUS, isSpike, isSpring, cellKey, playabilityIssues, targetSpeed } from './level.js';
 import { validateLevel } from './format.js';
 import { directionalFace, hasSurface, solidFace, solidRect, spikeTriangles } from './terrain.js';
 
@@ -14,8 +14,15 @@ const DEATH_MESSAGE = {
   [DEATH_CAUSE.SPIKE]: 'Point taken.',
   [DEATH_CAUSE.BUZZSAW]: 'Cut by the buzzsaw.',
 };
-const SPEED = 6.75, GRAVITY = 48, JUMP = 10.65, SPRING_JUMP = 19.3, MAX_FALL = 27, EPS = 1e-6;
+const SPEED = 6.75, GRAVITY = 48, SPRING_JUMP = 19.3, MAX_FALL = 27, EPS = 1e-6;
 const EXIT_OVERLAP = .9;
+// What differs between the rules that a level can be made with. A level keeps its own, so it and its replays always play the same.
+// `jump` is how fast he leaves the ground, and `round` is the radius of the circle that saws, spikes and triggers feel. It stands on the floor in
+// the middle of his box and never bends with him. Without it they feel the box. `small` is how big some things are next to the oldest levels.
+// Together they let him clear a saw or two spikes in a row, but never a trigger from flat ground.
+export const FEEL = { 1: { jump: 10.65 }, 2: { jump: 10.9, round: .36, small: { [TYPES.BUZZSAW]: .9, [TYPES.SPIKE_UP]: .85 } } };
+export const dangerSize = (level, type) => FEEL[level.rules].small?.[brushType(type)] ?? 1;
+export const roundOf = ({ x, y, w, h }, r) => ({ x: x + w / 2, y: y + h - r, r });
 const approach = (value, target, delta) => value < target ? Math.min(target, value + delta) : Math.max(target, value - delta);
 export const overlaps = (a, b) => a.x + a.w > b.x + EPS && a.x < b.x + b.w - EPS && a.y + a.h > b.y + EPS && a.y < b.y + b.h - EPS;
 
@@ -25,12 +32,19 @@ function overlapArea(a, b) {
   return width * height;
 }
 
+// What a trigger lifts is torn loose first. It is still on the page for as long as it takes a sliding thing to go `HOLDS` cells, so a slower
+// one gives more warning, but never for more than `AT_MOST` of its trip. Then it is off the page until it lands, and nothing about it
+// touches the player. It lands when it would have arrived by sliding.
+const HOLDS = 1, AT_MOST = .4;
+export const holdOf = (far, speed) => Math.min(HOLDS, AT_MOST * far) / speed;
+export const inAir = ({ motion }) => !!motion?.lift && motion.ticks >= motion.holds;
+
 const tileRect = o => ({ x: o.x, y: o.y, w: 1, h: 1 });
 const bodySize = axis => axis === 'x' ? 'w' : 'h';
 
 function overlapsSolid(state) {
   for (const object of state.objects.values()) {
-    const rect = solidRect(object);
+    const rect = !inAir(object) && solidRect(object);
     if (rect && overlaps(state.player, rect)) return true;
   }
   return false;
@@ -55,15 +69,20 @@ function landOnFace(state, object, axis, direction) {
   }
 }
 
-function contactCells(rect, level) {
-  const result = new Set();
+function contactCells(rect, level, round) {
+  const result = new Set(), { x, y, r } = round ? roundOf(rect, round) : {};
   const right = Math.min(level.width, Math.ceil(rect.x + rect.w - EPS));
   const bottom = Math.min(level.height, Math.ceil(rect.y + rect.h - EPS));
-  for (let y = Math.max(0, Math.floor(rect.y + EPS)); y < bottom; y++) {
-    for (let x = Math.max(0, Math.floor(rect.x + EPS)); x < right; x++) result.add(cellKey(x, y));
+  for (let row = Math.max(0, Math.floor(rect.y + EPS)); row < bottom; row++) {
+    for (let column = Math.max(0, Math.floor(rect.x + EPS)); column < right; column++) {
+      if (round && !reaches(x, y, Math.max(column, Math.min(x, column + 1)), Math.max(row, Math.min(y, row + 1)), r)) continue;
+      result.add(cellKey(column, row));
+    }
   }
   return result;
 }
+// Whether a circle of radius `r` around x, y goes past the point ax, ay.
+function reaches(x, y, ax, ay, r) { const dx = x - ax, dy = y - ay; return dx * dx + dy * dy < r * r - EPS; }
 
 export function startGame(level) {
   validateLevel(level);
@@ -108,7 +127,12 @@ function assignMotion(state, trigger, target) {
   if (Math.abs(object.x - target.x) < EPS && Math.abs(object.y - target.y) < EPS) {
     delete object.motion; return;
   }
-  object.motion = { x: target.x, y: target.y, speed: targetSpeed(trigger, target) };
+  const { x, y, lift } = target, speed = targetSpeed(trigger, target), old = object.motion;
+  if (!lift) { object.motion = { x, y, speed }; return; }
+  // Touching the same trigger again doesn't start it over.
+  if (old?.lift && old.x === x && old.y === y && old.speed === speed) return;
+  const from = { x: object.x, y: object.y }, dx = x - from.x, dy = y - from.y, far = Math.sqrt(dx * dx + dy * dy);
+  object.motion = { x, y, speed, lift: true, from, ticks: 0, holds: inAir(object) ? 0 : Math.round(holdOf(far, speed) / STEP), all: Math.max(1, Math.ceil(far / (speed * STEP) - EPS)) };
 }
 
 function activateEntries(state, entered) {
@@ -122,25 +146,63 @@ function activateEntries(state, entered) {
   }
 }
 
+// A block that comes down on the player crushes him, unless it catches less than a third of him. Then he slips out beside it.
+const GRAZE = PLAYER.w / 3;
+function landOn(state, object) {
+  const p = state.player, b = solidRect(object);
+  if (!b || !overlaps(p, b)) return;
+  const ways = [['x', b.x - p.w], ['x', b.x + b.w], ['y', b.y - p.h], ['y', b.y + b.h]].map(([axis, value]) => ({ axis, value, far: Math.abs(p[axis] - value) }));
+  const { axis, value, far } = ways.reduce((best, way) => way.far < best.far ? way : best);
+  if (far > GRAZE) { finish(state, 'dead', DEATH_CAUSE.CRUSH); return; }
+  p[axis] = value;
+}
+
+// Takes what is lifted a step further. Returns whether that puts it down.
+function carry(object) {
+  const { motion } = object, { x, y, from, holds, all } = motion, along = Math.max(0, ++motion.ticks - holds) / (all - holds);
+  if (motion.ticks >= all) { object.x = x; object.y = y; delete object.motion; return true; }
+  object.x = from.x + (x - from.x) * along; object.y = from.y + (y - from.y) * along;
+  return false;
+}
+
+// Takes what slides a step further.
+function glide(object) {
+  // Browsers may round Math.hypot differently, which would change shared replays.
+  const { x, y, speed } = object.motion, dx = x - object.x, dy = y - object.y, distance = Math.sqrt(dx * dx + dy * dy), travel = speed * STEP;
+  if (distance <= travel) { object.x = x; object.y = y; delete object.motion; }
+  else { object.x += dx * travel / distance; object.y += dy * travel / distance; }
+}
+
 // Tile movement ignores other tiles. A player can ride a platform, be pushed, or be crushed.
 function advanceObjects(state) {
-  const p = state.player, moved = [];
+  const p = state.player, moved = [], landed = [];
   for (const object of state.objects.values()) {
     if (!object.motion) continue;
-    // Browsers may round Math.hypot differently, which would change shared replays.
-    const { x, y, speed } = object.motion, old = { ...tileRect(object), type: object.type };
-    const dx = x - object.x, dy = y - object.y, distance = Math.sqrt(dx * dx + dy * dy), travel = speed * STEP;
-    if (distance <= travel) { object.x = x; object.y = y; delete object.motion; }
-    else { object.x += dx * travel / distance; object.y += dy * travel / distance; }
+    if (object.motion.lift) { if (carry(object)) landed.push(object); continue; }
+    const old = { ...tileRect(object), type: object.type };
+    glide(object);
     if (hasSurface(object.type)) moved.push({ object, old, dx: object.x - old.x, dy: object.y - old.y });
   }
-  if (!moved.length) return;
+  if (moved.length) slide(state, moved);
+  for (const object of landed) if (state.status === 'playing') landOn(state, object);
+  if (!moved.length && !landed.length || state.status !== 'playing') return;
+  if (!checkPageEdge(state) && overlapsSolid(state)) finish(state, 'dead', DEATH_CAUSE.CRUSH);
+}
+
+// Once he is gone, what was on its way still gets there.
+export function playOn(state) {
+  state.events = [];
+  for (const object of state.objects.values()) if (object.motion) { if (object.motion.lift) carry(object); else glide(object); }
+}
+
+function slide(state, moved) {
+  const p = state.player;
   const supportOverlap = object => {
     const face = solidFace(object.type, 'y', 1);
     return face && Math.abs(p.y + p.h - object.y - face.edge) < .015 ? faceOverlap(p, object, face, 'y') : 0;
   };
   const movingIds = new Set(moved.map(m => m.object.id));
-  const fixedSupport = [...state.objects.values()].some(o => !movingIds.has(o.id) && supportOverlap(o) > EPS);
+  const fixedSupport = [...state.objects.values()].some(o => !movingIds.has(o.id) && !inAir(o) && supportOverlap(o) > EPS);
   const support = p.vy >= 0 && !fixedSupport && moved.filter(({ old }) => supportOverlap(old) > EPS)
     .sort((a, b) => supportOverlap(b.old) - supportOverlap(a.old))[0];
   if (support) { p.x += support.dx; p.y += support.dy; }
@@ -177,7 +239,6 @@ function advanceObjects(state) {
     const best = options[0]; p[best.axis] = best.value;
     landOnFace(state, object, best.axis, best.direction);
   }
-  if (!checkPageEdge(state) && overlapsSolid(state)) finish(state, 'dead', DEATH_CAUSE.CRUSH);
 }
 
 function moveAxis(state, axis, amount, surfaces) {
@@ -197,7 +258,7 @@ function moveAxis(state, axis, amount, surfaces) {
 }
 
 function movePlayer(state, input) {
-  const p = state.player, surfaces = [...state.objects.values()].filter(o => hasSurface(o.type)), direction = Number(!!input.right) - Number(!!input.left);
+  const p = state.player, surfaces = [...state.objects.values()].filter(o => hasSurface(o.type) && !inAir(o)), direction = Number(!!input.right) - Number(!!input.left);
   if (direction) p.facing = direction;
   p.vx = approach(p.vx, direction * SPEED, (direction ? 75 : 105) * STEP);
   p.coyote = p.grounded ? .11 : Math.max(0, p.coyote - STEP);
@@ -205,7 +266,7 @@ function movePlayer(state, input) {
   p.jumpHeld = !!input.jump;
   p.jumpBuffer = Math.max(0, p.jumpBuffer - STEP);
   if (p.jumpBuffer > 0 && p.coyote > 0) {
-    p.vy = -JUMP; p.jumpBuffer = 0; p.coyote = 0; p.grounded = false;
+    p.vy = -FEEL[state.level.rules].jump; p.jumpBuffer = 0; p.coyote = 0; p.grounded = false;
     state.events.push({ type: 'jump' });
   }
   p.vy = Math.min(MAX_FALL, p.vy + GRAVITY * STEP);
@@ -222,11 +283,30 @@ function triangleHits(vertices, corners) {
   });
 }
 
-function spikeHits(player, spike) {
+// Whether a circle goes past any side of a triangle, or is within it.
+function triangleReached(vertices, { x, y, r }) {
+  let left = 0;
+  for (let i = 0; i < 3; i++) {
+    const [ax, ay] = vertices[i], [bx, by] = vertices[(i + 1) % 3], dx = bx - ax, dy = by - ay;
+    const along = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)));
+    if (reaches(x, y, ax + along * dx, ay + along * dy, r)) return true;
+    if (dx * (y - ay) - dy * (x - ax) > 0) left++;
+  }
+  return left === 0 || left === 3;
+}
+
+function spikeHits(player, spike, size, round) {
   const p = { x: player.x + .055 - spike.x, y: player.y + .045 - spike.y, w: player.w - .11, h: player.h - .09 };
+  if (round) { const { x, y, r } = roundOf(player, round), at = { x: x - spike.x, y: y - spike.y, r }; return spikeTriangles(spike.type, size).some(vertices => triangleReached(vertices, at)); }
   if (!overlaps(p, { x: 0, y: 0, w: 1, h: 1 })) return false;
   const corners = [[p.x, p.y], [p.x + p.w, p.y], [p.x + p.w, p.y + p.h], [p.x, p.y + p.h]];
-  return spikeTriangles(spike.type).some(vertices => triangleHits(vertices, corners));
+  return spikeTriangles(spike.type, size).some(vertices => triangleHits(vertices, corners));
+}
+
+function sawHits(player, saw, radius, round) {
+  if (!round) return touchesCircle(player, saw, radius);
+  const { x, y, r } = roundOf(player, round);
+  return reaches(x, y, saw.x + .5, saw.y + .5, r + radius);
 }
 
 function touchesCircle(player, object, radius) {
@@ -241,10 +321,11 @@ export function stepGame(state, input = {}) {
   if (state.status !== 'playing') return state;
   advanceObjects(state);
   if (state.status !== 'playing') return state;
+  const { round } = FEEL[state.level.rules];
   movePlayer(state, input);
   if (checkPageEdge(state)) return state;
   if (state.byCell.size) {
-    const current = contactCells(state.player, state.level);
+    const current = contactCells(state.player, state.level, round);
     const entered = [...current].filter(key => !state.playerContacts.has(key));
     state.playerContacts = current;
     activateEntries(state, entered);
@@ -252,12 +333,13 @@ export function stepGame(state, input = {}) {
   const p = state.player;
   if (overlapsSolid(state)) { finish(state, 'dead', DEATH_CAUSE.CRUSH); return state; }
   for (const object of state.objects.values()) {
-    if (isSpike(object.type) && spikeHits(p, object)) { finish(state, 'dead', DEATH_CAUSE.SPIKE); return state; }
-    if (object.type === TYPES.BUZZSAW && touchesCircle(p, object, BUZZSAW_RADIUS)) { finish(state, 'dead', DEATH_CAUSE.BUZZSAW); return state; }
+    if (inAir(object)) continue;
+    if (isSpike(object.type) && spikeHits(p, object, dangerSize(state.level, object.type), round)) { finish(state, 'dead', DEATH_CAUSE.SPIKE); return state; }
+    if (object.type === TYPES.BUZZSAW && sawHits(p, object, BUZZSAW_RADIUS * dangerSize(state.level, object.type), round)) { finish(state, 'dead', DEATH_CAUSE.BUZZSAW); return state; }
   }
   for (const id of state.coinsRemaining) {
     const coin = state.objects.get(id);
-    if (!touchesCircle(p, coin, COIN_RADIUS)) continue;
+    if (inAir(coin) || !touchesCircle(p, coin, COIN_RADIUS)) continue;
     state.coinsRemaining.delete(id);
     delete coin.motion;
     state.events.push({ type: 'coin', id });

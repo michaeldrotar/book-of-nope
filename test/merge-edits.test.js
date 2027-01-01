@@ -34,6 +34,18 @@ test('moving one tile and erasing another keeps concurrent rotations, labels and
   assert.deepEqual(combined.layers[1].triggers[0], { ...trigger, repeat: true, targets: [...trigger.targets, { id: c.id, x: 10, y: 6 }] });
 });
 
+test('new rules survive an edit that another player makes meanwhile', () => {
+  const base = { ...emptyLevel(), rules: 1 };
+  assert.equal(merge(base, edit(base, map => { map.rules = 2; }), edit(base, map => { map.name = 'Renamed'; })).rules, 2);
+});
+
+test('two players can change the colors at once', () => {
+  const base = emptyLevel(), block = paintObject(base, 1, TYPES.BLOCK, 2, 2);
+  const combined = merge(base, edit(base, map => { map.theme = 'night'; }), edit(base, (map, layer) => { layer.objects[0].color = 1; }));
+  assert.equal(combined.theme, 'night');
+  assert.deepEqual(combined.layers[0].objects, [{ ...block, color: 1 }]);
+});
+
 test('the later pending write wins only the contested title and tile', () => {
   const base = emptyLevel();
   const local = edit(base, map => { map.name = 'Later'; paintObject(map, 1, TYPES.COIN, 2, 2); });

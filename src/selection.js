@@ -78,6 +78,7 @@ export function triggerConnections(trigger, byId) {
     dx: common(tiles.map(({ target, origin }) => target.x - origin.x)),
     dy: common(tiles.map(({ target, origin }) => target.y - origin.y)),
     speed: common(tiles.map(({ target }) => targetSpeed(trigger, target))),
+    lift: common(tiles.map(({ target }) => !!target.lift)),
   }));
 }
 

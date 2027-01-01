@@ -2,7 +2,7 @@
 // A scene has a `poster`, the still it holds without motion, and `advance`, which returns true each time it comes round.
 import { drawPage, endingLayout } from './draw.js';
 import { drawEnding, planEnding } from './ending.js';
-import { startGame, stepGame, STEP } from './engine.js';
+import { STEP, playOn, startGame, stepGame } from './engine.js';
 import { TYPES, emptyLevel, paintObject, paintTrigger } from './level.js';
 import { pressedKeys } from './replay.js';
 import { beforeStep, openStage, watchStep } from './stage.js';
@@ -19,7 +19,11 @@ export function openTake(level, inputs) {
     // Seconds since the attempt ended.
     get over() { return over; },
     advance(elapsed) {
-      if (game.status !== 'playing') { over += elapsed; return; }
+      if (game.status !== 'playing') {
+        over += elapsed;
+        if (game.status === 'dead') for (owed += elapsed; owed >= STEP; owed -= STEP) { const before = beforeStep(game); playOn(game); watchStep(stage, game, before); }
+        return;
+      }
       for (owed += elapsed; owed >= STEP && game.status === 'playing'; owed -= STEP) {
         const input = keys.next().value, before = beforeStep(game);
         stepGame(game, input); watchStep(stage, game, before);
@@ -28,10 +32,9 @@ export function openTake(level, inputs) {
   };
 }
 
-function drawTake(ctx, level, { game, stage, over }, { view, clock, stain, still }) {
+function drawTake(ctx, level, { game, stage }, { view, clock, still }) {
   drawPage(ctx, level, {
     mode: 'play', view, game, ...(!still && { stage }), animationTime: still ? 0 : clock,
-    ...(game.status === 'dead' && { deathStain: still ? stain : { ...stain, age: over } }),
   });
 }
 
@@ -52,14 +55,14 @@ export function playthrough({ level, runs }, { onTear }) {
     draw(ctx) {
       if (take.game.status === 'won') {
         drawEnding(ctx, level, plan, take.over, { ...take, layout: endingLayout(level, ctx.canvas.clientWidth) });
-      } else drawTake(ctx, level, take, { view, clock, still, stain: runs[index].stain });
+      } else drawTake(ctx, level, take, { view, clock, still });
     },
   };
 }
 
 // A close look at one attempt, from just before its trap goes off. `sprung` is when the poster freezes.
 export function closeUp({ level, runs }, { run, view, from, sprung }) {
-  const { inputs, stain } = runs[run];
+  const { inputs } = runs[run];
   let take, waited, clock = 0, still;
   const begin = time => { take = openTake(level, inputs); take.advance(time); waited = 0; };
   begin(from);
@@ -72,7 +75,7 @@ export function closeUp({ level, runs }, { run, view, from, sprung }) {
       if (take.over < SPLAT_HOLD) return false;
       begin(from); return true;
     },
-    draw(ctx) { drawTake(ctx, level, take, { view, clock, stain, still }); },
+    draw(ctx) { drawTake(ctx, level, take, { view, clock, still }); },
   };
 }
 
@@ -143,8 +146,7 @@ export function lesson() {
     },
     draw(ctx) {
       if (take) {
-        const { player } = take.game;
-        drawTake(ctx, finished, take, { view, clock, still, stain: { x: player.x + player.w / 2, y: player.y + player.h / 2, seed: 4021 } });
+        drawTake(ctx, finished, take, { view, clock, still });
         return;
       }
       const { level, cue, selected } = sketch(time);

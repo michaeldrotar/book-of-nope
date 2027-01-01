@@ -2,19 +2,19 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f3ebdc">
-  <title>Book of Nope - a hand-drawn trick platformer</title>
-  <meta name="description" content="A hand-drawn trick platformer on notebook paper. Dodge hidden traps as an ink blob, watch every failed attempt replay, then draw and share your own levels.">
+  <title>Book of Nope - a paper trick platformer</title>
+  <meta name="description" content="A trick platformer made of construction paper. Dodge hidden traps as an ink blob, watch every failed attempt replay, then draw and share your own levels.">
   <link rel="canonical" href="%SITE_URL%/">
   <link rel="icon" type="image/svg+xml" href="/assets/icon.svg">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Book of Nope">
-  <meta property="og:title" content="Book of Nope - a hand-drawn trick platformer">
+  <meta property="og:title" content="Book of Nope - a paper trick platformer">
   <meta property="og:description" content="Dodge hidden traps as an ink blob, watch every failed attempt replay, then draw and share your own levels.">
   <meta property="og:url" content="%SITE_URL%/">
   <meta property="og:image" content="%SITE_URL%/og-image.png">
   <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Tinted ink ghosts, splats and handwritten notes such as Ouch! from four attempts at a level on notebook paper, under the name Book of Nope.">
+  <meta property="og:image:alt" content="A blob of ink jumps over an angry saw on a page of construction paper, with spikes ahead and a door behind them, under the name Book of Nope.">
   <meta name="twitter:card" content="summary_large_image">
 </head>
 <body>
@@ -27,6 +27,7 @@
       <h1 id="shown-title" hidden></h1>
       <p id="map-maker" class="map-maker" hidden></p>
       <span id="beaten" class="beaten"></span>
+      <button id="older-rules" class="older" aria-haspopup="dialog" hidden></button>
     </div>
     <div class="topline-actions">
       <button id="save" class="quiet save" data-status="saved" disabled hidden>Saved</button>
@@ -55,7 +56,7 @@
     <section class="page-area" aria-label="Canvas">
       <div id="action-bar" class="action-bar">
         <div><button id="undo" title="Undo (⌘/Ctrl+Z)">↶ Undo</button><button id="redo" title="Redo (⌘/Ctrl+Shift+Z)">↷ Redo</button></div>
-        <div><button id="rotate-tiles" class="tool" aria-label="Rotate (R)"><span>↻</span> Rotate <kbd>R</kbd></button><button id="group-items" class="tool" aria-label="Group or ungroup (G)"><span>▧</span> <b id="group-action">Group</b> <kbd>G</kbd></button></div>
+        <div><button id="rotate-tiles" class="tool" aria-label="Rotate (R)"><span>↻</span> Rotate <kbd>R</kbd></button><button id="switch-color" class="tool" aria-label="Color (X)"><span class="two-colors"></span> Color <kbd>X</kbd></button><button id="group-items" class="tool" aria-label="Group or ungroup (G)"><span>▧</span> <b id="group-action">Group</b> <kbd>G</kbd></button></div>
         <div><button id="copy-items" title="Copy selection (⌘/Ctrl+C)" aria-label="Copy selection">Copy</button><button id="paste-items" title="Paste selection (⌘/Ctrl+V)" aria-label="Paste selection">Paste</button></div>
         <div class="layer-view" role="group" aria-label="Layer viewing mode"><span class="tiny">View</span><div class="view-buttons"><button data-layer-view="stack">Stack</button><button data-layer-view="light">Light table</button><button data-layer-view="solo">Solo</button></div></div>
       </div>
@@ -83,7 +84,8 @@
       <div id="editor-tabs" class="editor-tabs" role="tablist" aria-label="Level panels"><button id="layers-tab" role="tab" aria-controls="layer-section" data-side-panel="layers">Layers</button><button id="map-tab" role="tab" aria-controls="map-section" data-side-panel="map">Level</button></div>
       <section id="map-section" role="tabpanel" aria-labelledby="map-tab" hidden>
         <label class="field">Note<input id="page-note" aria-label="Level note" placeholder="A hint or a taunt…" autocomplete="off"></label>
-        <label class="field">Music<select id="song" aria-label="Level music"></select></label>
+        <fieldset id="songs" class="field choices" aria-label="Level music"><legend>Music<button id="listen" type="button" class="quiet"></button></legend></fieldset>
+        <fieldset id="themes" class="field choices themes"><legend>Theme</legend></fieldset>
         <div class="map-actions">
           <button id="duplicate-map">Duplicate</button>
           <button id="earlier-versions" aria-haspopup="dialog" hidden>Earlier versions…</button>
@@ -103,7 +105,7 @@
       </div>
     </aside>
     <section id="cue-sheet" class="panel cue-sheet" aria-labelledby="cue-heading">
-      <div class="cue-columns"><h2 id="cue-heading">Cue sheet</h2><span>Moves</span><span>Speed, cells/s</span><div id="cue-axis" class="cue-axis" aria-hidden="true"></div></div>
+      <div class="cue-columns"><h2 id="cue-heading">Cue sheet</h2><span class="cue-way">How</span><span>Moves</span><span>Speed, cells/s</span><div id="cue-axis" class="cue-axis" aria-hidden="true"></div></div>
       <div id="cue-list" class="cue-list"></div>
     </section>
   </main>

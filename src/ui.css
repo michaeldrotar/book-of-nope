@@ -9,6 +9,7 @@
   /* How much of the top the Stay Put Games strip takes. */
   --strip:32px;
   /* Ruled paper, with its margin line and punched holes. */
+  --marker:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 8' preserveAspectRatio='none'%3E%3Cpath d='M1 5C14 2.6 27 6 42 4.2S70 2.8 99 4.6' fill='none' stroke='%23c8402f' stroke-width='2.6' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
   --rule:34px;--margin:clamp(18px,7.5vw,112px);
   --ruled:linear-gradient(90deg,transparent calc(var(--margin) - 1px),#d3908799 calc(var(--margin) - 1px) calc(var(--margin) + .6px),transparent calc(var(--margin) + .6px)),
     radial-gradient(circle at calc(var(--margin)*.36) 50%,#d9ceb4 9px,transparent 10px) 0 0/100% calc(var(--rule)*14),
@@ -50,9 +51,11 @@ button.danger.primary:hover:not(:disabled){background:#8f3c33}
 .site-header{position:relative;z-index:5;display:flex;align-items:center;gap:8px;min-height:58px;padding:0 max(var(--edge),env(safe-area-inset-right)) 0 max(var(--edge),env(safe-area-inset-left));border-bottom:1px solid var(--line-strong);background:var(--bar);font:700 24px/1 var(--hand)}
 .brand{display:flex;align-items:center;gap:9px;margin-right:18px;color:var(--ink);font:700 31px/1 var(--hand);letter-spacing:-.025em;text-decoration:none;white-space:nowrap}
 .brand img{flex:none}.brand i{color:var(--red);font-style:normal}
-.site-nav a{border-radius:var(--radius);color:var(--blue);font:inherit;text-decoration:none;white-space:nowrap}
-.site-nav a:hover{background:var(--well)}
-.site-nav [aria-current]{color:var(--ink)}
+/* Where you are, and where you point, is on a scrap of paper. */
+.site-nav a{position:relative;isolation:isolate;color:var(--ink);font:inherit;text-decoration:none;white-space:nowrap}
+.site-nav a::before{content:"";position:absolute;z-index:-1;inset:5px 3px;background:#f4c542;clip-path:polygon(1% 9%,48% 2%,99% 6%,98% 52%,100% 95%,51% 99%,0 93%,2% 48%);opacity:0;rotate:-1.2deg;transition:opacity .12s}
+.site-nav a:is(:hover,[aria-current])::before{opacity:1}
+.site-nav :nth-child(2n)::before{background:#9ccb7c;rotate:1deg}.site-nav :nth-child(2n+3)::before{background:#f3a9bd}
 .site-nav+:is(.site-menu,.settings){margin-left:auto}
 .settings>.menu:focus{outline:none}
 .settings>.steered :focus{outline:3px solid var(--blue);outline-offset:2px}.settings>.steered :is(a,button):focus{outline-offset:-2px;background:var(--well)}
@@ -64,8 +67,7 @@ button.danger.primary:hover:not(:disabled){background:#8f3c33}
 .site-menu svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
 @media(min-width:760px) and (min-height:501px){
   .site-nav{position:static;display:flex;gap:2px;margin:0;padding:0;border:0;background:none;color:inherit;overflow:visible}
-  .site-nav a{position:relative;padding:10px 12px}
-  .site-nav [aria-current]::after{content:"";position:absolute;right:10px;bottom:4px;left:10px;height:2.5px;border-radius:60% 40% 50% 50%;background:var(--red);rotate:-.8deg}
+  .site-nav a{padding:10px 12px}
   .site-menu{display:none}
 }
 @media(max-width:759px),(max-height:500px){
@@ -73,7 +75,6 @@ button.danger.primary:hover:not(:disabled){background:#8f3c33}
   .brand{margin-right:0;font-size:28px}.brand img{width:26px;height:26px}
   .site-nav:popover-open{position:fixed;inset:calc(58px + var(--strip)) 8px auto auto;display:grid;min-width:200px;margin:0;padding:6px;border:1px solid var(--line-strong);border-radius:var(--radius);background:var(--surface);box-shadow:var(--shadow)}
   .site-nav a{padding:13px 12px;font-size:26px}
-  .site-nav [aria-current]{background:var(--well)}
 }
 @media(max-height:500px){.site-nav a{padding:10px 12px}}
 
@@ -107,7 +108,14 @@ dialog .actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px 10p
 .link-row{display:flex;gap:8px;margin-top:12px}.link-row :is(button,select){flex:none;width:auto}
 
 .site-footer{display:flex;flex-wrap:wrap;gap:4px 24px;margin:calc(var(--rule)*2) 0 0;padding:var(--rule) var(--edge) calc(var(--rule) + env(safe-area-inset-bottom)) calc(var(--margin) + var(--edge));color:var(--muted);font:700 23px/var(--rule) var(--hand)}
-.site-footer span{margin-right:12px}.site-footer a{color:var(--blue)}
+.site-footer span{margin-right:12px}.site-footer a{padding-bottom:.1em;color:var(--ink);text-decoration:none;background:var(--marker) 0 100%/100% .34em no-repeat}.site-footer a:hover{background-color:#f4c54299}
 
 /* A short note at the bottom of the screen after something was done. */
 .toast{position:fixed;inset:auto auto 24px 50%;translate:-50% 0;margin:0;padding:10px 18px 12px;border:0;border-radius:var(--wobble);background:var(--ink);color:var(--paper);font:700 23px/1.1 var(--hand);box-shadow:var(--drop)}
+
+/* Moments that the game plays by itself. */
+.moment-pictures{display:flex;gap:12px}.moment-pictures:has(figcaption) .player-cover{bottom:30px}
+.moment figure{flex:1;min-width:0;margin:0}.moment :is(canvas,img){display:block;width:100%;border-radius:3px}
+.moment figcaption{height:30px;padding-top:4px;color:var(--muted);font:700 21px/1.2 var(--hand)}
+.moment p{margin:0 0 8px}
+.older-rules{width:min(860px,calc(100vw - 24px))}.older-rules .moments{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px 24px;margin:14px 0}.older-rules .moment h3{margin:0;font-size:24px}.older-rules .actions a{margin-right:auto}

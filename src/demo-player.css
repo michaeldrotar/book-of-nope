@@ -1,0 +1,22 @@
+/* Pausing slides a sheet of tracing paper over the pictures, torn edge first. Playing slides it back. */
+.player{position:relative}
+.player-button{position:absolute;z-index:2;inset:0;width:100%;height:100%;min-height:0;margin:0;padding:0;border:0;border-radius:3px;background:none;box-shadow:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation;cursor:pointer}
+.player-button:is(:hover,:active){background:none;box-shadow:none;translate:none}
+.player-button:focus-visible{outline:3px solid #1f5fbf;outline-offset:2px}
+.player-cover{position:absolute;z-index:1;inset:0;container-type:size;overflow:hidden;border-radius:3px;pointer-events:none;forced-color-adjust:none}
+/* The icon changes before the sheet leaves. */
+.player-cover>*{position:absolute;inset:0;transition:clip-path .5s cubic-bezier(.65,0,.35,1) .2s}
+.paused>.player-cover>*{transition-delay:0s}
+.player-cover .tracing{display:grid;place-items:center;background:#fbf7ecb8;clip-path:polygon(var(--sheet-off))}
+.paused>.player-cover .tracing{clip-path:polygon(var(--sheet-on))}
+.player-cover .torn{background:#fffdf6;clip-path:polygon(var(--torn-off))}
+.paused>.player-cover .torn{clip-path:polygon(var(--torn-on))}
+/* Two pieces of paper that are pause bars together, or a play triangle. */
+.player-cover i{position:relative;width:clamp(38px,34cqmin,72px);aspect-ratio:1;filter:drop-shadow(2px 3px 0 #29232a40)}
+.player-cover i::before,.player-cover i::after{content:"";position:absolute;inset:0;background:#c8402f;transition:clip-path .25s cubic-bezier(.5,0,.2,1)}
+.paused>.player-cover i::before,.paused>.player-cover i::after{transition-delay:.35s}
+.player-cover i::before{clip-path:polygon(13% 6%,38% 3%,40% 95%,11% 97%)}
+.player-cover i::after{clip-path:polygon(62% 4%,88% 5%,87% 97%,60% 94%)}
+.paused>.player-cover i::before{clip-path:polygon(14% 3%,56.5% 27.5%,56.5% 74.5%,17% 98%)}
+.paused>.player-cover i::after{clip-path:polygon(55% 26.6%,97% 49%,96% 53%,55% 75.4%)}
+@media(prefers-reduced-motion:reduce){.player-cover>*,.player-cover i::before,.player-cover i::after{transition:none}}

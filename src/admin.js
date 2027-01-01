@@ -112,7 +112,7 @@ async function openSite(owner) {
     };
   }
   await Promise.all([show(), openGame()]);
-  $('site').hidden = false;
+  $('site').hidden = $('links').hidden = false;
   status.textContent = '';
 
   let sort = 'fullest', cursor = null, turn = 0;
@@ -196,7 +196,7 @@ function askedFor() {
 // The page stays hidden until the server answers, which it only does for the owner. To anyone else it looks like Vercel's answer for an address with nothing there.
 // A copy on this computer says what is missing instead.
 function close(text, ...next) {
-  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { document.body.hidden = false; status.replaceChildren(text, ...next); }
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { document.body.hidden = $('links').hidden = false; status.replaceChildren(text, ...next); }
   else document.documentElement.innerHTML = '<head><meta name="color-scheme" content="light dark"></head><body><pre style="white-space: pre-wrap">The page could not be found\n\nNOT_FOUND</pre></body>';
 }
 

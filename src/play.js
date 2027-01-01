@@ -17,7 +17,7 @@ const $ = id => document.getElementById(id);
 const canvas = $('world'), ctx = canvas.getContext('2d'), stage = $('stage'), play = $('play-level');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const MIN_CELL = 26, MAX_CELL = 48, DRAG = 8;
-const DRAW_TIME = .6, SHAKE_TIME = .4, ENTER_TIME = .55, HURRY = 3, NEARLY_THERE = 1.2;
+const DRAW_TIME = .6, SHAKE_TIME = .4, HURRY = 3, NEARLY_THERE = 1.2;
 const loop = openLoop(frame, rate);
 const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Home: 'first', End: 'last', Enter: 'go', Space: 'go' };
 const BUTTONS = [[BUTTON.leftShoulder, 'first'], [BUTTON.rightShoulder, 'last']];
@@ -38,7 +38,7 @@ const stopAt = id => stops.find(stop => stop.id === id);
 
 let progress, whose, open, at, blob, clock = 0, owed = 0, dirty = true, view = { x: 0, y: 0, width: 1, height: 1 }, cell = MIN_CELL, panned = false, touched = false;
 // What is going on: a run, a path being drawn to a new level, a locked door rattling or the blob going in.
-let run = null, reveal = null, shake = null, leaving = null, wanted = null;
+let run = null, reveal = null, shake = null, wanted = null;
 
 const links = new Map(stops.map(stop => {
   const item = document.createElement('li'), link = document.createElement('a');
@@ -56,7 +56,7 @@ const isOpen = id => open.has(id) && !(reveal && reveal.to === id);
 
 function begin() {
   whose = lastPlayer(); progress = readProgress(); open = openStops(stops, progress.done);
-  run = reveal = shake = leaving = wanted = null; panned = touched = false;
+  run = reveal = shake = wanted = null; panned = touched = false;
   at = open.has(progress.at) ? progress.at : nextStop(stops, open, progress.done) ?? stops[0].id;
   blob = standAt(stopAt(at));
   const to = stops[stopAt(progress.fresh)?.number]?.id;
@@ -100,8 +100,7 @@ function rattle(id) {
 }
 function enter() {
   save();
-  if (reducedMotion.matches) location.href = play.href;
-  else { leaving = { time: 0 }; blob.goIn(stopAt(at)); }
+  location.href = play.href;
 }
 const beside = (id, direction) => stops[stopAt(id).number - 1 + (direction === 'right' ? 1 : -1)]?.id;
 const wayTo = id => Math.sign(middle(stopAt(id)) - blob.x);
@@ -114,7 +113,6 @@ function ahead() {
 // Heads for a stop, or for the one to the left or right. On a run, a stop further along extends it. For any other, the
 // blob stops at the next door first.
 function travel({ to, direction, enter: goIn = false }) {
-  if (leaving) return;
   touched = true;
   if (reveal) { wanted = { to, direction, enter: goIn }; return; }
   const from = run?.to ?? at;
@@ -182,7 +180,6 @@ function advance(elapsed) {
   }
   if (shake && (shake.time += elapsed) >= SHAKE_TIME) shake = null;
   playOn(elapsed);
-  if (leaving && !leaving.gone && (leaving.time += elapsed) >= ENTER_TIME) { leaving.gone = true; location.href = play.href; }
   if (!run && !reveal && wanted) travel(wanted);
   if (!panned) {
     const { x, y } = view; centre(blob);
@@ -196,9 +193,9 @@ function draw() {
   const states = new Map(zone.stops.map(({ id }) => {
     const opening = reveal?.to === id, unlocked = !open.has(id) ? -1 : opening ? reveal.time - DRAW_TIME : Infinity;
     return [id, { unlocked, inked: opening ? reveal.time / DRAW_TIME : Number(open.has(id)), done: done.has(id), next: id === next && !opening,
-      shake: shake?.id === id ? shake.time : undefined, leaving: id === at ? leaving?.time : undefined }];
+      shake: shake?.id === id ? shake.time : undefined }];
   }));
-  drawWorld(ctx, zone, { view, clock, still: reducedMotion.matches, states, blob, leaving: leaving?.time });
+  drawWorld(ctx, zone, { view, clock, still: reducedMotion.matches, states, blob });
   for (const stop of stops) {
     const link = links.get(stop.id), size = Math.max(44, cell * 1.5);
     link.hidden = stop.zone !== zone;
@@ -267,7 +264,7 @@ reducedMotion.addEventListener('change', begin);
 followProgress(() => {
   const latest = readProgress();
   // The player's place only follows along while they haven't gone anywhere here.
-  if (whose !== lastPlayer() || !touched && !leaving && latest.at !== progress.at) begin();
+  if (whose !== lastPlayer() || !touched && latest.at !== progress.at) begin();
   else { use(latest); refresh(); }
 });
 // The browser may bring this page back as it was left, before a level was finished.

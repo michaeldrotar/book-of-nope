@@ -1,5 +1,5 @@
 export const VERSION = 1;
-export const RULES = 1;
+export const RULES = 2;
 export const MAX_DIMENSION = 64;
 export const MAX_LAYERS = 32;
 export const MAX_PAGE_NAME = 100;
@@ -81,8 +81,9 @@ export function addLayer(level, name = 'New layer') {
   return layer;
 }
 
-// Each brush stroke shares a stable group ID; individual tile IDs remain targetable.
-export function paintObject(level, layerId, type, x, y, group = nextId(level)) {
+// Each brush stroke shares a stable group ID; individual tile IDs remain targetable. A block has a `color` of 1 in the second of its
+// theme's two colors, and none in the first.
+export function paintObject(level, layerId, type, x, y, group = nextId(level), color = 0) {
   const layer = layerById(level, layerId);
   if (!layer || !validPlacement(level, x, y, type) || occupied(layer, x, y)) return null;
   if (isUnique(type)) {
@@ -97,8 +98,23 @@ export function paintObject(level, layerId, type, x, y, group = nextId(level)) {
     }
   }
   const object = { id: Math.max(nextId(level), group), type, x, y, group };
+  setColor(object, color);
   layer.objects.push(object);
   return object;
+}
+function setColor(object, color) {
+  if (color && object.type === TYPES.BLOCK) object.color = 1; else delete object.color;
+}
+// Paints over a block with the other color. It joins the stroke, and stays connected to its triggers.
+export function repaintBlock(level, block, group, color) {
+  setColor(block, color); block.group = group;
+  pruneReferences(level);
+}
+// Turns the selected blocks to the other color, all to the same one.
+export function switchColor(level, selection) {
+  const blocks = selectedObjects(level, selection).filter(o => o.type === TYPES.BLOCK), color = blocks.every(o => o.color) ? 0 : 1;
+  for (const block of blocks) setColor(block, color);
+  return blocks.length > 0;
 }
 
 export function paintTrigger(level, layerId, x, y, id = nextId(level)) {
@@ -273,7 +289,7 @@ export function moveDestinations(level, trigger, selection, dx, dy) {
 
 export function triggerConflicts(level) {
   const assigned = new Map(), conflicts = [];
-  const signature = (trigger, target) => `${target.x},${target.y},${targetSpeed(trigger, target)}`;
+  const signature = (trigger, target) => `${target.x},${target.y},${targetSpeed(trigger, target)},${!!target.lift}`;
   for (const trigger of triggers(level)) for (const cell of trigger.cells) for (const target of trigger.targets) {
     const key = `${cellKey(cell.x, cell.y)}:${target.id}`;
     const earlier = assigned.get(key), next = signature(trigger, target);

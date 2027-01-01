@@ -22,6 +22,7 @@ canvas{display:block;width:100%;height:auto;touch-action:none;user-select:none}
 .map-maker a{color:inherit;text-decoration:none}.map-maker a:hover{color:var(--blue);text-decoration:underline}
 .beaten{color:var(--muted);font:700 21px/1.2 var(--hand);white-space:nowrap}.beaten:empty{display:none}
 .beaten.done{color:var(--green);font-weight:600}.beaten.done::before{content:"✓ "}
+.topline .older{min-height:32px;padding:0 11px 2px;font-size:20px;white-space:nowrap;color:var(--blue);rotate:-1.2deg}
 .topline-actions{display:flex;align-items:center;gap:8px}
 .save{color:var(--muted)}.save[data-status=unsaved]{color:var(--ink)}
 .save:disabled{opacity:1}
@@ -66,6 +67,9 @@ kbd{color:#8d8792;font:500 11px var(--mono)}
 .action-bar>div{display:flex}
 .action-bar button{min-height:34px;padding:0 10px;font-size:13px}
 .action-bar .tool{gap:5px}.action-bar .tool span{min-width:0;font-size:14px}.action-bar .tool b{font-weight:inherit}
+.action-bar .two-colors{position:relative;width:20px;height:18px}
+.two-colors::before,.two-colors::after{content:"";position:absolute;width:12px;height:12px;border-radius:2px;box-shadow:0 0 0 1px #0003;background:var(--off)}
+.two-colors::before{right:0;bottom:0}.two-colors::after{left:0;top:0;background:var(--on)}
 .action-bar .layer-view{align-items:center;gap:8px;margin-left:auto}
 .tiny{color:var(--muted);font-size:12px;font-weight:600}
 .view-buttons{display:flex;padding:3px;border-radius:var(--radius);background:#dfd4c0}
@@ -103,6 +107,17 @@ kbd{color:#8d8792;font:500 11px var(--mono)}
 .editor-tabs [aria-selected=true]{color:var(--ink)}
 .editor-tabs [aria-selected=true]::after{content:"";position:absolute;inset:auto 12px -1px;height:2px;border-radius:2px;background:var(--red)}
 #map-section .field+.field{margin-top:14px}
+/* A chip is a small page in the theme's colors: blocks in both, on its paper. */
+.choices{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:6px;margin:0;padding:0;border:0}
+.choices legend{display:flex;align-items:center;justify-content:space-between;width:100%;padding:0}
+#listen{display:flex;gap:5px;min-height:24px;padding:0 6px;font-size:12px}
+#listen::before{content:"";width:9px;height:10px;background:currentColor;clip-path:polygon(0 0,100% 50%,0 100%)}
+#listen[data-on]::before{height:9px;clip-path:none}
+.themes[hidden]{display:none}
+.choices>button{display:grid;justify-content:stretch;gap:3px;min-height:0;padding:3px 3px 4px;font-size:11px;font-weight:600}
+.choices svg{width:100%;height:26px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.themes i{height:26px;border-radius:3px;background:linear-gradient(90deg,var(--danger) 0 14%,transparent 0) 78% 48%/100% 24% no-repeat,linear-gradient(90deg,var(--block) 62%,var(--other) 0) bottom/100% 40% no-repeat,var(--paper)}
+.choices>[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:-1px}
 .map-actions{display:grid;gap:6px;margin-top:18px}
 .map-actions :is(button,.button){justify-content:flex-start;font-size:13px}
 .layer-controls{display:flex;gap:4px;margin-bottom:8px}
@@ -152,7 +167,7 @@ body.viewing .tools .hint{margin-top:10px}body.viewing .cue-presets [aria-presse
 
 /* The cue sheet lists every trigger with the items it moves. */
 .cue-sheet{padding:0}
-.cue-columns,.cue-row{display:grid;grid-template-columns:minmax(110px,190px) 148px 288px minmax(0,1fr) 32px;gap:14px;align-items:center;padding-inline:14px}
+.cue-columns,.cue-row{display:grid;grid-template-columns:minmax(110px,170px) 104px 148px 288px minmax(0,1fr) 32px;gap:14px;align-items:center;padding-inline:14px}
 .cue-columns{min-height:36px;border-bottom:1px solid var(--line);color:var(--muted);font-size:12px;font-weight:600}
 .cue-columns h2{margin:0;color:var(--ink);font:700 24px/1 var(--hand)}
 .cue-axis{position:relative;height:16px;font-variant-numeric:tabular-nums}
@@ -183,10 +198,11 @@ body.viewing .tools .hint{margin-top:10px}body.viewing .cue-presets [aria-presse
 .cue-presets button+button{border-left:1px solid var(--line)}
 .cue-presets button[aria-pressed=true]{background:var(--blue);color:#fff;box-shadow:none}
 .cue-presets button:focus-visible{outline-offset:-3px}
+.cue-way{display:grid;grid-template-columns:1fr 1fr}.cue-columns .cue-way{display:block}
 .cue-presets .default:not([aria-pressed=true]){text-decoration:underline 2px #a9bdd2;text-underline-offset:4px}
 .lane{position:relative;height:32px;touch-action:none;cursor:ew-resize;background:linear-gradient(90deg,#d5c9b4 1px,transparent 1px) 0 0/25% 100%,#eee5d2;border-radius:3px;user-select:none}
 .lane.empty{cursor:default;background:none}
-.lane-empty{line-height:32px;font-size:12px;color:var(--muted)}
+.lane-empty{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:32px;font-size:12px;color:var(--muted)}
 .tick{position:absolute;top:0;width:1px;height:6px;background:#a59fa6}
 .bar{position:absolute;inset:7px auto 7px 0;min-width:5px;background:#8dabca;border-radius:2px}
 .cue-row.chosen .bar,.lane:hover .bar,.lane:active .bar{background:var(--blue)}
@@ -196,17 +212,18 @@ body.viewing .tools .hint{margin-top:10px}body.viewing .cue-presets [aria-presse
 .lane.playing::after{content:"";position:absolute;top:-3px;bottom:-3px;left:var(--head);width:2px;background:var(--red)}
 .cue .remove{color:var(--red);font-size:19px;line-height:1;width:32px;min-height:32px;padding:0}
 .cue-empty{padding:18px 14px;margin:0;color:var(--muted);font-size:13px}
-@media(max-width:1120px){.cue-columns,.cue-row{grid-template-columns:104px 116px 246px minmax(0,1fr) 32px;gap:8px;padding-inline:10px}}
+@media(max-width:1120px){.cue-columns,.cue-row{grid-template-columns:92px 92px 112px 240px minmax(0,1fr) 32px;gap:8px;padding-inline:10px}.cue-axis span:nth-child(even){display:none}}
 /* Each timeline gets a line of its own once there is no room beside the speeds. */
 @media(max-width:960px){
   .cue-columns>:not(h2){display:none}
-  .cue-row{grid-template-columns:minmax(0,1fr) 116px 246px 32px;padding-block:4px}
-  .lane{grid-column:1/-1}.cue .remove{grid-area:1/4}
+  .cue-row{grid-template-columns:minmax(0,1fr) 92px 116px 246px 32px;padding-block:4px}
+  .lane{grid-column:1/-1}.cue .remove{grid-area:1/5}.cue-columns .cue-way{display:none}
 }
 @media(max-width:800px){
   .cue header{flex-wrap:wrap}.cue header button{min-height:44px}.cue .add{width:100%;font-size:16px}
   .cue-row{grid-template-columns:minmax(0,1fr) 130px 44px;gap:8px;padding-block:6px}
   .cue-speed,.lane{grid-column:1/-1}.cue .remove{grid-area:1/3;width:44px;min-height:44px}
+  .cue-way{grid-column:1/-1;order:1}.cue-speed{order:2}.lane{order:3}
   .cue-presets button,.cue input[type=number]{min-height:44px}.cue input[type=number]{font-size:16px}
 }
 

@@ -1,6 +1,6 @@
 # Book of Nope
 
-A hand-drawn, notebook-themed trick platformer and level editor.
+A trick platformer and level editor made of construction paper.
 
 ## Run locally
 
@@ -22,7 +22,9 @@ npm run dev -- --port 4173
 | `/editor/<key>-<title>` | A published level in the editor. Read-only unless you own it or have editing access. |
 | [`/replays`](http://127.0.0.1:4173/replays) | Everyone’s public replays, and your own, starred and shared ones. `/replays/<id>` plays one that is kept online, and `/replays#<data>` plays the one that the link carries. |
 | [`/privacy`](http://127.0.0.1:4173/privacy) | What gets counted, who keeps it and how to turn it off. |
+| [`/whats-new`](http://127.0.0.1:4173/whats-new) | The updates of the game. Each has a page of its own at `/whats-new/<date>-<name>`. |
 | [`/admin`](http://127.0.0.1:4173/admin) | [The main game, players, limits and blocking](#run-the-site), for the site’s owner only. |
+| [`/admin/reference`](http://127.0.0.1:4173/admin/reference) | Everything the game is made of: how he moves, what every thing looks like in every theme, and the sounds. For the site’s owner only. |
 | [`/editor?example=1`](http://127.0.0.1:4173/editor?example=1) | The editor with **Mind the margin**, a level that uses every kind of tile, alongside your own levels. |
 
 [src/routes.js](src/routes.js) lists what each address opens and the links at the top of every page. The build puts the same header and footer in every page. The links move behind a **Menu** button when the window is narrower than 760 pixels or shorter than 500. [home.html](home.html) is the homepage, [play.html](play.html) is the main game’s map, [levels.html](levels.html) is the gallery, [lists.html](lists.html) shows everyone’s lists, [list.html](list.html) is one list, [player.html](player.html) is a player’s page, [me.html](me.html) is your own, [privacy.html](privacy.html) is the privacy page, [admin.html](admin.html) is for the site’s owner, and [index.html](index.html) is the game and the editor. The build writes an HTML file and a sitemap entry for each one, and [vercel.json](vercel.json) serves those files without the `.html`. `/?play=1`, `/?example=1` and `#replay=…` links open the matching address.
@@ -115,6 +117,14 @@ An account holds up to 200 levels, 50 lists, 200 replays and 20 MB in all. It ca
 
 For account deletion, subscribe to [Clerk’s signed webhooks](https://clerk.com/docs/guides/development/webhooks/syncing) for `user.deleted` at the deployment’s Convex HTTP actions URL with the path `/clerk-events`. Set `CLERK_WEBHOOK_SIGNING_SECRET` in that deployment. When an account is deleted, its private levels, earlier versions, lists, replays, times and progress go with it. Remaining owners keep control of shared levels, editors and players keep levels that were shared with them, and public levels stay playable without their maker’s unpublished changes. Levels with no owners appear under **Abandoned levels** in [Admin](http://127.0.0.1:4173/admin), where private ones are identified only by level ID.
 
+### Say what’s new
+
+[src/updates.js](src/updates.js) holds the updates, newest first. Each day that something is published has one, with everything from that day in it, and a published one doesn’t change. Its `date` is the day it goes out, in UTC, and its address starts with it. The game plays the pictures itself, from the scenes in [src/moments.js](src/moments.js).
+
+### Look closer at a level
+
+Admins have a magnifier above any level that is played or replayed. It shows the triggers and the hit shapes, and tries the level in other themes. `?show=triggers,shapes` turns them on from a link. Every open tab shows the same.
+
 ### Recover one level from a backup
 
 Download a [Convex backup ZIP](https://docs.convex.dev/database/backup-restore). With Node and `unzip` installed, run [the recovery script](scripts/recover-map.js) from the project root. Use the level ID or the public level link, and choose `draft` or `published`.
@@ -166,7 +176,7 @@ To watch the events without sending them, run `VITE_SHOW_EVENTS=1 npm run dev`. 
 
 Travel the page with the left and right arrow keys or **A** and **D** and press **Enter** or **Space** to go through a door. **Home** and **End** go to the first and last open doors. With a controller, use the d-pad or stick and the button that chooses (**A** on Xbox and Nintendo, **Cross** on PlayStation), and the shoulder buttons for the first and last doors. On a touch screen, tap a door to run there and go in, and drag to look around. With reduced motion turned on, the blob moves between doors without the run.
 
-Finishing a level opens the way to the next one. Red ticks mark finished levels, and a red circle marks where to carry on. After the ending, choose **Carry on** or press **Enter**. To leave a level at any time, press **Esc**, or **Start** on a controller, and choose **Leave level**. The top button on a controller retries it (**Y** on Xbox, **X** on Nintendo, **Triangle** on PlayStation). The browser remembers which levels are finished.
+Finishing a level opens the way to the next one. Gold stars mark finished levels, and a sunburst marks where to carry on. After the ending, choose **Carry on** or press **Enter**. To leave a level at any time, press **Esc**, or **Start** on a controller, and choose **Leave level**. The top button on a controller retries it (**Y** on Xbox, **X** on Nintendo, **Triangle** on PlayStation). The browser remembers which levels are finished.
 
 ### Change the main game
 
@@ -202,12 +212,13 @@ Levels and replays that were shared as codes still open. Choose **Have an old co
 1. Choose **New level** on [your page](http://127.0.0.1:4173/me), or under **Level** in the editor. It starts with **Layer 1**. **Your levels** at the top left goes back to all of them. **Duplicate** and **Delete level** are under **Level** too, and in the **⋯** menu of each level on your page. A duplicate is a separate, unpublished level, and it counts as beaten if the original does. A guest can't undo a deletion, and an account keeps the level in **Trash** for 30 days.
 2. Draw a floor, then place the **Ink blob** and **Door**. Use an additional layer for anything that should overlap terrain.
 3. Draw a **Trigger**. Use the **Trigger tool (T)** and click a trigger, or double-click a trigger in **Layers** or on the canvas with **Select**. The active trigger is outlined in red, and selections are blue. A faded red outline previews new connections when you hover over an item or group. Drag it to set its destination. You can paint movable tiles in the shaded margin and drag their destinations onto the level.
-4. Use the **Cue sheet** under the level to set offsets and speed or to add and remove targets. It lists every trigger from left to right with the items it moves. **Add connection** opens a list of items to add. Type to filter it by name, then click an item or press **Enter** to add the highlighted one, which is also highlighted in red on the level. The list stays open for adding more until you press **Esc** or click elsewhere. With the Trigger tool, pick an item and use the arrow keys to nudge its destination. Set **Repeatable** to run the trigger on reentry. Click another trigger to switch. Click empty space or press **Esc** to return to **Select (V)**. Use **Play test** to try the level.
+4. Use the **Cue sheet** under the level to choose how things move, set offsets and speed, or add and remove targets. It lists every trigger from left to right with the items it moves. **Add connection** opens a list of items to add. Type to filter it by name, then click an item or press **Enter** to add the highlighted one, which is also highlighted in red on the level. The list stays open for adding more until you press **Esc** or click elsewhere. With the Trigger tool, pick an item and use the arrow keys to nudge its destination. Set **Repeatable** to run the trigger on reentry. Click another trigger to switch. Click empty space or press **Esc** to return to **Select (V)**. Use **Play test** to try the level.
+   - **Slide** moves a thing flat along the page, so it pushes, carries and hurts on its way. **Lift** tears it loose, carries it over everything and puts it down, and it touches nothing until it lands. A block that lands on him pushes him aside if it catches less than a third of him.
    - **Speed** has common presets of **3**, **6**, **12** (the default), **25**, **50** and **100** cells per second. Type any whole number from 1 to 100 for a custom speed, or drag the end of a bar. The bars share one ruler, so their lengths compare how long each move takes.
    - **Preview** plays everything a trigger moves. Click anywhere or press a key to stop it and keep editing.
 5. Return to editing or choose **Share** to publish the level or save it as a compressed `.moe` file.
 
-The title is in the bar above the level. **Level** holds an optional **Note**, a hint or taunt written across the top under the title, and the **Music** that plays with it.
+The title is in the bar above the level. **Level** holds an optional **Note**, a hint or taunt written across the top under the title, the **Theme** it’s made in, and the **Music** that plays with it. **Listen** plays a song while you choose. A theme has two colors for blocks. **Color** switches between them, for the brush or for the selected blocks. [src/themes.js](src/themes.js) holds the themes.
 
 ### Select and organize
 
@@ -224,7 +235,7 @@ The **View** controls change how layers are drawn. **Stack** shows the usual ord
 
 Use A/D or left/right to move, Space/W/up to jump, R to retry, and M to mute. In a level you’re playing, in a play test and on the map, Escape opens **Settings**, which holds the game until Escape closes it. **Leave level** in that menu goes back to the map, the list or all levels, and **Leave play test** goes back to editing. After a win, Escape goes straight there. On a controller, **Start** does the same as Escape, the d-pad or stick moves through **Settings**, **A** chooses and **B** closes it, or **Cross** and **Circle** on PlayStation. Nintendo has **A** on the right and **B** at the bottom, the other way round from Xbox. In a level, the button in the same place does the same on every controller. Touch and gamepad movement and jumping are also supported. Phones and tablets show a round moving pad at the bottom left and a round **Jump** button at the bottom right, and so does any other touch screen once you touch it. Put a thumb down anywhere on the left half of the level and the pad centers under it, then slide left or right to move. Both controls are see-through, so the level shows wherever they cover it, and they darken while in use. Pressing a movement key or a controller button hides them. On a phone, tablet or narrow window the play screen fits the display upright or sideways. Held sideways, a phone puts the header and the bar under it in one row.
 
-The ink blob shuffles along the ground and squashes and stretches as it jumps and lands, and tiles wake up while a trigger moves them. With reduced motion turned on, everything holds a still pose. A death leaves a brief ink spill, shaped differently each time, on the discarded sheet, then the next attempt starts on clean paper. Finishing the page stamps it and replays the attempts as translucent ghosts with moving traps and handwritten reactions. All ghosts appear at the start. The winning ghost moves first and finishes last, with the other ghosts starting up to 10 milliseconds apart. The replay skips still moments within each run. Multiple attempts are stapled together. Select **Replay** to watch the ending, **Try again** to restart the level, or **Skip** during the replay to see the finished page.
+The ink blob leaves ink on whatever it bumps into, more the harder it hits, and finds something to do when it’s left alone. With reduced motion turned on, everything holds a still pose. After a death the page plays on for 1.4 seconds while the ink settles, or until you press a control, and the next attempt starts on clean paper. [src/splatter.js](src/splatter.js) works out where the ink goes and [src/paper-ink.js](src/paper-ink.js) draws it. Finishing the page stamps it and replays the attempts as translucent ghosts with moving traps and handwritten reactions. All ghosts appear at the start. The winning ghost moves first and finishes last, with the other ghosts starting up to 10 milliseconds apart. The replay skips still moments within each run. Multiple attempts are stapled together. Select **Replay** to watch the ending, **Try again** to restart the level, or **Skip** during the replay to see the finished page.
 
 ### Frame rate
 
@@ -256,11 +267,13 @@ A shared replay stores the level and the keys pressed in each attempt, and the g
 
 ### Movement reference
 
-A regular jump has a fixed arc. On flat ground it rises **1.14 cells** and travels **2.98 cells** at full run speed. The engine offers about **0.11 s** of coyote time and jump buffering. One-way platforms catch the player on descent and allow passage from below. Springs have solid bodies and bounce the player from the face they point toward. An upright spring launches the player **3.8 cells** above that face.
+Each level carries the number of the rules it was made with, and [src/engine.js](src/engine.js) keeps them all, so a level plays the same for good. One with older rules says so, and its owner can update it from the badge in the editor. An updated level has to be beaten again and starts a new leaderboard. These are the current rules.
+
+A regular jump has a fixed arc. On flat ground it rises **1.19 cells** and travels **3.04 cells** at full run speed. The engine offers about **0.11 s** of coyote time and jump buffering. One-way platforms catch the player on descent and allow passage from below. Springs have solid bodies and bounce the player from the face they point toward. An upright spring launches the player **3.8 cells** above that face.
 
 A **Small Spike** is half the height and width of a standard spike. A **Spike Line** packs three short teeth into one cell. A spike's flat base is solid. Point it downward to make the base walkable. The point and sloped sides are deadly. A **Buzzsaw** occupies one cell and is lethal around the entire blade.
 
-The player's collision box is **0.72 × 0.76 cells**. Touch a coin to collect it. Collecting every coin unlocks the door, and each retry restores the coins. An unlocked door completes the page once it stops moving and at least 90% of the player's collision box is inside its cell. Triggers fire as soon as the box overlaps a marked cell.
+The player's collision box is **0.72 × 0.76 cells** for blocks, coins and the door. Saws, spikes and triggers feel a circle **0.36 cells** in radius that stands at the bottom of it. Saws are drawn and felt at **90%** of a cell and standard spikes at **85%**. Touch a coin to collect it. Collecting every coin unlocks the door, and each retry restores the coins. An unlocked door completes the page once it stops moving and at least 90% of the player's collision box is inside its cell. Triggers fire as soon as the circle touches a marked cell.
 
 ## Level format and architecture
 

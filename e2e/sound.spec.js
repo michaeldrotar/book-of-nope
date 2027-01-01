@@ -43,18 +43,46 @@ test('a map plays the song its maker picked', async ({ page }) => {
   });
   const loops = () => page.evaluate(() => window.loops);
   await page.goto('/editor');
-  const music = page.getByRole('combobox', { name: 'Level music' }), play = page.getByRole('button', { name: /Play test/ });
+  const song = name => page.getByRole('group', { name: 'Level music' }).getByRole('button', { name }), play = page.getByRole('button', { name: /Play test/ });
   await page.getByRole('tab', { name: 'Level' }).click();
-  await expect(music.locator('option:checked')).toHaveText('Tiptoe');
+  await expect(song('Tiptoe')).toHaveAttribute('aria-pressed', 'true');
   await play.click();
   await expect.poll(loops).toEqual([53]);
   await page.getByRole('button', { name: /Edit/ }).first().click();
-  await music.selectOption('Wind-up waltz');
+  await song('Wind-up waltz').click();
   await page.reload();
   await page.getByRole('tab', { name: 'Level' }).click();
-  await expect(music.locator('option:checked')).toHaveText('Wind-up waltz');
+  await expect(song('Wind-up waltz')).toHaveAttribute('aria-pressed', 'true');
   await play.click();
   await expect.poll(loops).toEqual([46]);
+});
+
+test('the editor plays the picked song on request, even while the game is muted', async ({ page }) => {
+  // Notes each song as it starts and stops, going by its length.
+  await page.addInitScript(() => {
+    window.heard = [];
+    for (const what of ['start', 'stop']) {
+      const { [what]: original } = AudioBufferSourceNode.prototype;
+      AudioBufferSourceNode.prototype[what] = function (...args) {
+        if (this.context instanceof AudioContext && this.buffer.duration > 20) window.heard.push(`${what} ${Math.round(this.buffer.duration)}`);
+        return original.apply(this, args);
+      };
+    }
+  });
+  const heard = () => page.evaluate(() => window.heard), song = name => page.getByRole('group', { name: 'Level music' }).getByRole('button', { name });
+  await page.goto('/editor');
+  await page.keyboard.press('m');
+  await page.getByRole('tab', { name: 'Level' }).click();
+  await song('Rainy desk').click();
+  await page.getByRole('button', { name: 'Listen' }).click();
+  await expect.poll(heard).toEqual([expect.stringMatching('start')]);
+  await song('Wind-up waltz').click();
+  await expect.poll(heard).toEqual([expect.stringMatching('start'), expect.stringMatching('stop'), 'start 46']);
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await expect.poll(async () => (await heard()).at(-1)).toBe('stop 46');
+  await song('Tiptoe').click();
+  await expect(song('Tiptoe')).toHaveAttribute('aria-pressed', 'true');
+  expect(await heard()).toHaveLength(4);
 });
 
 test('sound plays during a play test and stops with it', async ({ page }) => {

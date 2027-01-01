@@ -9,6 +9,8 @@ export { lastPlayer };
 
 // Every Stay Put Games site signs in through this script. The strip at the top of a page uses it too, so Clerk loads once.
 const loadStudio = () => import(/* @vite-ignore */ 'https://www.stayputgames.com/account/session.js');
+// Admins, and anyone on a local server, get extra tools. It never asks anyone to sign in.
+export const isAdmin = async () => /^(localhost|127\.0\.0\.1)$/.test(location.hostname) || !!lastPlayer() && (await import(/* @vite-ignore */ 'https://www.stayputgames.com/admin/is-admin.js')).isAdmin();
 export const openSession = async () => (await loadStudio()).openSession();
 
 // Asks and changes things as the signed-in player, with one file's worth of the database's `functions`. `user` is the player's ID. Gives null when
