@@ -152,7 +152,7 @@ export function convoys(list, moodOf) {
   const groups = new Map();
   for (const o of list) {
     const home = o.home ?? { x: Math.floor(o.x), y: Math.floor(o.y) }, off = { x: o.x - home.x, y: o.y - home.y };
-    const key = `${off.x.toFixed(3)},${off.y.toFixed(3)},${moodOf(o).wake > 0}`;
+    const key = `${Math.round(off.x * 1000)},${Math.round(off.y * 1000)},${moodOf(o).wake > 0}`;
     if (!groups.has(key)) groups.set(key, { off, first: o, cells: [] });
     groups.get(key).cells.push({ ...home, id: o.id });
   }
