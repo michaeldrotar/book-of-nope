@@ -143,8 +143,6 @@ export function drawHeading(page, { unit, left, available, rows }) {
 
 // ---------- blocks ----------
 const SPILL = .3;
-// What some points of paper become when it is bent like its picture is.
-const bentBy = (loops, x, y, { wide = 1, tall = 1, skew = 0 }) => loops.map(loop => loop.map(([a, b]) => [x + a * wide + b * skew * tall, y + b * tall]));
 const boundsOf = (points, more = 0) => { const xs = points.map(([x]) => x), ys = points.map(([, y]) => y); return [Math.min(...xs) - more, Math.min(...ys) - more, Math.max(...xs) + more, Math.max(...ys) + more]; };
 const meet = ([a, b, c, d], [e, f, g, h]) => a < g && e < c && b < h && f < d;
 // All blocks that lie flat cast one shadow, on the page behind every one of them. So a block that slides in among others takes its shadow
@@ -197,27 +195,24 @@ function drawResting(page, parts, sheets) {
     ctx.save(); ctx.setTransform(1, 0, 0, 1, Math.round(page.x), Math.round(page.y)); ctx.clip(path); put(page, made, 0, 0); ctx.restore();
   }
 }
-// Paper that slides stays flat. It only shivers a little as it starts and stops.
-const FAINT = .004, calm = ({ x, y } = STILL) => Math.abs(x) + Math.abs(y) < FAINT;
-const shiver = (sway = STILL, much = .1) => calm(sway) ? {} : { skew: -sway.x * much, wide: 1 + sway.y * much, tall: 1 - sway.y * much };
-// The blocks that move together are one sheet. `cut` is how it is cut around its foot, and `loops` is where that is on the page.
+// The blocks that move together are one sheet. It stays flat and square, so it is always drawn right where it can be touched. `cut` is how it is cut around its foot, and `loops` is where that is on the page.
 function movingSheets(page, blocks) {
   return ['block', 'other'].flatMap(color => [...convoys(blocks.filter(block => colorOf(block) === color), o => moodIn(page, o))]).map(({ off, first, cells }) => {
     const unique = [...new Map(cells.map(c => [nameOf(c), c])).values()], [left, , right, bottom] = boundsOf(cells.flatMap(({ x, y }) => [[x, y], [x + 1, y + 1]])), x = (left + right) / 2;
-    const cut = outlines(unique).map(loop => facets(loop, page.cuts)).map(loop => loop.map(([px, py]) => [px - x, py - bottom])), lean = shiver(moodIn(page, first).sway);
-    return { color: colorOf(first), cells, still: !lean.wide && atRest(first) && !first.motion, hidden: page.out?.get(first), name: unique.map(nameOf).join(' '), x, bottom, off, cut, lean, loops: bentBy(cut, x + off.x, bottom + off.y, lean) };
+    const cut = outlines(unique).map(loop => facets(loop, page.cuts)).map(loop => loop.map(([px, py]) => [px - x, py - bottom]));
+    return { color: colorOf(first), cells, still: atRest(first) && !first.motion, hidden: page.out?.get(first), name: unique.map(nameOf).join(' '), x, bottom, off, cut, loops: cut.map(loop => loop.map(([px, py]) => [px + x + off.x, py + bottom + off.y])) };
   });
 }
 function drawMoving(page, blocks) {
   const { ctx, cell } = page;
-  for (const { color, cells, hidden, name, x, bottom, off, cut, lean, loops } of movingSheets(page, blocks)) {
+  for (const { color, cells, hidden, name, x, bottom, off, cut, loops } of movingSheets(page, blocks)) {
     const under = page.cast ? page.sheets.filter(other => other.color !== color).flatMap(sheet => cutFrom(page, sheet)).filter(loop => meet(boundsOf(loop), boundsOf(loops.flat(), SHADED))) : [];
     if (under.length) { ctx.save(); ctx.setTransform(1, 0, 0, 1, Math.round(page.x), Math.round(page.y)); ctx.clip(pathOf(under, cell)); shade(ctx, cell, loops); ctx.restore(); }
     const [left, top, right, foot] = boundsOf(cut.flat(), SPILL);
-    const draw = () => put(page, picture(page, `moving:${page.cuts?.key}:${color}:${name}`, { x: left, y: top, w: right - left, h: foot - top }, (ctx, cell) => sheet(ctx, cell, cut, page.theme[color])), x + off.x, bottom + off.y, lean);
+    const draw = () => put(page, picture(page, `moving:${page.cuts?.key}:${color}:${name}`, { x: left, y: top, w: right - left, h: foot - top }, (ctx, cell) => sheet(ctx, cell, cut, page.theme[color])), x + off.x, bottom + off.y);
     if (page.cast) shadowless(draw); else draw();
     if (cells.some(({ id }) => inkOn(page, id))) {
-      ctx.save(); bendTo(page, x + off.x, bottom + off.y, lean); ctx.clip(pathOf(cut, cell));
+      ctx.save(); bendTo(page, x + off.x, bottom + off.y); ctx.clip(pathOf(cut, cell));
       wearBoxes(page, cells, x, bottom, { key: name, cut: () => cut.map(loop => loop.map(([px, py]) => [px + x, py + bottom])) }); ctx.restore();
     }
     // A block on top of it casts a shadow on it, which is gone by the time it is all the way out.
@@ -241,19 +236,17 @@ function drawLedges(page, ledges) {
       const plank = cells.slice(i, i += n), ids = plank.map(c => c.id), at = { x: plank[0].x + off.x, y: plank[0].y + off.y };
       const bend = stage ? flexed(sinceLanding(stage, ids)) * Math.min(1, .4 + n / 5) * .2 : 0, sag = u => bend * Math.sin(clamp(u / n) * Math.PI);
       if (stage && ids.includes(stage.perch)) { const { player } = game; ride = sag(player.x + player.w / 2 - at.x); }
-      // A plank only shivers when all of it moved.
-      const flat = Math.abs(bend) < FAINT, sways = ids.map(id => moodIn(page, ledges.find(o => o.id === id)).sway), lean = flat && sways.every(sway => sway && !calm(sway)) ? shiver(sways[0]) : {};
-      planks.push({ n, plank, ids, at, sag, flat, lean, cut: plankCut(n, plank[0]) });
+      planks.push({ n, plank, ids, at, sag, flat: Math.abs(bend) < .004, cut: plankCut(n, plank[0]) });
     }
   }
   // Once a plank has moved, all their shadows come first, so none falls on another plank.
-  for (const pass of casting && ledges.some(o => nameOf(o) !== nameOf(o.home ?? o)) ? ['shadow', 'paper'] : ['both']) for (const { n, plank, ids, at, sag, flat, lean, cut } of planks) {
+  for (const pass of casting && ledges.some(o => nameOf(o) !== nameOf(o.home ?? o)) ? ['shadow', 'paper'] : ['both']) for (const { n, plank, ids, at, sag, flat, cut } of planks) {
     const paper = (ctx, cell, loop) => pass === 'shadow' ? shade(ctx, cell, [loop]) : sheet(ctx, cell, [loop], theme.helper, { shadow: pass === 'both' });
-    if (flat) put(page, picture(page, `ledge:${pass}:${n}:${nameOf(plank[0])}`, { x: -SPILL, y: -SPILL, w: n + 2 * SPILL, h: LEDGE + 2 * SPILL }, (ctx, cell) => paper(ctx, cell, cut)), at.x, at.y, lean);
+    if (flat) put(page, picture(page, `ledge:${pass}:${n}:${nameOf(plank[0])}`, { x: -SPILL, y: -SPILL, w: n + 2 * SPILL, h: LEDGE + 2 * SPILL }, (ctx, cell) => paper(ctx, cell, cut)), at.x, at.y);
     else { ctx.setTransform(1, 0, 0, 1, page.x + at.x * cell, page.y + at.y * cell); paper(ctx, cell, cut.map(([x, y]) => [x, y + sag(x)])); }
     if (pass === 'shadow' || !ids.some(id => inkOn(page, id))) continue;
     ctx.save();
-    bendTo(page, at.x, at.y, lean); ctx.clip(pathOf([cut.map(([x, y]) => [x, y + sag(x)])], cell));
+    bendTo(page, at.x, at.y); ctx.clip(pathOf([cut.map(([x, y]) => [x, y + sag(x)])], cell));
     if (flat) wearBoxes(page, plank, plank[0].x, plank[0].y);
     else for (const [u, c] of plank.entries()) { ctx.setTransform(1, sag(u + 1) - sag(u), 0, 1, page.x + (at.x + u) * cell, page.y + (at.y + sag(u)) * cell); wearBoxes(page, [c], c.x, c.y); }
     ctx.restore();
@@ -263,15 +256,15 @@ function drawLedges(page, ledges) {
 
 // ---------- things ----------
 const HALF = { x: -.8, y: -.8, w: 1.6, h: 1.6 };
-function drawSpike(page, type, x, y, sway, id, home = { x, y }) {
+function drawSpike(page, type, x, y, id, home = { x, y }) {
   const turn = rotation(type), seed = spikeSeed(home), size = page.danger(type);
   put(page, picture(page, `spike:${type}:${seed}:${size}`, HALF, (ctx, cell) => {
     // A spike's shadow doesn't fall on what it grows out of.
     const [left, top, right, bottom] = [turn === 1 ? -.52 : -.8, turn === 2 ? -.52 : -.8, turn === 3 ? .52 : .8, turn === 0 ? .52 : .8].map(v => v * cell);
     ctx.beginPath(); ctx.rect(left, top, right - left, bottom - top); ctx.clip();
     for (const triangle of SHAPES.spikes(type, seed, size)) sheet(ctx, cell, [triangle], page.theme.danger);
-  }), x + .5, y + .5, shiver(sway));
-  wear(page, id, x + .5, y + .5, shiver(sway));
+  }), x + .5, y + .5);
+  wear(page, id, x + .5, y + .5);
 }
 // Its whole face turns toward what it looks at, and its eyes go a little further.
 const TURNS = .062, GLANCES = .1;
@@ -296,14 +289,14 @@ const coinPicture = page => picture(page, 'coin', HALF, (ctx, cell) => {
   // A star that shows up on pale coins as well.
   const pale = parseInt(page.theme.coin.slice(5), 16) > 0xd0; ctx.globalAlpha = pale ? .45 : .8; sheet(ctx, cell, [star(.17)], pale ? page.theme.block : '#ffffff', { shadow: false, lit: false });
 });
-function drawSpring(page, type, x, y, { ext = 0, wag = 0 }, sway, id) {
+function drawSpring(page, type, x, y, { ext = 0, wag = 0 }, id) {
   const { ctx, cell, theme } = page, turn = rotation(type) * Math.PI / 2, top = .15 - ext, plate = picture(page, 'plate', { x: -.8, y: -.3, w: 1.6, h: .7 }, (ctx, cell) => sheet(ctx, cell, [SHAPES.plate], theme.helper));
   const c = Math.cos(turn), s = Math.sin(turn), wire = theme.dark ? '#e6e0f5' : '#4b4350';
   ctx.setTransform(cell * c, cell * s, -cell * s, cell * c, page.x + (x + .5) * cell, page.y + (y + .5) * cell);
   ctx.strokeStyle = wire; ctx.lineWidth = .06; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.beginPath();
   for (let i = 0; i <= 3; i++) { const v = i / 3, at = [(i % 2 ? .3 : -.3) + wag * Math.sin(v * Math.PI), .47 + (top + .19 - .47) * v]; i ? ctx.lineTo(...at) : ctx.moveTo(...at); }
   ctx.stroke();
-  const at = [x + .5 - top * s, y + .5 + top * c, { turn, ...(turn ? {} : shiver(sway)) }];
+  const at = [x + .5 - top * s, y + .5 + top * c, { turn }];
   put(page, plate, ...at); wear(page, id, ...at);
 }
 const darker = (color, much) => `#${[1, 3, 5].map(i => Math.round(parseInt(color.slice(i, i + 2), 16) * (1 - much)).toString(16).padStart(2, '0')).join('')}`;
@@ -318,7 +311,7 @@ function drawLeaf(page, foot, open, lean, id) {
   wear(page, id, foot[0] - .29, foot[1], { ...lean, wide: swing }, 'leaf');
 }
 export function drawDoor(page, x, y, { open = 0, locked = false, unlock = 0, sway }, id) {
-  const { theme, ctx } = page, box = { x: -.9, y: -1.4, w: 1.8, h: 1.7 }, foot = [x + .5, y + 1], lean = shiver(sway, .5);
+  const { theme, ctx } = page, box = { x: -.9, y: -1.4, w: 1.8, h: 1.7 }, foot = [x + .5, y + 1], lean = sway ? { skew: -sway.x * .5, wide: 1 + sway.y * .5, tall: 1 - sway.y * .5 } : {};
   put(page, picture(page, 'door', box, (ctx, cell) => {
     ctx.beginPath(); ctx.rect(-cell, -2 * cell, 2 * cell, 2.02 * cell); ctx.clip();
     sheet(ctx, cell, [SHAPES.frame], theme.helper); sheet(ctx, cell, [SHAPES.opening], darker(theme.helper, .55), { shadow: false, lit: false });
@@ -379,14 +372,13 @@ function drawSorted(page, { resting, moving, others, parts }, sheets, out) {
   for (const o of others) {
     const { type, x, y, id } = o;
     if (type === TYPES.ONE_WAY || type === TYPES.SPAWN) continue;
-    const { sway } = moodIn(page, o);
-    if (isSpike(type)) drawSpike(page, type, x, y, sway, id, o.home);
+    if (isSpike(type)) drawSpike(page, type, x, y, id, o.home);
     else if (type === TYPES.BUZZSAW) drawSaw(page, x, y, sawAngle(clock), id % 4, id, stage ? sawLook(page.game, x, y) : STILL);
     else if (type === TYPES.COIN) { const turn = Math.cos(clock * 2.6 + (o.home ?? o).x); const flip = clock ? { wide: Math.max(.14, Math.abs(turn)) } : {}; put(page, coinPicture(page), x + .5, y + .5, flip); wear(page, id, x + .5, y + .5, flip); }
-    else if (isSpring(type)) { const since = stage ? sinceBounce(stage, id) : -1; drawSpring(page, type, x, y, since >= 0 && since < .95 ? sprung(since) : {}, sway, id); }
+    else if (isSpring(type)) { const since = stage ? sinceBounce(stage, id) : -1; drawSpring(page, type, x, y, since >= 0 && since < .95 ? sprung(since) : {}, id); }
     else if (type === TYPES.EXIT) {
       const door = stage ? doorway(stage.unlocked === null ? -1 : stage.time - stage.unlocked) : page.locked ? { locked: true } : { open: 1 };
-      drawDoor(page, x, y, { ...door, sway: { x: (sway?.x ?? 0) + (door.sway?.x ?? 0), y: (sway?.y ?? 0) + (door.sway?.y ?? 0) } }, id);
+      drawDoor(page, x, y, door, id);
     }
   }
   return ride;
@@ -488,7 +480,7 @@ function sheetsOf({ cuts }, blocks) {
   return sheets;
 }
 function arrangementOf(page, all) {
-  const { stage, cuts } = page, before = arranged.get(cuts), lies = o => { const seen = stage?.movers.get(o.id); return !o.motion && !o.up && !(seen && (seen.flight || !calm(seen.lag))); };
+  const { stage, cuts } = page, before = arranged.get(cuts), lies = o => { const seen = stage?.movers.get(o.id); return !o.motion && !o.up && !seen?.flight; };
   // Whether the blocks lie still, and the other things, and whether they are where they were.
   const as = before?.all.length === all.length && all.every((list, i) => list.length === before.all[i].length), still = { blocks: true, others: true }, kept = { blocks: as, others: as };
   for (const [i, list] of all.entries()) for (const [j, o] of list.entries()) { const kind = o.type === TYPES.BLOCK ? 'blocks' : 'others'; if (!lies(o)) still[kind] = false; else if (kept[kind]) kept[kind] = sameThing(o, before.all[i][j]); }
@@ -506,7 +498,7 @@ function inSight(page, o, above, out, flights) {
   return much > 0;
 }
 function arrangeBlocks(page, all) {
-  const { stage } = page, out = new Map(), flights = new Map(), aboves = []; let above = new Set();
+  const out = new Map(), flights = new Map(), aboves = []; let above = new Set();
   const lists = all.toReversed().map(list => {
     aboves.unshift(above); const seen = list.filter(o => o.type === TYPES.BLOCK && inSight(page, o, above, out, flights));
     above = new Set(above); for (const o of seen) if (atRest(o) && !o.motion) above.add(nameOf(o));
@@ -514,7 +506,7 @@ function arrangeBlocks(page, all) {
   }).reverse();
   // Blocks are one sheet with those that never moved, right away when they come to rest beside them. The others keep the shape they were cut in.
   const still = new Map(); for (const o of lists.flat()) if (atRest(o) && !o.motion) { const key = `${nameOf(o)}:${colorOf(o)}`; still.set(key, [...still.get(key) ?? [], o]); }
-  const resting = new Set([...still.values()].flat().filter(o => nameOf(o) === nameOf(o.home ?? o) && (!stage || calm(moodIn(page, o).sway))));
+  const resting = new Set([...still.values()].flat().filter(o => nameOf(o) === nameOf(o.home ?? o)));
   for (const o of resting) for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) for (const next of still.get(`${o.x + dx},${o.y + dy}:${colorOf(o)}`) ?? []) resting.add(next);
   const filled = new Set([...resting].map(nameOf)), holes = all.flat().flatMap(({ type, x, y, home }) => type === TYPES.BLOCK && home && (home.x !== x || home.y !== y) && !filled.has(nameOf(home)) ? [home] : []);
   const sheets = sheetsOf(page, [...resting]), sorted = lists.map(list => sortOut(list, resting, sheets));
@@ -629,7 +621,7 @@ export function drawPaperTiles(ctx, theme, level, list) {
 // Icons sit on the pale buttons of the site, so he needs no line around him there. `time` animates them, and `color` is a block's.
 const ICONS = new Map([[TYPES.COIN, 1.35], [TYPES.SPAWN, 1.1], [TYPES.ONE_WAY, .92]]);
 export function drawPaperIcon(canvas, type, theme, time, color) {
-  const ctx = canvas.getContext('2d'), size = canvas.width, live = time !== undefined, now = time ?? 0, zoom = ICONS.get(brushType(type)) ?? .86, cell = size * zoom, sway = STILL;
+  const ctx = canvas.getContext('2d'), size = canvas.width, live = time !== undefined, now = time ?? 0, zoom = ICONS.get(brushType(type)) ?? .86, cell = size * zoom;
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, size, size);
   ctx.setTransform(cell / CELL, 0, 0, cell / CELL, size * (.5 - zoom / 2), size * (.5 - zoom / 2)); ctx.save();
   const page = openPage(ctx, { width: 1, height: 1 }, { ...theme, name: `${theme.name}:icon`, dark: false }), piece = (key, loop, color, y = 0) => put(page, picture(page, key, { x: -.3, y: -.3, w: 1.6, h: 1.6 }, (ctx, cell) => sheet(ctx, cell, [loop], color)), 0, y);
@@ -637,11 +629,11 @@ export function drawPaperIcon(canvas, type, theme, time, color) {
   const turn = canRotateTile(type) ? rotation(type) * Math.PI / 2 : 0, off = [TYPES.SMALL_SPIKE_UP, TYPES.SPIKE_LINE_UP].includes(brushType(type)) ? .24 : 0;
   if (type === TYPES.BLOCK) piece(`block:${colorOf({ color })}`, bent([[0, 0], [1, 0], [1, 1], [0, 1]], 3, .02), theme[colorOf({ color })]);
   else if (type === TYPES.ONE_WAY) piece('ledge', bent([[0, 0], [1, 0], [1, LEDGE], [0, LEDGE]], 3, .018), theme.helper, .38 + (live ? .1 * flexed(now % 1.1) : 0));
-  else if (isSpike(type)) drawSpike(page, type, Math.sin(turn) * off, -Math.cos(turn) * off, sway);
+  else if (isSpike(type)) drawSpike(page, type, Math.sin(turn) * off, -Math.cos(turn) * off);
   else if (type === TYPES.BUZZSAW) drawSaw(page, 0, 0, sawAngle(now), 1);
   else if (type === TYPES.COIN) put(page, coinPicture(page), .5, .5, { wide: live ? Math.max(.14, Math.abs(Math.cos(now * 3))) : 1 });
-  else if (isSpring(type)) drawSpring(page, type, 0, 0, { ...(live && sprung(now % 1)), ext: .15 + (live ? recoil(now % 1) * .5 : 0) }, sway);
-  else if (type === TYPES.EXIT) drawDoor(page, 0, 0, { open: live ? .5 - .5 * Math.cos(now * 3) : 0, sway });
+  else if (isSpring(type)) drawSpring(page, type, 0, 0, { ...(live && sprung(now % 1)), ext: .15 + (live ? recoil(now % 1) * .5 : 0) });
+  else if (type === TYPES.EXIT) drawDoor(page, 0, 0, { open: live ? .5 - .5 * Math.cos(now * 3) : 0 });
   else if (type === TYPES.SPAWN) inkAt(page, .5, .92, 1, live ? running(now * 4, .8) : {});
   ctx.restore();
 }
