@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PHYSICS } from '../src/engine.js';
 import { stringifyLevel, toWire } from '../src/format.js';
-import { areDifferent, mergeSaved, pack, unpack } from '../src/moved.js';
+import { mergeSaved, pack, unpack } from '../src/moved.js';
 import { rerunAttempt } from '../src/replay.js';
 import { sampleLevel } from '../src/starters.js';
 
@@ -58,20 +58,12 @@ test('a notebook that nobody touched gives way to the one that arrives', () => {
   const storage = box({ [NOTEBOOK]: JSON.stringify({ pages: [toWire(sampleLevel())], ids: ['sample1'], beaten: [false], active: 0 }) });
   mergeSaved({ [NOTEBOOK]: theirs }, storage);
   assert.equal(storage.getItem(NOTEBOOK), theirs);
+  mergeSaved({ [NOTEBOOK]: theirs }, storage);
+  assert.equal(storage.getItem(NOTEBOOK), theirs, 'the same things twice change nothing');
 });
 
 test('an old draft joins the levels that are here', () => {
   const draft = { ...sampleLevel(), name: 'Draft' }, storage = box({ [NOTEBOOK]: '{"pages":["mine"],"ids":["mine12"],"beaten":[true],"active":0}' });
   mergeSaved({ 'margin-of-error:page:v1': stringifyLevel(draft) }, storage);
   assert.deepEqual(storage.read(NOTEBOOK).pages, ['mine', JSON.parse(stringifyLevel(draft))]);
-});
-
-test('only things that each side made count as different', () => {
-  const side = (done, pages, dates = []) => ({ saved: { [PROGRESS]: JSON.stringify({ done }), [NOTEBOOK]: JSON.stringify({ pages }), 'margin-of-error:sound:v1': Math.random() }, replays: dates.map(date => ({ entry: { date } })) });
-  const sample = toWire(sampleLevel());
-  assert.equal(areDifferent(side(['a', 'b'], ['mine']), side(['a'], [sample])), false);
-  assert.equal(areDifferent(side(['a'], ['mine']), side(['a'], ['mine'])), false);
-  assert.equal(areDifferent(side(['a'], []), side(['b'], [])), true);
-  assert.equal(areDifferent(side(['a'], ['mine']), side(['a'], ['yours'])), true);
-  assert.equal(areDifferent(side([], [], [1, 2]), side([], [], [2, 3])), true);
 });

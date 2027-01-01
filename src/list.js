@@ -3,13 +3,14 @@ import { keyIn } from './addresses.js';
 import { failed } from './analytics.js';
 import { mapCard, showListing } from './cards.js';
 import { cloudReady, listLink, mapLink, playerLink } from './cloud.js';
+import { keepTrying } from './connection.js';
 import { $ } from './elements.js';
 import { loadList, openMyLists } from './list-data.js';
 import { openListEditor } from './list-editor.js';
 import { shareLink } from './menu.js';
 import { followProgress, moveTo, readProgress } from './progress.js';
 import { listAt } from './routes.js';
-import { followUser, openSession } from './session.js';
+import { followUser, sessionOnceConnected } from './session.js';
 import { showSite } from './site.js';
 
 const here = listAt(location), key = keyIn(here), cards = $('maps'), params = new URLSearchParams(location.search);
@@ -61,13 +62,13 @@ async function open() {
   $('share-list').hidden = !list?.maker;
   $('share-list').addEventListener('click', () => shareLink(listLink(list.address), list.name));
   let player;
-  followUser(await openSession(), async user => {
+  followUser(await sessionOnceConnected(), async user => {
     // Signing in or out changes what a private list shows.
     if (player !== undefined) {
       if (editor || !list) { location.reload(); return; }
     }
     player = user;
-    const mine = list && user && await openMyLists(), own = await mine?.ask('own', { address: here });
+    const mine = list && user && await keepTrying(openMyLists), own = mine && await keepTrying(() => mine.ask('own', { address: here }));
     if (own) editor = openListEditor({ list, own, mine, cards, card, showAbout, showPlay, editing: params.has('edit') });
   });
 }

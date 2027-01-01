@@ -145,11 +145,21 @@ function settleIds(level, base, other) {
   return changes;
 }
 
-export function mergeEdits(baseText, localText, remoteText, onRename) {
+// The same text for the same level, whichever order its things are in.
+function inOrder(level) {
+  const sorted = (items, key = byId) => items.toSorted((a, b) => key(a) < key(b) ? -1 : 1);
+  return stringifyLevel({ ...level, names: Object.fromEntries(Object.entries(level.names ?? {}).sort()), layers: level.layers.map(layer => ({
+    ...layer, objects: sorted(layer.objects), triggers: sorted(layer.triggers).map(trigger => ({ ...trigger, cells: sorted(trigger.cells, cell), targets: sorted(trigger.targets) })),
+  })) });
+}
+
+// Gives nothing when the two can't be combined. With `careful`, that includes edits of the same tile or field, where one would have to win.
+export function mergeEdits(baseText, localText, remoteText, onRename, careful = false) {
   if (!baseText) return;
   try {
     const [base, local, remote] = [baseText, localText, remoteText].map(parseLevel);
-    const changes = settleIds(local, base, remote), text = stringifyLevel(combine(base, local, remote));
+    const changes = settleIds(local, base, remote), combined = combine(base, local, remote), text = stringifyLevel(combined);
+    if (careful && inOrder(combined) !== inOrder(combine(base, remote, local))) return;
     if (changes.size) onRename?.(changes);
     return text;
   } catch { return undefined; }

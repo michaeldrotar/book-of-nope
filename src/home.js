@@ -7,6 +7,7 @@ import { TYPES } from './level.js';
 import { decodeReplay } from './replay-format.js';
 import { mapCard } from './cards.js';
 import { cloudReady, loadGallery } from './cloud.js';
+import { keepTrying } from './connection.js';
 import { rate } from './frame-rate.js';
 import { beatenMaps } from './progress.js';
 import { showSite } from './site.js';
@@ -14,7 +15,7 @@ import { closeUp, lesson, lightTable, playthrough } from './scenes.js';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 showSite();
-if (cloudReady) loadGallery().then(({ items }) => {
+if (cloudReady) keepTrying(loadGallery).then(({ items }) => {
   if (!items.length) return;
   $('maps').append(...items.slice(0, 4).map(map => mapCard(map, { beaten: beatenMaps })));
   document.querySelector('.newest').hidden = false;

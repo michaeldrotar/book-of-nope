@@ -85,7 +85,7 @@ test('a star that can’t be sent stays here, says so, and goes later', async ({
   const page = await device(browser, 'user_ada'), bringBack = await cutOff(page.context(), 'replay');
   await winAndStar(page);
   await openStarred(page);
-  await expect(page.getByText('Your account didn’t answer.')).toBeVisible();
+  await expect(page.getByText('Your account can’t be reached right now.')).toBeVisible();
   await expect(rows(page)).toContainText('Only in this browser so far');
   await bringBack();
   // An account that is full says so, and takes it once there is room.

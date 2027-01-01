@@ -230,6 +230,37 @@ test('what a guest beat goes into their account and shows up on a new device', a
   await devices.close();
 });
 
+test('work from before there was a connection joins what another device did', async ({ browser, page, context }) => {
+  const id = crypto.randomUUID().slice(0, 8), email = `traveler-${id}+clerk_test@example.com`, clerk = 'https://*.clerk.accounts.dev/**', cut = route => route.abort();
+  await page.goto('/editor');
+  await signIn(page, email);
+  await openStroll(page, 'Stroll');
+  const save = page => page.locator('#save'), note = page => page.locator('#page-note');
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await expect(save(page)).toHaveText('Saved');
+  const devices = await browser.newContext({ storageState: accounts.get(email) }), other = await devices.newPage();
+  await other.goto(page.url());
+  await expect(save(other)).toBeVisible({ timeout: 15_000 });
+
+  await context.route(clerk, cut);
+  await page.reload();
+  await rename(page, `Drawn on a train ${id}`);
+  await expect(save(page)).toHaveText('Only on this device');
+  await other.getByRole('tab', { name: 'Level' }).click();
+  await note(other).fill('Mind the gap'); await note(other).press('Tab');
+  await save(other).click();
+  await expect(save(other)).toHaveText('Saved');
+
+  await context.unroute(clerk, cut);
+  await page.evaluate(() => dispatchEvent(new Event('online')));
+  await expect(save(page)).toHaveText('Saved', { timeout: 15_000 });
+  for (const device of [page, other]) {
+    await expect(title(device)).toHaveValue(`Drawn on a train ${id}`);
+    await expect(note(device)).toHaveValue('Mind the gap');
+  }
+  await devices.close();
+});
+
 test('a level that was wiped comes back from its earlier versions on another device', async ({ browser, page }) => {
   const id = crypto.randomUUID().slice(0, 8), email = `eraser-${id}+clerk_test@example.com`, name = `Good ${id}`;
   await page.goto('/editor');

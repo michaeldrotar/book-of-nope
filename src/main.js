@@ -26,6 +26,7 @@ import { MAX_SPLAT, beginAttempt, recordAttempt, finishAttempt } from './replay.
 import { encodeReplay, REPLAY_EXTENSION, replayLink } from './replay-format.js';
 import { inEditor, listAround, mapAt, pageAt, starterAt } from './routes.js';
 import { cloudReady, errorText, listLink, loadMap, mapLink, openMap, showLink, showMapPeople, viewLink } from './cloud.js';
+import { COMES_BACK, keepTrying, noConnection, offline, tryNow } from './connection.js';
 import { leaderboard } from './leaderboard.js';
 import { showAddToList } from './add-to-list.js';
 import { listJourney, mapJourney, starterJourney } from './journey.js';
@@ -40,7 +41,7 @@ import { showEarlierVersions } from './earlier-versions.js';
 import { manageAccess } from './map-access.js';
 import { canEdit as canEditDraft, canShare, roles } from './roles.js';
 import { songArt } from './song-art.js';
-import { accountMenuOpen, followUser, isAdmin, lastPlayer, openAs, openSession, refreshProfile, signIn } from './session.js';
+import { accountMenuOpen, followUser, isAdmin, lastPlayer, openAs, refreshProfile, sessionOnceConnected, signIn } from './session.js';
 import { createSync, placeholder, SHARED_DELAY, unsaved } from './sync.js';
 import { blankLevel, deviceNotebook, findPage, firstLevel, idOf, isBeaten as beatenIn, pageDraft, notebookKey, readNotebook, removeFromDevice, writeNotebook } from './notebook.js';
 import { attachMenu, moveFocus, shareLink } from './menu.js';
@@ -121,14 +122,15 @@ const settings = addSettings(() => playsLevel() ? { label: 'Leave level', href: 
 
 async function openSharedMap() {
   const list = standalone && listAround(location);
-  try {
+  async function find() {
     // The account may have a map that this browser doesn't.
-    const draft = !standalone && lastPlayer() ? await openAs(api.maps).then(server => server?.ask('draft', { page: address })).catch(() => null) : null;
+    let problem;
+    const draft = !standalone && lastPlayer() ? await openAs(api.maps).then(server => server?.ask('draft', { page: address })).catch(error => { problem = error; }) : null;
     if (draft && canEditDraft(draft.role)) {
       const level = unpackLevel(new Uint8Array(draft.data)), { page: id, revision, beaten } = draft;
       notebook.pages.push(pageDraft(level, { id, revision, beaten, text: stringifyLevel(level), known: true }, beaten));
       openOwnMap(id);
-      return null;
+      return false;
     }
     if (draft && params.has('draft')) {
       const map = openMap(draft);
@@ -136,8 +138,15 @@ async function openSharedMap() {
     }
     // Without its list, the map still plays by itself.
     const [map, step] = await Promise.all([loadMap(address), list ? loadStep(list, address).catch(() => null) : null]);
-    if (map) return { ...map, step };
-  } catch { /* The gallery or the list says that the map didn't open. */ }
+    if (!map && problem) throw problem;
+    return map && { ...map, step };
+  }
+  // The address stays as it is until somebody knows what it opens.
+  const note = make('p', { className: 'no-connection', role: 'status' });
+  try {
+    const found = await keepTrying(find, () => { note.textContent = noConnection('The level opens by itself once you’re connected.'); document.querySelector('.workbench').append(note); });
+    if (found !== null) return found || null;
+  } catch { /* The gallery or the list says that the map didn't open. */ } finally { note.remove(); }
   location.replace(`${list ? listLink(list) : standalone ? '/levels' : '/me'}?missing=1`);
   return new Promise(() => {});
 }
@@ -182,7 +191,7 @@ function storeNotebook() {
   return storePages(pages, pageIndex);
 }
 function storePages(pages, active) {
-  const stored = writeNotebook(account, { pages, active, removed }, id => !!mapDetails(id)?.sharedEditing);
+  const stored = writeNotebook(account, { pages, active, removed });
   if (!stored) message = 'This browser couldn’t save the level. Choose Share, then Save .moe file to keep it.';
   return stored;
 }
@@ -334,7 +343,7 @@ async function deleteMap() {
   ({ level, activeLayer, undo, redo } = pages[pageIndex]);
   storeNotebook();
   // The deletion is stored, so a slow connection doesn't hold up leaving.
-  await Promise.race([sync?.flush(), new Promise(resolve => setTimeout(resolve, LEAVE_BY))]);
+  if (!accountLost) await Promise.race([sync?.flush(), new Promise(resolve => setTimeout(resolve, LEAVE_BY))]);
   location.href = '/me';
 }
 
@@ -1362,7 +1371,12 @@ async function receive(what, read) {
   let opened, problem;
   fileBusy = true; refresh();
   openStatus.textContent = 'Opening…';
-  try { opened = await read(); } catch (error) { problem = error.message; }
+  try {
+    opened = await keepTrying(async () => {
+      if (revision !== openRevision) return;
+      try { return await read(); } catch (error) { throw error.connection ? error : { data: error.message }; }
+    }, () => { if (revision === openRevision) openStatus.textContent = noConnection('It opens by itself once you’re connected.'); });
+  } catch ({ data }) { problem = data; }
   // Closing the dialog cancels what it was opening.
   if (revision !== openRevision) return;
   fileBusy = false;
@@ -1590,7 +1604,8 @@ const accountNotebook = {
     else { if (index < pageIndex) pageIndex--; refresh(); }
   },
   merge(page, ours, theirs) {
-    if (!mapDetails(page.cloud.id)?.sharedEditing) return;
+    // Players who draw together see what the others do, and the last one wins. Nobody sees what two devices did apart from each other.
+    const careful = !mapDetails(page.cloud.id)?.sharedEditing;
     return mergeEdits(page.cloud.text, ours, theirs, changes => {
       for (const entry of [...page.undo, ...page.redo]) {
         renameIds(entry.before, changes);
@@ -1601,26 +1616,54 @@ const accountNotebook = {
       activeLayer = changes.get(activeLayer) ?? activeLayer;
       triggerId = changes.get(triggerId) ?? triggerId;
       selection = new Set([...selection].map(key => renameKey(key, changes)));
-    });
+    }, careful);
   },
-  conflict: () => setMessage('Someone else saved at the same time. Your edits are in a private copy in “Your levels”.'),
+  conflict(page) {
+    const { name } = levelOf(page);
+    // Two levels with the same title would be hard to tell apart.
+    const copy = copyLevel(levelOf(page), pages.filter(other => other !== page).map(other => levelOf(other).name));
+    if (page === activePage()) level.name = copy.name; else page.level = copy;
+    setMessage(`“${name}” was also changed somewhere else. Both versions are in “Your levels” now${copy.name === name ? '' : `, and this device’s is “${copy.name}”`}.`);
+    refresh();
+  },
   unreadable: () => setMessage('One of your levels couldn’t be opened here. Reload the page to try it again. The others are saved as usual.'),
-  store: storeNotebook,
+  // A level that became one of its own has a new address.
+  store() { storeNotebook(); showAddress(); },
 };
 
 const SAVE_LABELS = { local: 'Only on this device', unsaved: 'Save', saving: 'Saving…', saved: 'Saved', failed: 'Not saved', refused: 'Not saved' }, SAVING_TIME = 700;
-let savingUntil = 0, saveTimer, signInProblem;
+let savingUntil = 0, saveTimer, saveState = ['saved'], saveNote;
+// Whether the account can't be reached. At first, it's only a moment away.
+let accountLost = false, losing;
+function showLost(lost) {
+  clearTimeout(losing);
+  if (lost === accountLost) return;
+  accountLost = lost;
+  showSaving(...saveState);
+  // What was drawn meanwhile has waited long enough.
+  if (!lost) sync?.flush();
+}
+// The connection also drops for a moment when a pass runs out.
+function followConnection(connected) {
+  clearTimeout(losing);
+  if (connected) showLost(false); else losing = setTimeout(showLost, 3000, true);
+}
+const lostHint = () => `${offline() ? 'You’re offline.' : 'Your account can’t be reached right now.'} `;
 function showSaving(status, problem) {
-  // Sign-in is only a moment away unless it failed.
-  if (status === 'local' && !signInProblem) status = 'unsaved';
+  saveState = [status, problem];
+  // Whatever the account doesn't have is only here while it can't be reached.
+  if (accountLost && ['unsaved', 'saving', 'failed'].includes(status)) status = 'local';
+  else if (!accountLost && status === 'local') status = 'unsaved';
   clearTimeout(saveTimer);
   if (status === 'saving') savingUntil = performance.now() + SAVING_TIME;
   // A save is often too quick to see, so the label stays for a moment.
   const left = savingUntil - performance.now();
-  if (status !== 'saving' && left > 0) { saveTimer = setTimeout(showSaving, left, status, problem); return; }
+  if (!['saving', 'local'].includes(status) && left > 0) { saveTimer = setTimeout(() => showSaving(...saveState), left); return; }
   const button = $('save'), text = status === 'failed' ? `${problem.data?.later ? `${problem.data.later} ` : ''}Saved on this device. Trying your account again…` : status === 'refused' ? problem
-    : status === 'local' ? `${signInProblem} Until then, your latest changes are only on this device.` : null;
+    : status === 'local' ? `${lostHint()}Your latest changes are saved on this device, and go to your account by themselves once you’re connected.` : null;
   if (text && button.dataset.status !== status) { failed('save'); setMessage(text); }
+  else if (!text && saveNote && message === saveNote) setMessage('You’re connected again.');
+  saveNote = text;
   button.dataset.status = status;
   button.textContent = SAVE_LABELS[status];
   button.title = text ?? saveHint();
@@ -1661,22 +1704,24 @@ $('copy-map').addEventListener('click', () => { track('map_copied'); openMyMap(p
 async function startAccount() {
   // The levels of whoever was here last show before sign-in has loaded, and this says so if any of them hasn't been sent.
   if (account) { $('save').hidden = false; sync = createSync({ api: null, notebook: accountNotebook, onStatus: showSaving }); sync.edited(); }
-  try {
-    const { openAccount } = await import('./account.js');
-    cloud = await openAccount();
-    cloud.follow({
-      onUser: openAccountNotebook,
-      onPages: async details => {
-        const first = !player, syncing = sync;
-        player = details;
-        refreshSharing();
-        await syncing?.receive([...details.maps, ...details.shared.filter(map => canEditDraft(map.role))]);
-        if (first && syncing === sync) welcome();
-      },
-    });
-  } catch { signInProblem = 'Sign-in could not load. Reload the page to try again.'; sync?.edited(); refreshSharing(); }
+  const onTrouble = () => showLost(true);
+  const { openAccount } = await keepTrying(() => import('./account.js'), onTrouble);
+  cloud = await openAccount({ onTrouble, onConnection: followConnection });
+  showLost(false);
+  cloud.follow({
+    onUser: openAccountNotebook,
+    onPages: async details => {
+      const first = !player, syncing = sync;
+      player = details;
+      refreshSharing();
+      await syncing?.receive([...details.maps, ...details.shared.filter(map => canEditDraft(map.role))]);
+      if (first && syncing === sync) welcome();
+    },
+  });
 }
-$('save').addEventListener('click', () => { if (signInProblem) { storeNotebook(); location.reload(); } else sync?.flush(); });
+addEventListener('offline', () => showLost(true));
+addEventListener('online', () => { if (cloud?.isConnected()) showLost(false); });
+$('save').addEventListener('click', () => { tryNow(); sync?.flush(); });
 // Leaving saves right away. The strip is where a player signs in and out.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { stopEditing(); sync?.flush(); }
@@ -1705,6 +1750,8 @@ function moveToAccount(moving) {
 
 // A player who signed in to publish a map goes on with that map. Anyone else can bring all of theirs.
 async function welcome() {
+  // An account that is reached late may find the player in the middle of something.
+  while (!idle()) await new Promise(resolve => setTimeout(resolve, 500));
   const text = sessionStorage.getItem(PUBLISHING), publishing = text && readNotebook(null).pages.find(page => textOf(page) === text);
   sessionStorage.removeItem(PUBLISHING);
   if (publishing) { moveToAccount([publishing]); showPublish(); return; }
@@ -1721,9 +1768,9 @@ function publishSteps() {
   const page = activePage(), saving = $('save').dataset.status, missing = playabilityIssues(level);
   const saved = !!account && page.cloud.revision > 0 && page.cloud.text === textOf(page);
   return [
-    { done: !!account, name: account ? 'Signed in' : 'Sign in', button: 'Sign in', ready: !!cloud, help: signInProblem, action: signInToPublish },
+    { done: !!account, name: account ? 'Signed in' : 'Sign in', button: 'Sign in', ready: !!cloud && !accountLost, action: signInToPublish },
     { done: saved, name: saved ? 'Saved to your account' : 'Save it to your account',
-      button: saving === 'saving' ? 'Saving…' : 'Save', ready: saving !== 'saving' && !!player,
+      button: saving === 'saving' ? 'Saving…' : 'Save', ready: saving !== 'saving' && !!player && !accountLost,
       help: page.cloud?.refused === textOf(page) ? page.cloud.refusal : ['failed', 'local'].includes(saving) && $('save').title, action: () => sync.flush() },
     { done: isBeaten(page), name: isBeaten(page) ? 'Beaten' : 'Beat it, to prove it can be done', button: 'Play test', ready: !missing.length, help: missing.join(' '), action: playToPublish },
   ];
@@ -1774,6 +1821,8 @@ function refreshSharing() {
     : current ? 'Everyone can find it on the Levels page. Changes you make stay private until you publish them.'
     : 'People are playing the version you published before your changes.';
   if (!owner) $('publish-help').textContent = 'Only owners can share or publish this level.';
+  if (accountLost) $('publish-help').textContent = `${lostHint()}Sharing and publishing need a connection. You can still save the level as a file.`;
+  $('share-players').disabled = $('earlier-versions').disabled = accountLost;
   $('published-link').hidden = !sharing;
   $('unpublish').hidden = !sharing || !owner;
   if (sharing) $('map-link').value = mapLink(sharing.address);
@@ -1782,11 +1831,11 @@ function refreshSharing() {
   $('publish-page').textContent = sharing ? 'Publish changes' : 'Publish';
   $('maker').hidden = current || !ready || !owner || !!player?.name;
   $('publish-page').hidden = current || !owner;
-  $('publish-page').disabled = !ready || publishing || !player || !player.name && !makerInput.value.trim();
-  $('unpublish').disabled = publishing;
+  $('publish-page').disabled = !ready || publishing || accountLost || !player || !player.name && !makerInput.value.trim();
+  $('unpublish').disabled = publishing || accountLost;
   const saved = shared ?? player?.maps.find(map => map.page === page.cloud?.id);
   $('restore-option').hidden = !owner || !(saved?.canRestore || sharing && !current || saved?.lastPublished && textOf(page) !== page.cloud.text);
-  $('restore-published').disabled = publishing;
+  $('restore-published').disabled = publishing || accountLost;
 }
 function showPublish() {
   if (!idle()) return;
@@ -2378,6 +2427,6 @@ showSite(library.signedIn);
 if (!standalone && cloudReady) {
   if (!viewing) startAccount();
   // Someone who turns out to be signed in may have this map in their account.
-  else if (!accountAtStart) openSession().then(clerk => followUser(clerk, user => { if (user) location.reload(); })).catch(() => { /* The map stays open to look at. */ });
+  else if (!accountAtStart) sessionOnceConnected().then(clerk => followUser(clerk, user => { if (user) location.reload(); }));
 }
 document.fonts?.ready.then(invalidate); loop.wake();

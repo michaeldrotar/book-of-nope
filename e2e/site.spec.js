@@ -62,12 +62,13 @@ test.describe('a phone', () => {
 
 test('a picture in What’s new plays and pauses, and its title opens the update', async ({ page }) => {
   await page.goto(`${site()}/whats-new`);
-  await page.getByRole('button', { name: /^Pause: / }).click();
-  await page.getByRole('button', { name: /^Play: / }).click();
-  await expect(page.getByRole('button', { name: /^Pause: / })).toBeVisible();
-  await page.getByRole('link', { name: 'Construction paper' }).click();
+  const [{ title }] = UPDATES, latest = page.getByRole('main').getByRole('listitem').first();
+  await latest.getByRole('button', { name: /^Pause: / }).click();
+  await latest.getByRole('button', { name: /^Play: / }).click();
+  await expect(latest.getByRole('button', { name: /^Pause: / })).toBeVisible();
+  await latest.getByRole('link', { name: title }).click();
   await expect(page).toHaveURL(`${site()}${LATEST}`);
-  await expect(page.getByRole('heading', { name: 'Construction paper' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: title })).toBeVisible();
 });
 
 test('an admin can see more of a level while playing it', async ({ page }) => {
@@ -93,7 +94,7 @@ test('an admin can see more of a level while playing it', async ({ page }) => {
 });
 
 test('a song in What’s new plays until it is stopped, also after picking another', async ({ page }) => {
-  await page.goto(LATEST);
+  await page.goto(updateAddress(UPDATES.find(({ parts }) => parts.some(({ changes }) => changes.some(({ songs }) => songs)))));
   await page.getByRole('button', { name: 'Listen' }).click();
   await page.getByRole('button', { name: 'Rainy desk' }).click();
   await expect(page.getByRole('button', { name: 'Rainy desk', pressed: true })).toBeVisible();

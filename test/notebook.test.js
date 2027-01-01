@@ -41,3 +41,15 @@ test('maps from before they had IDs are kept once', async () => {
   (await openTab()).store();
   assert.deepEqual(await names(), ['One', 'Two']);
 });
+
+test('unsent changes stay comparable with what the account had, unless the browser is full', async () => {
+  const { blankLevel, pageDraft, readNotebook, writeNotebook } = await import('../src/notebook.js');
+  const page = pageDraft(blankLevel('Edited'), { id: 'abcdefgh12', revision: 3, text: 'what the account had', sending: 'on its way', beaten: false });
+  const reopened = () => readNotebook('ada').pages.map(({ level, cloud }) => [level.name, cloud.revision, cloud.text, cloud.sending]);
+  assert.ok(writeNotebook('ada', { pages: [page] }));
+  assert.deepEqual(reopened(), [['Edited', 3, 'what the account had', 'on its way']]);
+  const { setItem } = localStorage;
+  localStorage.setItem = (key, value) => { if (value.includes('what the account had')) throw new Error('QuotaExceededError'); setItem(key, value); };
+  try { assert.ok(writeNotebook('ada', { pages: [page] })); } finally { localStorage.setItem = setItem; }
+  assert.deepEqual(reopened(), [['Edited', 3, null, undefined]]);
+});

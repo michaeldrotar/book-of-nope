@@ -2,6 +2,7 @@
 import { ConvexHttpClient } from 'convex/browser';
 import { api } from '../convex/_generated/api.js';
 import { cloudReady, databaseUrl, read } from './cloud.js';
+import { noConnection } from './connection.js';
 import { decodeReplay, decodeReplayLink } from './replay-format.js';
 import { lastPlayer, openAs, openSession } from './session.js';
 
@@ -10,7 +11,7 @@ export async function openReplayText(text) {
   const id = text.match(/\/replays\/(\w+)/)?.[1];
   if (!id) return decodeReplayLink(text);
   const found = cloudReady && await loadReplay(id).catch(() => {
-    throw new Error('The replay didn’t load. Check your connection and try again.');
+    throw Object.assign(new Error(noConnection('Try again once you’re connected.')), { connection: true });
   });
   if (!found) throw new Error('That replay isn’t here.');
   return { ...await decodeReplay(found.data), page: found.page, link: replayAddress(id) };

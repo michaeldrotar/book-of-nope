@@ -1,4 +1,5 @@
 import { cloudReady, errorText, playerLink } from './cloud.js';
+import { COMES_BACK, keepTrying, noConnection } from './connection.js';
 import { $, make } from './elements.js';
 import { browseReplays, openReplayText, openShares, replayAddress } from './online-replays.js';
 import { lastPlayer } from './session.js';
@@ -26,7 +27,7 @@ function showStar(button, starred) {
 }
 
 export function myReplays({ watch, shareLink, pause }) {
-  let current, who = lastPlayer(), scope = cloudReady ? 'public' : 'recent', revision = 0, timer;
+  let current, incomplete = false, who = lastPlayer(), scope = cloudReady ? 'public' : 'recent', revision = 0, timer;
   const local = () => ['recent', 'starred'].includes(scope);
   const sharing = playerSharing({ shareLink, closeHistory: () => dialog.close('login'), refresh: () => load() });
   function share(source) {
@@ -134,10 +135,12 @@ export function myReplays({ watch, shareLink, pause }) {
         const saved = scope === 'starred' ? await listStarred() : { entries: await listReplays(lastPlayer()) };
         ({ partial } = saved);
         if (request !== revision) return;
+        incomplete = !!partial;
         items = saved.entries.filter(entry => entry[scope] && entry.name.toLowerCase().includes(text.toLowerCase())
           && (!tries.value || (entry.tries === 1) === (tries.value === 'one')));
       } else {
-        const result = await browseReplays({ scope, text, player: player.value.trim(), tries: tries.value, cursor });
+        const result = await keepTrying(() => request === revision ? browseReplays({ scope, text, player: player.value.trim(), tries: tries.value, cursor }) : null,
+          () => { if (request === revision) status.textContent = noConnection(COMES_BACK); });
         if (request !== revision) return;
         if (!result || result.needsName) {
           account.hidden = false;
@@ -151,7 +154,7 @@ export function myReplays({ watch, shareLink, pause }) {
         more.onclick = () => load(result.continueCursor);
       }
       rows.append(...items.map(row));
-      status.textContent = partial ? 'Your account didn’t answer. These are the ones in this browser.' : rows.childElementCount ? '' : text || tries.value || player.value ? 'No matching replays.'
+      status.textContent = partial ? 'Your account can’t be reached right now. These are the ones in this browser.' : rows.childElementCount ? '' : text || tries.value || player.value ? 'No matching replays.'
         : scope === 'recent' ? 'Finish a level to see your first replay here.'
         : scope === 'starred' ? 'Star one of your replays to keep it here.' : 'No replays here yet.';
     } catch (error) {
@@ -193,6 +196,10 @@ export function myReplays({ watch, shareLink, pause }) {
   };
   tries.onchange = () => load();
   star.onclick = () => toggle(star, current.entry);
+  addEventListener('online', () => {
+    if (dialog.open && incomplete) load();
+    sendStars(showSent);
+  });
   dialog.onclose = () => {
     clearTimeout(timer);
     revision++;

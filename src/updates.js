@@ -6,6 +6,14 @@
 // It may also show a level in some `themes` with a picture of every other one below, all of his `idles`, the picker for `songs`, or how a replay `ends`.
 // The text says what the pictures don't.
 export const UPDATES = [
+  { id: 'no-internet', date: '2027-01-02', title: 'Lost the internet?', line: 'If your connection drops while you’re in here, keep going. It all works out.', picture: 'leans', parts: [
+    { id: 'connection', title: 'When your connection goes missing', changes: [
+      { title: 'Keep playing, keep drawing', text: 'What you draw stays on your device and goes to your account by itself once you’re back. You don’t have to reload anything.' },
+      { title: 'Two devices, one level', text: 'Draw on your phone and your laptop while both are cut off, and your changes end up in one level. If you changed the very same thing on both, you get both levels. Nobody’s work gets crumpled up.' },
+      { title: 'It waits for you', text: 'Other people’s levels, lists and replays need a connection. Now they say so, and show up once you have one.' },
+      { title: 'Older levels find you', text: 'If you played at our old address, your levels and progress come over while you play. If you have some here too, they all end up together.' },
+    ] },
+  ] },
   { id: 'construction-paper', date: '2027-01-01', title: 'Construction paper', line: 'The whole game is cut out of paper now. The blob has already made a mess of it.', picture: 'tour', parts: [
     { id: 'look', title: 'The new look', changes: [
       { title: 'We found the scissors', text: 'Every level got cut out again, even the ones you already made.', moments: { tour: {} }, sets: 'LOOKS' },

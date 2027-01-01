@@ -2,17 +2,43 @@
 import { api } from '../convex/_generated/api.js';
 import { ConvexHttpClient } from 'convex/browser';
 import { failed, setSignedIn, track } from './analytics.js';
+import { keepTrying } from './connection.js';
 import { ACCOUNT, cloudReady, databaseUrl, errorText, lastPlayer, playerLink } from './cloud.js';
 import { make } from './elements.js';
 
 const PROFILE = 'margin-of-error:profile';
 export { lastPlayer };
 
-// Every Stay Put Games site signs in through this script. The strip at the top of a page uses it too, so Clerk loads once.
-const loadStudio = () => import(/* @vite-ignore */ 'https://www.stayputgames.com/account/session.js');
+const STUDIO = 'https://www.stayputgames.com', SESSION = `${STUDIO}/account/session.js`, HEADER = `${STUDIO}/header/header`;
+// Every Stay Put Games site signs in through this script, and so does the strip at the top of a page, so Clerk loads once. Safari never loads a script
+// again once a file that it imports has failed, so this makes sure that all of them are there first.
+let studio;
+const loadStudio = () => studio ??= reach(SESSION).then(() => import(/* @vite-ignore */ SESSION)).catch(error => { studio = null; throw error; });
+async function reach(url, seen = new Set()) {
+  if (seen.has(url)) return;
+  seen.add(url);
+  const script = await fetch(url);
+  if (!script.ok) throw new Error(`${url} can’t be reached.`);
+  await Promise.all([...(await script.text()).matchAll(/\bfrom\s*['"](\.[^'"]+)['"]/g)].map(([, file]) => reach(new URL(file, url).href, seen)));
+}
 // Admins, and anyone on a local server, get extra tools. It never asks anyone to sign in.
 export const isAdmin = async () => /^(localhost|127\.0\.0\.1)$/.test(location.hostname) || !!lastPlayer() && (await import(/* @vite-ignore */ 'https://www.stayputgames.com/admin/is-admin.js')).isAdmin();
+// Rejects while Clerk can't be reached. Whoever was signed in still is.
 export const openSession = async () => (await loadStudio()).openSession();
+// The same for what can wait until there is a connection. `onTrouble` hears of each try that fails.
+let coming;
+const troubled = new Set();
+export function sessionOnceConnected(onTrouble) {
+  if (onTrouble) troubled.add(onTrouble);
+  return coming ??= keepTrying(openSession, error => { for (const onTrouble of troubled) onTrouble(error); });
+}
+// The strip at the top of a page asks for the sign-in script once, and only works with it, so its own script comes after that one.
+async function showStrip() {
+  const style = document.querySelector(`link[href="${HEADER}.css"]`);
+  if (style && !style.sheet) style.replaceWith(style.cloneNode());
+  await reach(`${HEADER}.js`);
+  await import(/* @vite-ignore */ `${HEADER}.js`);
+}
 
 // Asks and changes things as the signed-in player, with one file's worth of the database's `functions`. `user` is the player's ID. Gives null when
 // nobody is signed in.
@@ -116,6 +142,9 @@ export function chooseName(name = '', onSaved) {
 // Fills the account menu for whoever is signed in, now and on every change. `onUser` gets their ID, or null.
 export async function showAccount(onUser) {
   setSignedIn(!!lastPlayer());
+  let late = false;
+  const onTrouble = () => { if (cloudReady && !late) failed('load sign-in'); late = true; }, loading = keepTrying(loadStudio, onTrouble);
+  loading.then(() => keepTrying(showStrip));
   if (!cloudReady) return;
   const update = () => { profile = savedProfile(); showProfile(); };
   update();
@@ -126,11 +155,10 @@ export async function showAccount(onUser) {
     update();
     onUser(user);
   };
-  try {
-    if (!lastPlayer() && !(await loadStudio()).maySignedIn()) return remember(null);
-    followUser(await openSession(), user => {
-      remember(user);
-      if (user) refreshProfile().catch(() => {});
-    });
-  } catch { failed('load sign-in'); }
+  const { maySignedIn } = await loading;
+  if (!lastPlayer() && !maySignedIn()) return remember(null);
+  followUser(await sessionOnceConnected(onTrouble), user => {
+    remember(user);
+    if (user) refreshProfile().catch(() => {});
+  });
 }

@@ -6,6 +6,7 @@ import { fromWire, parseLevel, stringifyLevel, toWire } from './format.js';
 import { blankLevel } from './notebook.js';
 import { decodeCode, encodeCode, gunzipFile, gzipFile } from './portable.js';
 import { rerunAttempt } from './replay.js';
+import { addReplays } from './replay-history.js';
 import { sampleLevel } from './starters.js';
 import { newPageId } from './sync.js';
 
@@ -69,21 +70,8 @@ function isUntouched({ page, beaten }) {
   catch { return false; }
 }
 
-// Everything the player has done, as texts to compare.
-function deeds(saved, replays) {
-  const found = new Set(replays.map(({ entry }) => `replay ${entry.date}`));
-  for (const [key, value] of Object.entries(saved)) try {
-    if (isProgress(key)) for (const id of JSON.parse(value).done) found.add(`${key} ${id}`);
-    else if (isNotebook(key)) for (const level of ownLevels(value)) if (!isUntouched(level)) found.add(`level ${JSON.stringify(level.page)}`);
-    if (key === DRAFT && !saved[NOTEBOOK]) found.add(`level ${stringifyLevel(parseLevel(value))}`);
-  } catch { /* What can't be read can't be compared. */ }
-  return found;
-}
-// Whether each side has something that the other doesn't.
-export function areDifferent(one, other) {
-  const [a, b] = [one, other].map(({ saved, replays }) => deeds(saved, replays));
-  return [...a].some(deed => !b.has(deed)) && [...b].some(deed => !a.has(deed));
-}
+// An open editor only keeps the levels of other tabs that have an ID.
+const withIds = notebook => JSON.stringify({ ...notebook, ids: notebook.pages.map((_, index) => notebook.ids?.[index] ?? newPageId()) });
 
 // Puts what arrived in with what is here. What is here stays, and finished levels and drawn ones from the old address join it.
 export function mergeSaved(saved, storage) {
@@ -92,7 +80,7 @@ export function mergeSaved(saved, storage) {
     if (isProgress(key)) {
       const then = JSON.parse(value), now = JSON.parse(here);
       storage.setItem(key, JSON.stringify({ ...then, ...now, done: [...new Set([...then.done, ...now.done])] }));
-    } else if (key === NOTEBOOK && ownLevels(here).every(isUntouched)) storage.setItem(key, value);
+    } else if (key === NOTEBOOK && ownLevels(here).every(isUntouched)) storage.setItem(key, withIds(JSON.parse(value)));
     else if (isNotebook(key)) extra.push(...ownLevels(value));
   }
   // The editor only opens the oldest kind of draft while there is no notebook.
@@ -114,8 +102,8 @@ export function mergeSaved(saved, storage) {
   storage.setItem(NOTEBOOK, JSON.stringify(notebook));
 }
 
-// A player who turned counting off stays uncounted, even if they leave everything else behind.
-export function keepUncounted(saved, storage) {
-  const key = `${SAVES}uncounted`;
-  if (saved[key] !== undefined) storage.setItem(key, saved[key]);
+// Takes in everything that the old address handed over.
+export async function takeIn(saved, replays, packed) {
+  mergeSaved(Object.fromEntries(Object.entries(saved).filter(([key]) => goes(key))), localStorage);
+  await addReplays(packed ? (await unpack(packed)).replays : replays);
 }

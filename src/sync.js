@@ -2,6 +2,7 @@
 //
 // Each page has a `cloud` record: its `id`, the `revision` where it last matched the account, the `text` it had then, and whether the account
 // knows that it was `beaten`. Revision 0 has never been saved. A page whose text differs from `text` has changes to send, and so does a win.
+// `sending` is the text that is on its way, in case the account gets it and its answer doesn't get back.
 
 import { randomText } from './addresses.js';
 
@@ -21,7 +22,9 @@ const wait = time => new Promise(resolve => setTimeout(resolve, time));
 //   An error with `data` is a refusal that would only repeat, such as a page that is too large. With `data.later`, it goes away by itself.
 //   notebook.pages, notebook.removed (IDs still to delete), notebook.text(page), notebook.beaten(page),
 //   notebook.drawing() (the page on screen is halfway through a change), notebook.playing() (it is being played, so it can be sent but not replaced),
-//   notebook.add(text, cloud), notebook.replace(page, text), notebook.drop(page), notebook.store()
+//   notebook.add(text, cloud), notebook.replace(page, text), notebook.drop(page), notebook.store(),
+//   notebook.merge(page, ours, theirs) (both versions in one text, or nothing when they don't go together),
+//   notebook.conflict(page) (the page has just become one of its own, next to the account's version)
 // Changes wait up to `delay` before they are sent, so that a busy editor doesn't use up the account's limits.
 export function createSync({ api, notebook, onStatus = () => {}, onPace = () => {}, delay = 60_000, retry = 5000, pause = 250 }) {
   let remote = null, timer = null, running = null, again = false, due = true, stopped = false, failures = 0;
@@ -77,22 +80,21 @@ export function createSync({ api, notebook, onStatus = () => {}, onPace = () => 
     if (theirs.unreadable) {
       if (!changed(page)) return false;
       page.cloud = unsaved();
-      notebook.conflict?.();
+      notebook.conflict?.(page);
       return true;
     }
-    const ours = notebook.text(page), edited = changed(page) && ours !== theirs.text;
-    const merged = edited && notebook.merge?.(page, ours, theirs.text);
-    page.cloud = { id: page.cloud.id, ...theirs, known: true };
-    if (merged) {
-      notebook.replace(page, merged);
+    const ours = notebook.text(page), cloud = { id: page.cloud.id, ...theirs, known: true };
+    let next = theirs.text;
+    if (changed(page) && ours !== theirs.text) next = theirs.text === page.cloud.sending ? ours : notebook.merge?.(page, ours, theirs.text);
+    if (next) {
+      page.cloud = cloud;
+      if (next !== ours) notebook.replace(page, next);
       return true;
     }
-    if (ours !== theirs.text) notebook.replace(page, theirs.text);
-    // Both devices changed the page, so this device's version stays as a page of its own.
-    if (edited) {
-      notebook.add(ours, unsaved());
-      notebook.conflict?.();
-    }
+    // Two devices changed the page in ways that don't go together, so both versions stay. The player goes on with the one on this device.
+    page.cloud = unsaved();
+    notebook.add(theirs.text, cloud);
+    notebook.conflict?.(page);
     return true;
   }
 
@@ -117,7 +119,7 @@ export function createSync({ api, notebook, onStatus = () => {}, onPace = () => 
       if (page.cloud.placeholder && !changed(page) && notebook.pages.length > 1) notebook.drop(page);
       // The account no longer lists it, so it was deleted or access changed. Unsent changes are saved again as a new page.
       else if (page.cloud.known && !ids.has(page.cloud.id)) {
-        if (changed(page)) page.cloud = unsaved();
+        if (changed(page)) { page.cloud = unsaved(); due = true; }
         else notebook.drop(page);
       }
     }
@@ -141,6 +143,8 @@ export function createSync({ api, notebook, onStatus = () => {}, onPace = () => 
       if (only && page.cloud.id !== only) continue;
       if (!waiting(page) || !notebook.pages.includes(page)) continue;
       const text = notebook.text(page), beaten = notebook.beaten(page), { id, revision, known } = page.cloud;
+      page.cloud.sending = text;
+      notebook.store();
       try {
         const saved = await api.save(id, text, revision, beaten);
         if (stopped) return;
@@ -156,7 +160,7 @@ export function createSync({ api, notebook, onStatus = () => {}, onPace = () => 
         else page.cloud = { id, revision: saved.revision, text, beaten, known };
       } catch (error) {
         if (error.data === undefined || error.data.later) throw error;
-        Object.assign(page.cloud, { refused: text, refusal: error.data });
+        Object.assign(page.cloud, { refused: text, refusal: error.data, sending: undefined });
       }
     }
   }

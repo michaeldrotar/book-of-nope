@@ -1,5 +1,6 @@
 import { api } from '../convex/_generated/api.js';
 import { errorText, playerLink, read } from './cloud.js';
+import { COMES_BACK, keepTrying, noConnection } from './connection.js';
 import { make } from './elements.js';
 import { encodeReplay } from './replay-format.js';
 import { chooseName, openAs, signIn } from './session.js';
@@ -73,5 +74,7 @@ export function leaderboard(page, level, win) {
     }
   }
   function showError(error) { status.textContent = errorText(error); }
-  load().then(offer).catch(showError);
+  // A dialog that was closed stops asking.
+  const ask = act => keepTrying(() => dialog.isConnected ? act() : null, () => { status.textContent = noConnection(COMES_BACK); });
+  ask(load).then(() => ask(offer)).catch(showError);
 }

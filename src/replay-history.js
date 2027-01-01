@@ -64,10 +64,12 @@ export async function allReplays() {
 
 // Puts replays from another address in with the ones here, by date. Those that are here already aren't added again.
 export async function addReplays(arriving) {
-  const here = await allReplays(), dates = new Set(here.map(({ entry }) => entry.date));
-  const all = [...here, ...arriving.filter(({ entry }) => !dates.has(entry.date))].sort((a, b) => a.entry.date - b.entry.date);
-  if (all.length === here.length) return;
   await write(async (entries, recordings) => {
+    // A game in another tab can save a replay meanwhile, so nothing comes between reading and writing.
+    const here = await Promise.all((await entries.getAll()).map(async entry => ({ entry, recording: await recordings.get(entry.id) })));
+    const dates = new Set(here.map(({ entry }) => entry.date));
+    const all = [...here, ...arriving.filter(({ entry }) => !dates.has(entry.date))].sort((a, b) => a.entry.date - b.entry.date);
+    if (all.length === here.length) return;
     entries.clear(); recordings.clear();
     for (const [index, { entry: { id, ...entry }, recording }] of all.entries()) {
       const recent = index >= all.length - RECENT;

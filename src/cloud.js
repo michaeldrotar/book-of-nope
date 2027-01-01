@@ -1,10 +1,11 @@
 import { ConvexHttpClient } from 'convex/browser';
 import { api } from '../convex/_generated/api.js';
+import { offline } from './connection.js';
 import { make } from './elements.js';
 import { unpackLevel } from './format.js';
 
 // What to tell the player when a request fails. The database's own refusals say why.
-export const errorText = ({ data }) => data?.later ?? (typeof data === 'string' ? data : 'That didn’t work. Check your connection and try again.');
+export const errorText = ({ data }) => data?.later ?? (typeof data === 'string' ? data : offline() ? 'You’re offline, and this needs a connection.' : 'That didn’t work. Check your connection and try again.');
 
 export const databaseUrl = import.meta.env.VITE_CONVEX_URL;
 // Accounts, publishing and the gallery appear once there is a database. Without it the game works for guests alone.
@@ -18,7 +19,10 @@ export function lastPlayer() {
 }
 
 export const read = cloudReady ? new ConvexHttpClient(databaseUrl) : null;
-export const openMap = ({ data, ...map }) => ({ ...map, level: unpackLevel(new Uint8Array(data)) });
+export function openMap({ data, ...map }) {
+  try { return { ...map, level: unpackLevel(new Uint8Array(data)) }; }
+  catch { throw { data: 'This level is from a newer version of the game. Reload the page to open it.' }; }
+}
 
 // `address` is the last part of the map's address, and `player` below is the last part of a player's.
 export async function loadMap(address) {

@@ -73,23 +73,26 @@ function mergeTabs(entries, removed, saved, { texts, removed: removedBefore }) {
   };
 }
 
-// `text: null` marks a map with changes that the account doesn't have yet. `isShared` says whether others edit a map too, and then the version that
-// both started from is kept for merging. Gives whether the browser could save it.
-export function writeNotebook(account, { pages, active = 0, removed = [] }, isShared = () => false) {
+// A map with changes that the account doesn't have yet keeps the `text` that the account had, or null, to tell them apart from what other devices
+// changed. Gives whether the browser could save it.
+export function writeNotebook(account, { pages, active = 0, removed = [] }) {
   const key = notebookKey(account), saved = savedNotebook(account), before = seen.get(key);
   const own = pages.map(page => {
     const { level, cloud } = page, text = textOf(page), entry = { id: idOf(page), wire: toWire(level), text, beaten: isBeaten(page) };
-    if (account) entry.cloud = { id: cloud.id, revision: cloud.revision, beaten: cloud.beaten, placeholder: cloud.placeholder, ...(cloud.text !== text && { text: isShared(cloud.id) ? cloud.text : null }) };
+    if (account) entry.cloud = { id: cloud.id, revision: cloud.revision, beaten: cloud.beaten, placeholder: cloud.placeholder, sending: cloud.sending, ...(cloud.text !== text && { text: cloud.text }) };
     return entry;
   });
   const { entries, removed: gone } = before && Array.isArray(saved?.pages) && saved.ids ? mergeTabs(own, [...removed], saved, before) : { entries: own, removed: [...removed] };
   const open = pages[active] && idOf(pages[active]);
-  try {
-    localStorage.setItem(key, JSON.stringify({
-      pages: entries.map(({ wire }) => wire), ids: entries.map(({ id }) => id), beaten: entries.map(({ beaten }) => beaten), active: Math.max(0, entries.findIndex(({ id }) => id === open)),
-      ...(account && { cloud: entries.map(({ cloud }) => cloud), removed: gone }),
-    }));
-  } catch { return false; }
+  const save = cloudOf => localStorage.setItem(key, JSON.stringify({
+    pages: entries.map(({ wire }) => wire), ids: entries.map(({ id }) => id), beaten: entries.map(({ beaten }) => beaten), active: Math.max(0, entries.findIndex(({ id }) => id === open)),
+    ...(account && { cloud: entries.map(({ cloud }) => cloudOf(cloud)), removed: gone }),
+  }));
+  try { save(cloud => cloud); }
+  catch {
+    // The levels themselves matter most when there is little room left.
+    try { save(({ sending, text, ...cloud }) => ({ ...cloud, ...(text !== undefined && { text: null }) })); } catch { return false; }
+  }
   // A map that another tab changed keeps its old text here, so that this tab goes on leaving it alone.
   const stored = new Map(entries.map(entry => [entry.id, entry]));
   seen.set(key, { texts: new Map(own.map(entry => [entry.id, stored.get(entry.id) === entry ? entry.text : before.texts.get(entry.id)])), removed: [...removed] });

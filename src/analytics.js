@@ -1,6 +1,9 @@
 // Anonymous counts of how the game gets played, sent to PostHog through /ingest on the site. counting-rules.js decides who is counted and
 // what an event may hold. Without VITE_POSTHOG_KEY, nothing is counted. Every page loads this file through session.js, which counts the visit.
+// What the old address has comes first, because it may say that the player turned counting off.
+import './older-saves.js';
 import { cleanEvent, mayCount } from './counting-rules.js';
+import { TRIP } from './first-visit.js';
 import { readProgress } from './progress.js';
 import { PAGES } from './routes.js';
 import { active, takeSmoothness } from './smoothness.js';
@@ -18,7 +21,7 @@ function isOptedOut() {
 // A visit that came through moved-page.js looks like it came from there, which left a note of where the player really came from.
 function cameFrom() {
   if (!document.referrer.startsWith(`${location.origin}/moved`)) return;
-  try { return JSON.parse(sessionStorage.getItem('book-of-nope:trip'))?.from || '$direct'; }
+  try { return JSON.parse(sessionStorage.getItem(TRIP))?.from || '$direct'; }
   catch { /* Then nobody knows. */ }
 }
 const from = cameFrom();
