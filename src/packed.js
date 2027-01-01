@@ -62,21 +62,21 @@ function unpackTiles(tiles, limit, maxTiles) {
 function packTargets(targets, cells) {
   const packed = [];
   for (let i = 0; i < targets.length;) {
-    const [id, x, y, speed] = targets[i];
+    const [id, x, y, speed, lift] = targets[i];
     const start = cells.get(id);
     const dx = x - start.x, dy = y - start.y;
     let count = 1;
     while (i + count < targets.length) {
-      const [otherId, otherX, otherY, otherSpeed] = targets[i + count];
+      const [otherId, otherX, otherY, otherSpeed, otherLift] = targets[i + count];
       const cell = cells.get(otherId);
-      if (otherId !== id + count || otherX !== cell.x + dx || otherY !== cell.y + dy || otherSpeed !== speed) break;
+      if (otherId !== id + count || otherX !== cell.x + dx || otherY !== cell.y + dy || otherSpeed !== speed || otherLift !== lift) break;
       count++;
     }
     if (count < 3 && speed === undefined) {
       packed.push(targets[i]);
       i++;
     } else {
-      packed.push(speed === undefined ? [id, dx, dy, count] : [id, dx, dy, count, speed]);
+      packed.push(speed === undefined ? [id, dx, dy, count] : [id, dx, dy, count, speed, ...(lift ? [lift] : [])]);
       i += count;
     }
   }
@@ -100,7 +100,7 @@ function mapTargets(wire, convert) {
 export function packWire(wire) {
   let packing = 1;
   const targeted = mapTargets(wire, (targets, cells) => {
-    if (targets.some(target => target.length === 4)) packing = 2;
+    if (targets.some(target => target.length > 3)) packing = 2;
     return packTargets(targets, cells);
   });
   return { ...mapTiles(targeted, packTiles), p: packing };
@@ -121,8 +121,8 @@ export function unpackWire(wire, maxEntries) {
     check(Array.isArray(targets));
     const unpacked = [];
     for (const row of targets) {
-      check(Array.isArray(row) && row.length >= 3 && row.length <= (wire.p === 2 ? 5 : 4) && row.every(Number.isSafeInteger));
-      const [id, x, y, count = 1, speed] = row;
+      check(Array.isArray(row) && row.length >= 3 && row.length <= (wire.p === 2 ? 6 : 4) && row.every(Number.isSafeInteger));
+      const [id, x, y, count = 1, speed, lift] = row;
       expandedTargets += count;
       check(count >= 1 && expandedTargets <= maxEntries && unpacked.length + count <= cells.size);
       if (row.length === 3) unpacked.push(row);
@@ -131,6 +131,7 @@ export function unpackWire(wire, maxEntries) {
         check(cell !== undefined);
         const target = [id + i, cell.x + x, cell.y + y];
         if (speed !== undefined) target.push(speed);
+        if (lift !== undefined) target.push(lift);
         unpacked.push(target);
       }
     }

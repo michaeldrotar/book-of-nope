@@ -21,13 +21,13 @@ function pen(canvas) {
     save() { saved.push([now, known.globalAlpha]); },
     restore() { [now, known.globalAlpha] = saved.pop(); },
     getTransform: () => now,
-    setTransform(a, b, c, d, e, f) { now = { a, d, e, f }; },
+    setTransform(a, b, c, d, e, f) { now = a.a ? a : { a, d, e, f }; },
     translate(x, y) { now = { ...now, e: now.e + x * now.a, f: now.f + y * now.d }; },
     scale(x, y) { now = { ...now, a: now.a * x, d: now.d * y }; },
     measureText: text => ({ width: 10 * text.length }),
     createImageData: (width, height) => ({ data: new Uint8ClampedArray(4 * width * height) }),
     createPattern: () => ({ setTransform() {} }),
-    lineTo() { points++; },
+    lineTo() { points++; }, bezierCurveTo() { points++; },
   };
   return new Proxy(known, { get: (known, name) => known[name] ?? (() => { if (DRAWS.has(name)) draws++; }) });
 }
@@ -36,7 +36,7 @@ function newCanvas(width = 300, height = 150) {
   return canvas;
 }
 globalThis.document = { createElement: () => newCanvas() };
-globalThis.Path2D = class { rect() {} };
+globalThis.Path2D = class { rect() {} moveTo() {} lineTo() { points++; } closePath() {} addPath() {} arc() {} ellipse() {} };
 globalThis.DOMMatrix = class {};
 const { drawPage } = await import('../src/draw.js'), { drawWorld } = await import('../src/world-art.js'), { playthrough } = await import('../src/scenes.js');
 
@@ -64,10 +64,10 @@ async function homepage() {
 
 // The moments of perf/scenes.js, and the most that a frame of each may take: a tenth more than it does.
 for (const [name, open, most] of [
-  ['a small level at rest', () => level(starterLevel('baby-steps')), { draws: 20, points: 335 }],
-  ['a very large level', () => level(fromWire(hugeLevel())), { draws: 595, points: 5700 }],
-  ['the map', map, { draws: 97, points: 1140 }],
-  ['the homepage demo', homepage, { draws: 103, points: 2300 }],
+  ['a small level at rest', () => level(starterLevel('baby-steps')), { draws: 20, points: 40 }],
+  ['a very large level', () => level(fromWire(hugeLevel())), { draws: 555, points: 218 }],
+  ['the map', map, { draws: 169, points: 43 }],
+  ['the homepage demo', homepage, { draws: 40, points: 203 }],
 ]) test(`${name} draws no more than it has to`, async () => {
   const draw = await open();
   let frames = 0;

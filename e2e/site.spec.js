@@ -2,6 +2,7 @@ import { test, expect, devices } from '@playwright/test';
 import { packLevel } from '../src/format.js';
 import { screenful, standIn } from './stand-in.js';
 import { strollLevel } from './stroll.js';
+import { UPDATES, updateAddress } from '../src/updates.js';
 
 const data = packLevel(strollLevel('Walk')).buffer, map = { page: 'walkwalk00', address: 'CCCCCCC-one', title: 'One', maker: 'Ada', makerAddress: 'M9TQ2CH-ada', data };
 const list = { address: '7WHD2XQ-short-walks', name: 'Short walks', note: '', maker: 'Ben', makerAddress: 'N9TQ2CH-ben' };
@@ -19,7 +20,8 @@ const site = standIn(test, {
   'maps:shared': () => map,
 });
 
-const PAGES = ['/', '/levels', '/lists', `/lists/${list.address}`, `/players/${map.makerAddress}`, '/privacy', '/admin', '/me', '/replays', '/play', '/editor', `/editor/${map.address}`, '/play/baby-steps', `/levels/${map.address}`, `/levels/${map.address}?list=${list.address}`];
+const LATEST = updateAddress(UPDATES[0]);
+const PAGES = ['/', '/levels', '/lists', `/lists/${list.address}`, `/players/${map.makerAddress}`, '/privacy', '/whats-new', LATEST, '/admin', '/admin/reference', '/me', '/replays', '/play', '/editor', `/editor/${map.address}`, '/play/baby-steps', `/levels/${map.address}`, `/levels/${map.address}?list=${list.address}`];
 const { defaultBrowserType, ...upright } = devices['iPhone 13'], { defaultBrowserType: _, ...sideways } = devices['iPhone 13 landscape'];
 
 async function expectLinks(page) {
@@ -56,4 +58,45 @@ test.describe('a phone', () => {
     await expect(page.getByRole('navigation', { name: 'Site' })).toBeHidden();
     await expect(page.getByLabel('Level playfield')).toBeVisible();
   });
+});
+
+test('a picture in What’s new plays and pauses, and its title opens the update', async ({ page }) => {
+  await page.goto(`${site()}/whats-new`);
+  await page.getByRole('button', { name: /^Pause: / }).click();
+  await page.getByRole('button', { name: /^Play: / }).click();
+  await expect(page.getByRole('button', { name: /^Pause: / })).toBeVisible();
+  await page.getByRole('link', { name: 'Construction paper' }).click();
+  await expect(page).toHaveURL(`${site()}${LATEST}`);
+  await expect(page.getByRole('heading', { name: 'Construction paper' })).toBeVisible();
+});
+
+test('an admin can see more of a level while playing it', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/play/mind-the-margin');
+  await expect(page.getByText('Ink blots')).toBeVisible();
+  const picture = () => page.locator('#page').evaluate(canvas => canvas.toDataURL()), before = await picture();
+  await page.getByRole('button', { name: 'Level tools' }).click();
+  await page.getByRole('button', { name: 'Triggers' }).click();
+  await expect.poll(picture).not.toBe(before);
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Triggers', pressed: true })).toBeVisible();
+  // What is chosen in one tab shows in the others.
+  const other = await page.context().newPage();
+  await other.goto('/play/baby-steps');
+  await other.getByRole('button', { name: 'Hit shapes' }).click();
+  await expect(page.getByRole('button', { name: 'Hit shapes', pressed: true })).toBeVisible();
+  await other.getByRole('button', { name: 'Hit shapes' }).click(); await other.close();
+  await page.bringToFront();
+  await page.getByRole('button', { name: 'Level tools' }).click();
+  await expect(page.getByRole('button', { name: 'Triggers' })).toBeHidden();
+  await expect.poll(picture).toBe(before);
+});
+
+test('a song in What’s new plays until it is stopped, also after picking another', async ({ page }) => {
+  await page.goto(LATEST);
+  await page.getByRole('button', { name: 'Listen' }).click();
+  await page.getByRole('button', { name: 'Rainy desk' }).click();
+  await expect(page.getByRole('button', { name: 'Rainy desk', pressed: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await expect(page.getByRole('button', { name: 'Listen' })).toBeVisible();
 });

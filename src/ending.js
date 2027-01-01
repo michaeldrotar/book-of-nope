@@ -15,9 +15,9 @@ export function planEnding(runs, { quiet = false, stamped = !quiet } = {}) {
   return { ...plan, runs, intro, stampLands: intro * .42, replayEnd, contact, bound, total, beats: [intro, intro + plan.playDuration, replayEnd, contact, total] };
 }
 
-export function drawEnding(ctx, level, plan, time, { layout, game, stage, still = false, view, actions = [], focused, circle = 0 }) {
+export function drawEnding(ctx, level, plan, time, { layout, game, stage, still = false, view, actions = [], focused, circle = 0, draw = drawPage }) {
   const { runs, intro, replayEnd, bound } = plan, replaying = time >= intro;
-  drawPage(ctx, level, {
+  draw(ctx, level, {
     mode: 'play', game, view, recap: replaying ? replayFrame(runs, time - intro, plan) : null,
     ...(!replaying && { stage, leaving: time }),
     animationTime: still ? 0 : Math.max(0, time - intro),

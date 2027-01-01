@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f3ebdc"><meta name="robots" content="noindex">
+  <title>Reference - Book of Nope</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/icon.svg">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="preload" as="font" type="font/woff2" href="/node_modules/@fontsource/caveat/files/caveat-latin-700-normal.woff2" crossorigin>
+  <link rel="stylesheet" href="/node_modules/@fontsource/caveat/latin-700.css">
+  <link rel="stylesheet" href="/src/home.css">
+  <script type="module" src="https://www.stayputgames.com/admin/admin.js"></script>
+</head>
+<body data-admin hidden>
+  %STUDIO_HEADER%
+  %HEADER%
+  <main class="shows">
+    <p><a href="/admin">← Admin</a></p>
+    <div class="page-head"><div><h1>Reference</h1><p>Everything the game is made of, drawn and played by the game’s own code.</p></div></div>
+    <nav class="tabs" aria-label="On this page"><a href="#blob">The blob</a><a href="#moves">What he does</a><a href="#rules">Jump and triggers</a><a href="#touching">Touching</a><a href="#paper">Moving paper</a><a href="#ink">Ink</a><a href="#things">Things</a><a href="#colors">Colors</a><a href="#sounds">Sounds</a></nav>
+    <section id="blob" aria-labelledby="blob-heading"><h2 id="blob-heading">The blob</h2><h3>When nothing happens</h3><div id="idles" class="poses"></div><h3>Moving</h3><div id="plays" class="poses"></div></section>
+    <section id="moves" aria-labelledby="moves-heading"><h2 id="moves-heading">What he does</h2><div id="move-shows" class="moments two"></div></section>
+    <section id="rules" aria-labelledby="rules-heading"><h2 id="rules-heading">Jump and triggers</h2><p>A trigger lights up once it goes off. <a href="/whats-new">What’s new</a> compares these with the older rules.</p><div id="rule-shows" class="moments two"></div></section>
+    <section id="touching" aria-labelledby="touching-heading"><h2 id="touching-heading">What counts as touching</h2><p>It counts as a touch when the yellow lines meet. Each picture stops at the moment it’s touched.</p><div id="touch-shows" class="moments two"></div></section>
+    <section id="paper" aria-labelledby="paper-heading"><h2 id="paper-heading">Moving paper</h2><div id="way-shows" class="moments"></div><div id="paper-shows" class="moments two"></div></section>
+    <section id="ink" aria-labelledby="ink-heading"><h2 id="ink-heading">Ink</h2><div id="ink-shows" class="moments two"></div><h3>On a dark page</h3><div id="dark-shows" class="moments"></div></section>
+    <section id="things" aria-labelledby="things-heading"><h2 id="things-heading">Things</h2><p><label>Colors <select id="thing-colors"></select></label></p><ul id="thing-list" class="things"></ul></section>
+    <section id="colors" aria-labelledby="colors-heading"><h2 id="colors-heading">Colors</h2><ul id="color-list" class="cards"></ul></section>
+    <section id="sounds" aria-labelledby="sounds-heading"><h2 id="sounds-heading">Sounds</h2><p><button id="mute" type="button" aria-pressed="false">Mute</button> <label>Volume <input id="volume" type="range" min="0" max="100" step="5" value="50"></label></p><h3>Music</h3><div id="music" class="actions"></div><h3>Effects</h3><div id="effects" class="actions"></div></section>
+  </main>
+  %FOOTER%
+  <script type="module" src="/src/reference.js"></script>
+</body></html>

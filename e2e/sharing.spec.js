@@ -93,7 +93,7 @@ test('open the same completed replay from a link, an old code and a file', async
   await page.clock.runFor(450);
   await page.keyboard.up('ArrowLeft');
   await expect(page.locator('#deaths')).toHaveText('1');
-  await page.clock.runFor(600);
+  await page.clock.runFor(1750);
   await page.keyboard.down('ArrowRight');
   await page.clock.runFor(500);
   await expect(coins).toHaveText('Coins 1/2');

@@ -11,7 +11,7 @@ const RECORDED = 'TU9SMh-LCAAAAAAAABM9kUloFEEUhq3qTnVNUEREvTYl6MFnnFddNfbMRUTBBQ
 const page = { width: 32, height: 18 };
 function run(outcome, ticks, direction, index, y = 12, x = 4, deathCause = DEATH_CAUSE.FALL) {
   const player = { ...PLAYER, x, y, facing: direction, vx: 0, vy: 0 };
-  const game = { player, level: { ...page, layers: [] }, deathCause: outcome === 'dead' ? deathCause : null };
+  const game = { player, objects: new Map(), level: { ...page, layers: [] }, deathCause: outcome === 'dead' ? deathCause : null };
   const attempt = beginAttempt(game);
   for (let i = 0; i < ticks; i++) { player.x += direction * .04; recordAttempt(attempt, game); }
   return finishAttempt(attempt, game, outcome, index);
@@ -82,7 +82,7 @@ test('a long failed attempt still finishes before the winning ghost', () => {
 
 test('a fast fall earns a handwritten reaction at landing', () => {
   const player = { ...PLAYER, x: 4, y: 12, facing: 1, vx: 0, vy: 22, grounded: false };
-  const game = { player, level: { ...page, layers: [] } };
+  const game = { player, objects: new Map(), level: { ...page, layers: [] } };
   const attempt = beginAttempt(game);
   player.y += player.vy * STEP;
   recordAttempt(attempt, game);

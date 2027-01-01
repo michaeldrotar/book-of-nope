@@ -61,7 +61,7 @@ function entities(level, kind) {
 function mergeEntity(base, local, remote) {
   // A replacement can reuse the ID of the last tile or trigger that was erased.
   if (!!local.cells !== !!base.cells || !!local.cells !== !!remote.cells) return local;
-  const item = fields(base, local, remote, ['group', 'type', 'speed', 'repeat']);
+  const item = fields(base, local, remote, ['group', 'type', 'color', 'speed', 'repeat']);
   if (local.layer !== base.layer) item.layer = local.layer;
   if (local.cells) {
     item.cells = rows(base.cells, local.cells, remote.cells, cell);
@@ -93,7 +93,7 @@ function mergeLayers(base, local, remote) {
 }
 
 function combine(base, local, remote) {
-  const level = fields(base, local, remote, ['name', 'note', 'song', 'width', 'height']);
+  const level = fields(base, local, remote, ['rules', 'name', 'note', 'song', 'theme', 'width', 'height']);
   level.layers = mergeLayers(base, local, remote);
   const layers = index(level.layers);
   const collect = data => ['objects', 'triggers'].flatMap(kind => entities(data, kind));

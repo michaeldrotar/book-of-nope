@@ -70,6 +70,14 @@ test('the owner pauses saving and turns it back on', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Pause all saving' })).toBeVisible();
 });
 
+test('the admin page leads to everything the game is made of, and back', async ({ page }) => {
+  await page.goto(`${site()}/admin`);
+  await page.getByRole('link', { name: 'Reference' }).click();
+  await expect(page.getByRole('heading', { name: 'Reference' })).toBeVisible();
+  await page.getByRole('link', { name: '← Admin' }).click();
+  await expect(page.getByRole('heading', { name: 'Admin' })).toBeVisible();
+});
+
 for (const [who, user] of [['a guest', null], ['another player', { id: 'user_ada' }]]) test(`${who} finds nothing there`, async ({ page, context }) => {
   const live = 'https://bookofnope.stayputgames.com';
   await context.route(`${live}/**`, async route => route.fulfill({ response: await route.fetch({ url: route.request().url().replace(live, site()) }) }));
@@ -80,4 +88,8 @@ for (const [who, user] of [['a guest', null], ['another player', { id: 'user_ada
   await page.goto(`${live}/admin`);
   await expect(page.locator('body')).toHaveText(/^The page could not be found\s+NOT_FOUND$/);
   await expect(page).toHaveTitle('');
+  await page.goto(`${live}/play/paperweight`);
+  await expect(page.getByText('Ink blots')).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  await expect(page.getByRole('button', { name: 'Level tools' })).toHaveCount(0);
 });

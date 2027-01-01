@@ -1,4 +1,5 @@
-import { VERSION, RULES, MAX_DIMENSION, MAX_LAYERS, MAX_PAGE_NAME, MAX_PAGE_NOTE, MAX_ITEM_NAME, MIN_SPEED, MAX_SPEED, SONGS, TYPES, TYPE_NAMES, triggers, inside, validDestination, validPlacement, cellKey, isMovable, isUnique, objectKey, triggerItemKey } from './level.js';
+import { VERSION, RULES, MAX_DIMENSION, MAX_LAYERS, MAX_PAGE_NAME, MAX_PAGE_NOTE, MAX_ITEM_NAME, MIN_SPEED, MAX_SPEED, SONGS, TYPES, TYPE_NAMES, triggers, targetSpeed, inside, validDestination, validPlacement, cellKey, isMovable, isUnique, objectKey, triggerItemKey } from './level.js';
+import { THEMES } from './themes.js';
 import { packWire, unpackWire, tileIndex, tilePosition, tileIndexLimit } from './packed.js';
 import { codeLimit, decodeCode, encodeCode, gunzipFile, gzipFile } from './portable.js';
 
@@ -17,7 +18,7 @@ const speed = value => Number.isInteger(value) && value >= MIN_SPEED && value <=
 
 function requireVersions(version, rules) {
   require(version === VERSION, `Unsupported level format version: ${version}.`);
-  require(rules === RULES, `Unsupported simulation rules version: ${rules} for level format ${version}.`);
+  require(Number.isInteger(rules) && rules >= 1 && rules <= RULES, `Unsupported simulation rules version: ${rules} for level format ${version}.`);
 }
 
 // Structural validation also accepts drafts without a spawn or exit.
@@ -27,6 +28,7 @@ export function validateLevel(level) {
   require(string(level.name, MAX_PAGE_NAME), `Give the level a name (1–${MAX_PAGE_NAME} characters).`);
   if (Object.hasOwn(level, 'note')) require(string(level.note, MAX_PAGE_NOTE), `Use up to ${MAX_PAGE_NOTE} characters for the level note.`);
   if (Object.hasOwn(level, 'song')) require(SONGS.includes(level.song), 'Unknown level music.');
+  if (Object.hasOwn(level, 'theme')) require(Object.hasOwn(THEMES, level.theme), 'Unknown level theme.');
   require(Number.isInteger(level.width) && Number.isInteger(level.height) && level.width >= 8 && level.height >= 6 && level.width <= MAX_DIMENSION && level.height <= MAX_DIMENSION, 'Invalid level dimensions.');
   require(Array.isArray(level.layers) && level.layers.length > 0 && level.layers.length <= MAX_LAYERS, 'Invalid number of layers.');
   const ids = new Set(), groups = new Set(), byId = new Map(), uniqueTypes = new Set();
@@ -43,6 +45,7 @@ export function validateLevel(level) {
     };
     for (const object of layer.objects) {
       require(record(object) && Number.isInteger(object.type) && object.type >= TYPES.BLOCK && object.type < TYPE_NAMES.length && validId(object.group), 'Invalid object.');
+      require(object.color === undefined || object.color === 1 && object.type === TYPES.BLOCK, 'Invalid block color.');
       claim(object.id); claimCell(object, object.type); byId.set(object.id, object);
       groups.add(object.group);
       if (isUnique(object.type)) {
@@ -63,6 +66,7 @@ export function validateLevel(level) {
       require(record(target) && byId.has(target.id) && isMovable(byId.get(target.id).type) && !targeted.has(target.id), 'A trigger has an invalid or duplicate target.');
       require(validDestination(level, target.x, target.y), 'A trigger destination is too far outside the level.');
       require(target.speed === undefined || speed(target.speed), 'Invalid connection speed.');
+      require(target.lift === undefined || target.lift === true, 'Invalid connection movement.');
       targeted.add(target.id);
     }
   }
@@ -74,14 +78,25 @@ export function validateLevel(level) {
   return level;
 }
 
+// The blocks in the second color, as the first ID of each run and how many follow on from it.
+function colorRuns(level) {
+  const runs = [];
+  for (const id of level.layers.flatMap(layer => layer.objects.filter(o => o.color).map(o => o.id)).sort((a, b) => a - b)) {
+    if (id === runs.at(-1)?.[0] + runs.at(-1)?.[1]) runs.at(-1)[1]++; else runs.push([id, 1]);
+  }
+  return runs;
+}
+
 // Compact schema; layer order and entity IDs are preserved exactly.
 export function toWire(level) {
   validateLevel(level);
   const index = c => c.y * level.width + c.x;
   const hasMarginTiles = level.layers.some(layer => layer.objects.some(o => !inside(level, o.x, o.y)));
-  const targets = trigger => trigger.targets.map(o => o.speed === undefined ? [o.id, o.x, o.y] : [o.id, o.x, o.y, o.speed]);
-  return { v: level.version, r: level.rules, n: level.name, ...(level.note ? { t: level.note } : {}), ...(level.song ? { a: level.song } : {}),
-    ...(level.names ? { g: level.names } : {}), ...(hasMarginTiles ? { m: 1 } : {}), s: [level.width, level.height], l: level.layers.map(layer => [
+  const colors = colorRuns(level);
+  // Something that lifts always names its speed.
+  const targets = trigger => trigger.targets.map(o => o.lift ? [o.id, o.x, o.y, targetSpeed(trigger, o), 1] : o.speed === undefined ? [o.id, o.x, o.y] : [o.id, o.x, o.y, o.speed]);
+  return { v: level.version, r: level.rules, n: level.name, ...(level.note ? { t: level.note } : {}), ...(level.song ? { a: level.song } : {}), ...(level.theme ? { h: level.theme } : {}),
+    ...(level.names ? { g: level.names } : {}), ...(hasMarginTiles ? { m: 1 } : {}), ...(colors.length ? { c: colors } : {}), s: [level.width, level.height], l: level.layers.map(layer => [
     layer.id, layer.name,
     layer.objects.map(o => [o.id, o.type, tileIndex(level, o), o.group]),
     layer.triggers.map(t => {
@@ -116,9 +131,9 @@ export function fromWire(wire) {
   const targets = data => {
     require(Array.isArray(data), 'Invalid target list.');
     return data.map(o => {
-      require(tuple(o, 3) || tuple(o, 4), 'Invalid target tuple.');
+      require(tuple(o, 3) || tuple(o, 4) || tuple(o, 5) && o[4] === 1, 'Invalid target tuple.');
       const [id, x, y, speed] = o;
-      return { id, x, y, ...(o.length === 4 ? { speed } : {}) };
+      return { id, x, y, ...(o.length > 3 ? { speed } : {}), ...(o.length === 5 ? { lift: true } : {}) };
     });
   };
   const layers = wire.l.map(row => {
@@ -132,19 +147,28 @@ export function fromWire(wire) {
       return trigger;
     }) };
   });
+  if (Object.hasOwn(wire, 'c')) {
+    const blocks = new Map(layers.flatMap(layer => layer.objects).filter(o => o.type === TYPES.BLOCK).map(o => [o.id, o]));
+    require(Array.isArray(wire.c), 'Invalid block colors.');
+    for (const run of wire.c) {
+      require(tuple(run, 2) && run.every(validId) && run[1] <= blocks.size, 'Invalid block colors.');
+      for (let id = run[0]; id < run[0] + run[1]; id++) { require(blocks.has(id), 'Invalid block colors.'); blocks.get(id).color = 1; }
+    }
+  }
   const level = { version: wire.v, rules: wire.r, name: wire.n, width, height, layers };
   if (Object.hasOwn(wire, 't')) level.note = wire.t;
   if (Object.hasOwn(wire, 'a')) level.song = wire.a;
+  if (Object.hasOwn(wire, 'h')) level.theme = wire.h;
   if (Object.hasOwn(wire, 'g')) level.names = wire.g;
   return validateLevel(level);
 }
 
 export const stringifyLevel = level => JSON.stringify(toWire(level));
-// Only what decides whether a level can be beaten. Names, notes, music, layers and groups are left out.
+// Only what decides whether a level can be beaten. The first rules are left out, so that their fingerprints stay the same. Names, notes, music, colors, layers and groups are left out.
 export function gameplayText(level) {
-  const { s: size, l: layers } = toWire(level);
+  const { r: rules, s: size, l: layers } = toWire(level);
   const objects = layers.flatMap(([, , objects]) => objects.map(([id, type, cell]) => [id, type, cell])).sort(([a], [b]) => a - b);
-  return JSON.stringify([size, objects, layers.flatMap(([, , , triggers]) => triggers.map(trigger => trigger.slice(0, 5)))]);
+  return JSON.stringify([...(rules > 1 ? [rules] : []), size, objects, layers.flatMap(([, , , triggers]) => triggers.map(trigger => trigger.slice(0, 5)))]);
 }
 export function parseLevel(text) {
   require(typeof text === 'string' && text.length <= MAX_JSON, 'Level data is too large.');

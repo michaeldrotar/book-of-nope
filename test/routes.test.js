@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { linkedMap, pageAddress, pageAt, playerAt } from '../src/routes.js';
+import { UPDATES, updateAddress } from '../src/updates.js';
 
 const site = 'https://example.com';
 
@@ -23,6 +24,7 @@ test('every link opens its page at that page\'s address', () => {
     ['/me', '/me', 'me'],
     ['/lists/7WHD2XQ-spooky-maps', '/lists/7WHD2XQ-spooky-maps', 'list'],
     ['/editor/abcdefgh12', '/editor/abcdefgh12', 'map'],
+    [updateAddress(UPDATES[0]), updateAddress(UPDATES[0]), 'update'],
     ['/admin?player=7WHD2XQ', '/admin?player=7WHD2XQ', 'admin'],
     ['/?play=1', '/play', 'play'],
     ['/replays#H4sI-_', '/replays#H4sI-_', 'replay'],

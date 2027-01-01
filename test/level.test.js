@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
-import { SONGS, TYPES, emptyLevel, paintObject, paintTrigger, addLayer, objectKey, triggerKey, triggerItemKey, eraseCell, removeSelection, moveSelection, layerShift, moveSelectionLayers, moveDestinations, nextId, triggerConflicts, triggers } from '../src/level.js';
+import { SONGS, TYPES, emptyLevel, paintObject, paintTrigger, addLayer, objectKey, triggerKey, triggerItemKey, eraseCell, removeSelection, repaintBlock, switchColor, moveSelection, layerShift, moveSelectionLayers, moveDestinations, nextId, triggerConflicts, triggers } from '../src/level.js';
 import { sampleLevel } from '../src/starters.js';
 import { encodeLevel, decodeLevel, stringifyLevel, gameplayText, parseLevel, toWire, fromWire, validateLevel } from '../src/format.js';
 import { box, copyItems, itemsInBox, itemsOnLayers, mergePaintedGroups, pasteItems, regroup } from '../src/selection.js';
@@ -15,6 +15,40 @@ test('versioned compressed levels round-trip notes, music, group IDs and destina
   const { t, ...withoutNote } = toWire(level);
   assert.equal(t, level.note);
   assert.equal(fromWire(withoutNote).note, undefined);
+});
+
+test('a level keeps its rules, and other rules make it another level to beat', () => {
+  const level = emptyLevel(8, 6), older = { ...level, rules: 1 };
+  assert.equal(level.rules, 2);
+  assert.equal(parseLevel(stringifyLevel(older)).rules, 1);
+  assert.notEqual(gameplayText(older), gameplayText(level));
+});
+
+test('block colors and a theme are kept in files and leave the way a level plays alone', async () => {
+  const level = emptyLevel(8, 6), [layer] = level.layers, group = nextId(level), plain = gameplayText(level);
+  assert.equal(gameplayText({ ...level, theme: 'night' }), plain);
+  for (let x = 0; x < 6; x++) paintObject(level, layer.id, TYPES.BLOCK, x, 4, group, Number(x > 1 && x !== 4));
+  const before = gameplayText(level);
+  level.theme = 'night';
+  assert.deepEqual(layer.objects.map(o => o.color ?? 0), [0, 0, 1, 1, 0, 1]);
+  assert.deepEqual(parseLevel(stringifyLevel(level)), level);
+  assert.deepEqual(await decodeLevel(await encodeLevel(level)), level);
+  assert.ok(switchColor(level, new Set([objectKey(group)])));
+  assert.deepEqual(layer.objects.map(o => o.color ?? 0), [1, 1, 1, 1, 1, 1]);
+  switchColor(level, new Set([objectKey(group)]));
+  assert.ok(layer.objects.every(o => !Object.hasOwn(o, 'color')));
+  assert.equal(gameplayText(level), before);
+  const wire = toWire(level);
+  assert.throws(() => fromWire({ ...wire, h: 'plaid' }), /level theme/);
+  for (const c of [[[999, 1]], [[layer.objects[0].id, 1e9]], [[1]], 'all']) assert.throws(() => fromWire({ ...wire, c }), /block colors/);
+});
+
+test('painting over a block with the other color keeps its triggers and joins the stroke', () => {
+  const level = emptyLevel(8, 6), [layer, events] = level.layers, block = paintObject(level, layer.id, TYPES.BLOCK, 3, 4), trigger = paintTrigger(level, events.id, 1, 1);
+  trigger.targets = [{ id: block.id, x: 5, y: 4 }]; level.names = { [objectKey(block.group)]: 'Lid' };
+  repaintBlock(level, block, 40, 1);
+  assert.deepEqual([block.color, block.group, trigger.targets.length, level.names], [1, 40, 1, undefined]);
+  validateLevel(level);
 });
 
 test('invalid or unsupported levels cannot silently load', async () => {

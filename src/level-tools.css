@@ -1,0 +1,17 @@
+body:not(.playing) :is(#level-tools,#level-tools-open){display:none}
+#level-tools-open[aria-expanded=true]{background:var(--well)}
+/* A tab on the top edge of the map. The map makes room for it, so it covers nothing. */
+#level-tools{--tab:42px;display:flex;align-items:center;gap:6px;box-sizing:border-box;height:var(--tab);margin-left:10px;padding:4px 8px;border-radius:10px 12px 0 0;background:#2b2533;color:#fff6e2}
+#level-tools[hidden]{display:none}
+#level-tools :is(button,select){width:auto;min-height:32px;padding:0 11px 2px;border:1.5px solid #fff6e266;background:none;color:inherit;font:700 20px/1.1 var(--hand);white-space:nowrap}
+#level-tools select{min-width:172px;padding-right:26px}
+#level-tools option{color:#29232a}
+#level-tools [aria-pressed=true]{border-color:#ffd60a;background:#ffd60a;color:#29232a}
+body.playing .stage:has(>#level-tools:not([hidden])){grid-template:42px auto/auto;place-items:start;place-content:center}
+body.playing .stage:has(>#level-tools:not([hidden]))>.paper-wrap{width:min(100cqw,(100cqh - 50px) * var(--aspect))}
+@media(pointer:coarse),(max-width:800px){
+  body.playing .stage:has(>#level-tools:not([hidden])){place-content:start center}
+  /* The steering area begins below the tab, so that the tab can be pressed. */
+  body.playing .page-area:has(#level-tools:not([hidden])) #touch{margin-top:46px}
+}
+@media(max-width:400px){#level-tools{gap:4px;margin-left:0;padding-inline:6px}#level-tools :is(button,select){padding-inline:8px}#level-tools select{min-width:160px;padding-right:22px}}

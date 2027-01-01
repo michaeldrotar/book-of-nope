@@ -1,3 +1,4 @@
+import { UPDATES, updateAddress } from './updates.js';
 import firstPages from './zones/first-pages.json' with { type: 'json' };
 
 // The starter levels' map, one zone after another. Each zone places its levels and paths on a page of scenery.
@@ -13,7 +14,10 @@ export const PAGES = {
   '/lists': 'lists',
   '/me': 'me',
   '/privacy': 'privacy',
+  '/whats-new': 'whats-new',
+  ...Object.fromEntries(UPDATES.map(update => [updateAddress(update), 'update'])),
   '/admin': 'admin',
+  '/admin/reference': 'reference',
 };
 // The parts of the site that every page links to.
 const LINKS = [['/play', 'Play'], ['/levels', 'Levels'], ['/lists', 'Lists'], ['/replays', 'Replays'], ['/editor', 'Create']];
@@ -23,7 +27,7 @@ export const HEADER = `<header class="site-header">
     <nav id="site-nav" class="site-nav" popover aria-label="Site">${LINKS.map(([path, name]) => `<a href="${path}">${name}</a>`).join('')}</nav>
     <button id="site-menu" class="site-menu" type="button" popovertarget="site-nav" aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
   </header>`;
-export const FOOTER = `<footer class="site-footer"><span>Book of Nope</span><a href="/privacy">Privacy</a><a href="https://www.stayputgames.com/terms">Terms</a><a href="https://github.com/michaeldrotar/book-of-nope">Source on GitHub</a><a href="/THIRD_PARTY_NOTICES.txt">Third-party licenses</a></footer>`;
+export const FOOTER = `<footer class="site-footer"><span>Book of Nope</span><a href="/whats-new">What’s new</a><a href="/privacy">Privacy</a><a href="https://www.stayputgames.com/terms">Terms</a><a href="https://github.com/michaeldrotar/book-of-nope">Source on GitHub</a><a href="/THIRD_PARTY_NOTICES.txt">Third-party licenses</a></footer>`;
 // Which of those links an address belongs to, such as `/levels` for `/levels/7WHD2XQ-stairs`.
 export const sectionOf = ({ pathname }) => LINKS.find(([path]) => pathname === path || pathname.startsWith(`${path}/`))?.[0];
 // The map of the main game that an address such as `/play/baby-steps` opens.

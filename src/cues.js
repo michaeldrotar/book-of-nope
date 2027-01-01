@@ -131,12 +131,12 @@ function createPicker(id, label, { pick, point }) {
 
 // Lists every trigger from left to right with the items it moves. Each bar shows how long a move takes. A `locked` sheet can be read but not changed.
 export function createCueSheet({ focusTrigger, preview, setRepeat, connect, disconnect, editConnection, highlightItem, locked = false }) {
-  const list = document.getElementById('cue-list'), ruler = document.getElementById('cue-axis');
+  const sheet = document.getElementById('cue-sheet'), list = document.getElementById('cue-list'), ruler = document.getElementById('cue-axis');
   const cues = new Map();
   let timeScale = 1, shown = '';
 
   function createRow(triggerId, itemKey) {
-    let connection, distance = 0, dragged = null, type;
+    let connection, distance = 0, dragged = null, look;
     const setSpeed = speed => editConnection(connection, 'speed', speed);
     const icon = el('canvas', { width: 60, height: 60, className: 'brush-icon', 'aria-hidden': 'true' }), name = el('span');
     const select = button('cue-item', () => focusTrigger(triggerId, itemKey), icon, name);
@@ -147,6 +147,12 @@ export function createCueSheet({ focusTrigger, preview, setRepeat, connect, disc
       return { node: el('label', { className: 'offset' }, arrow, input), show(value) { show(value); arrow.textContent = value < 0 ? less : value > 0 ? more : none; } };
     };
     const across = offset('x', 'Horizontal offset', ['←', '→', '↔']), down = offset('y', 'Vertical offset', ['↑', '↓', '↕']);
+
+    const ways = [['Slide', 'Stays flat on the page and hits what is in its way'], ['Lift', 'Comes up off the page and passes over everything until it lands']].map(([name, title], lift) => {
+      const way = button('', () => editConnection(connection, 'lift', !!lift), name);
+      way.title = title;
+      return way;
+    });
 
     const presets = SPEED_PRESETS.map(([speed, title]) => {
       const label = `${title}, ${speed} cells per second${speed === DEFAULT_SPEED ? ' (default)' : ''}`;
@@ -192,6 +198,7 @@ export function createCueSheet({ focusTrigger, preview, setRepeat, connect, disc
     const remove = button('remove', () => disconnect(triggerId, connection), '×');
     remove.hidden = locked;
     const node = el('div', { className: 'cue-row' }, select,
+      el('div', { className: 'cue-presets cue-way', role: 'group', 'aria-label': 'How it moves' }, ...ways),
       el('div', { className: 'cue-move' }, across.node, down.node),
       el('div', { className: 'cue-speed' }, el('div', { className: 'cue-presets', role: 'group', 'aria-label': 'Common speeds' }, ...presets), number.input),
       lane, remove);
@@ -204,8 +211,10 @@ export function createCueSheet({ focusTrigger, preview, setRepeat, connect, disc
       select.setAttribute('aria-label', `Edit connection to ${item.name}`);
       remove.title = 'Remove';
       remove.setAttribute('aria-label', `Remove connection to ${item.name}`);
-      if (tile.type !== type) drawBrushIcon(icon, type = tile.type);
+      const looks = [tile.type, tile.color, drawnFor.theme].join();
+      if (looks !== look) { look = looks; drawBrushIcon(icon, tile.type, undefined, { level: drawnFor, color: tile.color }); }
       across.show(connection.dx); down.show(connection.dy);
+      ways.forEach((way, lift) => way.setAttribute('aria-pressed', String(connection.lift === !!lift)));
       showSpeed(connection.speed, connection.duration);
       node.classList.toggle('chosen', chosen);
       select.setAttribute('aria-pressed', String(chosen));
@@ -268,9 +277,11 @@ export function createCueSheet({ focusTrigger, preview, setRepeat, connect, disc
     return { node, update, follow: add.follow, playhead: elapsed => { for (const row of rows.values()) row.playhead(elapsed); } };
   }
 
+  let drawnFor;
   const empty = el('p', { className: 'cue-empty' }, locked ? 'This level has no triggers.' : 'No cues yet. Draw a Trigger on the page, then add what it should move.');
 
   function render(level, items, activeId, selection) {
+    drawnFor = level;
     const byId = connectionIndex(items), leftEdge = trigger => Math.min(...trigger.cells.map(cell => cell.x));
     const next = [...triggers(level)].sort((a, b) => leftEdge(a) - leftEdge(b)).map(trigger => {
       const item = items.find(candidate => candidate.key === triggerItemKey(trigger));

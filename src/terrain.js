@@ -52,7 +52,17 @@ directionalFaces.set(TYPES.ONE_WAY, horizontalFace(0, 0, 1, 0, true));
 
 export const directionalFace = type => directionalFaces.get(type);
 export const hasSurface = type => solids.has(type) || directionalFaces.has(type);
-export const spikeTriangles = type => triangles.get(type);
+// `size` shrinks each of them toward the middle of the side it stands on.
+const smaller = new Map();
+export function spikeTriangles(type, size = 1) {
+  if (size === 1) return triangles.get(type);
+  const key = `${type}:${size}`;
+  if (!smaller.has(key)) smaller.set(key, triangles.get(type).map(triangle => {
+    const [[ax, ay], , [bx, by]] = triangle, x = (ax + bx) / 2, y = (ay + by) / 2;
+    return triangle.map(([a, b]) => [x + (a - x) * size, y + (b - y) * size]);
+  }));
+  return smaller.get(key);
+}
 
 export function solidRect(object) {
   const bounds = solids.get(object.type)?.bounds;

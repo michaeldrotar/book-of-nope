@@ -5,21 +5,21 @@ import { sharedKey } from 'stubworks/keys';
 import { openLoop } from 'stubworks/loop';
 import { BUTTON, buttonsOf, openPads } from 'stubworks/pad';
 import {
-  TYPES, TYPE_NAMES, MAX_DIMENSION, MAX_ITEM_NAME, MAX_LAYERS, MAX_PAGE_NOTE, cloneLevel, nextId, addLayer,
+  RULES, TYPES, TYPE_NAMES, MAX_DIMENSION, MAX_ITEM_NAME, MAX_LAYERS, MAX_PAGE_NOTE, cloneLevel, nextId, addLayer,
   layerById, triggers, occupied, objectKey, triggerKey, triggerItemKey, cellKey, findObject,
-  isMovable, brushType, canRotateTile, rotation, turnTile, paintObject, paintTrigger, extendTrigger, eraseCell, removeSelection, moveSelection, selectedObjects, layerShift, moveSelectionLayers,
+  isMovable, brushType, canRotateTile, rotation, turnTile, paintObject, paintTrigger, repaintBlock, switchColor, extendTrigger, eraseCell, removeSelection, moveSelection, selectedObjects, layerShift, moveSelectionLayers,
   findTrigger, destination, moveDestinations, connectSelection, validDestination, validPlacement, MIN_SPEED, MAX_SPEED, SONGS, playabilityIssues, triggerConflicts,
   targetSpeed, layerSummary,
 } from './level.js';
 import { validateLevel, stringifyLevel, gameplayText, parseLevel, unpackLevel, encodeLevel } from './format.js';
 import { layerItems, namedItems, newestFirst, box, itemsInBox, groupingAction, regroup, mergePaintedGroups, copyItems, pasteItems } from './selection.js';
 import { copyLevel } from './copy.js';
-import { startGame, stepGame, STEP } from './engine.js';
+import { holdOf, playOn, startGame, stepGame, STEP } from './engine.js';
 import { createCueSheet } from './cues.js';
 import { openSound, replayCues } from './sound.js';
 import { MUSIC } from './soundtrack.js';
-import { beforeStep, openStage, waking, watchStep } from './stage.js';
-import { CELL, drawPage, drawBrushIcon, drawLayerThumbnail, endingLayout, sheetTint } from './draw.js';
+import { beforeStep, openStage, trip, waking, watchStep } from './stage.js';
+import { CELL, drawPage, drawBrushIcon, drawLayerThumbnail, endingLayout, sheetTint, themeOf } from './draw.js';
 import { drawEnding, planEnding, progress } from './ending.js';
 import { MAX_SPLAT, beginAttempt, recordAttempt, finishAttempt } from './replay.js';
 import { encodeReplay, REPLAY_EXTENSION, replayLink } from './replay-format.js';
@@ -38,25 +38,42 @@ import { mergeEdits, renameIds, renameKey, undoEdit } from './merge-edits.js';
 import { showEarlierVersions } from './earlier-versions.js';
 import { manageAccess } from './map-access.js';
 import { canEdit as canEditDraft, canShare, roles } from './roles.js';
-import { accountMenuOpen, followUser, lastPlayer, openAs, openSession, refreshProfile, signIn } from './session.js';
+import { songArt } from './song-art.js';
+import { accountMenuOpen, followUser, isAdmin, lastPlayer, openAs, openSession, refreshProfile, signIn } from './session.js';
 import { createSync, placeholder, SHARED_DELAY, unsaved } from './sync.js';
 import { blankLevel, deviceNotebook, findPage, firstLevel, idOf, isBeaten as beatenIn, pageDraft, notebookKey, readNotebook, removeFromDevice, writeNotebook } from './notebook.js';
 import { attachMenu, shareLink } from './menu.js';
+import { olderRules, showOlderRules } from './older-rules.js';
 import { loadMainLevel } from './main-game.js';
 import { addSettings, rate } from './frame-rate.js';
 import { showSite } from './site.js';
 import { openPad } from './pad.js';
 import { sampleLevel } from './starters.js';
+import { DEFAULT_THEME, THEMES } from './themes.js';
 import { drew, endTry, failed, playTested, startLevel, startLevelAgain, step, track, used, usedController, whenLeaving } from './analytics.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('page'), ctx = canvas.getContext('2d');
 const pageNote = $('page-note');
 pageNote.maxLength = MAX_PAGE_NOTE;
-const pageSong = $('song');
-pageSong.append(...SONGS.map(id => new Option(MUSIC[id].name, id)));
+// A drawing of each song: footsteps, rain and a key to wind up.
+const songButtons = new Map(SONGS.map(id => {
+  const button = document.createElement('button');
+  button.type = 'button'; button.innerHTML = songArt(id);
+  button.append(MUSIC[id].name); $('songs').append(button);
+  return [id, button];
+}));
+const themeButtons = new Map(Object.entries(THEMES).map(([id, { name, page, block, other, danger }]) => {
+  const button = document.createElement('button'), chip = document.createElement('i');
+  button.type = 'button';
+  for (const [part, color] of Object.entries({ paper: page, block, other, danger })) chip.style.setProperty(`--${part}`, color);
+  button.append(chip, name); $('themes').append(button);
+  return [id, button];
+}));
 const discarded = $('discarded-page'), reducedMotion = matchMedia('(prefers-reduced-motion: reduce)'), canHover = matchMedia('(hover: hover)');
-const SPLASH_TIME = .17, TEAR_TIME = .28;
+const TEAR_TIME = .28;
+// There is time to take in where all his ink went. After `HURRY`, a fresh press of any control goes on sooner.
+const LINGER_TIME = 1.4, HURRY = .3;
 const SKIP_WRITE_TIME = .09, CIRCLE_TIME = .21;
 const skipEnding = $('skip-replay'), watchEnding = $('watch-replay'), retryLevel = $('retry-level');
 const params = new URLSearchParams(location.search);
@@ -92,7 +109,7 @@ const keys = new Set(), brushDirections = new Map();
 const { pages, active } = standalone || viewing ? { pages: [pageDraft(sharedMap?.level ?? starterLevel ?? sampleLevel(), sharedMap && { id: sharedMap.page })], active: 0 } : notebook;
 let pageIndex = active;
 let { level, activeLayer, undo, redo } = pages[pageIndex];
-let tool = viewing ? 'select' : 'paint', brush = TYPES.BLOCK, mode = 'edit', selection = new Set(), layerView = 'stack';
+let tool = viewing ? 'select' : 'paint', brush = TYPES.BLOCK, blockColor = 0, mode = 'edit', selection = new Set(), layerView = 'stack';
 let triggerId = null, gesture = null, drag = null, hover = null, game = null, stage, deaths = 0, dirty = true;
 let marquee = null, layerDrag = null, itemDrag = null, layerRangeAnchor = null, treeRevision = 0, renderedTree = -1;
 let clickedTrigger = null;
@@ -344,7 +361,6 @@ for (const [value, label, shortcut = String((paletteButtons.size + 1) % 10)] of 
   icon.width = icon.height = 60;
   icon.className = 'brush-icon';
   icon.setAttribute('aria-hidden', 'true');
-  drawBrushIcon(icon, value);
   const text = document.createElement('span');
   text.textContent = label;
   button.title = `${label} (${shortcut})`;
@@ -357,7 +373,7 @@ for (const [value, label, shortcut = String((paletteButtons.size + 1) % 10)] of 
     const start = performance.now(), type = () => brushDirections.get(value) ?? value;
     const animate = now => {
       const over = button.matches(':hover');
-      drawBrushIcon(icon, type(), over ? Math.max(0, now - start) / 1000 : undefined);
+      drawBrushIcon(icon, type(), over ? Math.max(0, now - start) / 1000 : undefined, { level, color: blockColor });
       if (over) requestAnimationFrame(animate);
     };
     if (canHover.matches && !reducedMotion.matches) requestAnimationFrame(animate);
@@ -615,7 +631,7 @@ function buildLayerTree() {
     preview.className = 'layer-thumbnail';
     preview.setAttribute('aria-hidden', 'true');
     preview.style.borderColor = sheetTint(index);
-    drawLayerThumbnail(preview, level, layer, index);
+    drawLayerThumbnail(preview, level, layer);
     const copy = document.createElement('span');
     copy.className = 'layer-copy';
     const name = document.createElement('span');
@@ -760,7 +776,7 @@ function rotateTiles() {
     const type = brushType(brush), button = paletteButtons.get(type);
     brush = turnTile(brush);
     brushDirections.set(type, brush);
-    drawBrushIcon(button.querySelector('canvas'), brush);
+    drawBrushIcon(button.querySelector('canvas'), brush, undefined, { level });
     const direction = ['up', 'right', 'down', 'left'][rotation(brush)];
     button.title = `${TYPE_NAMES[type]} pointing ${direction} (R to rotate)`;
     message = `${TYPE_NAMES[type]} points ${direction}.`;
@@ -772,11 +788,35 @@ function rotateTiles() {
     for (const tile of tiles) tile.type = turnTile(tile.type);
   }, 'Selected tiles rotated.');
 }
+const isBlock = tile => tile.type === TYPES.BLOCK;
+// Turns the brush, or the selected blocks, to the other of the level's two block colors.
+function changeColor() {
+  if (mode !== 'edit') return;
+  if (tool === 'paint' && brush === TYPES.BLOCK) {
+    used('color'); blockColor = 1 - blockColor; message = 'Blocks you draw now are the other color.'; refresh();
+  } else if (selectedObjects(level, selection).some(isBlock)) { used('color'); change(() => switchColor(level, selection), 'Selected blocks changed color.'); }
+}
+// The palette and the buttons take their colors from the level.
+let dressed;
+function dressEditor() {
+  const theme = themeOf(level), looks = [theme.name, blockColor].join();
+  if (looks === dressed) return;
+  dressed = looks;
+  for (const [type, button] of paletteButtons) drawBrushIcon(button.querySelector('canvas'), brushDirections.get(type) ?? type, undefined, { level, color: blockColor });
+  const [on, off] = blockColor ? [theme.other, theme.block] : [theme.block, theme.other], swatch = $('switch-color').querySelector('.two-colors').style;
+  swatch.setProperty('--on', on); swatch.setProperty('--off', off);
+}
+$('switch-color').addEventListener('click', changeColor);
 $('rotate-tiles').addEventListener('click', rotateTiles);
 $('group-items').addEventListener('click', groupSelection);
 
 function inspectorText(parent, text) { const p = document.createElement('p'); p.textContent = text; parent.append(p); }
 function editConnection(connection, field, value) {
+  if (field === 'lift') {
+    if (connection.lift === value) return false;
+    used('lift');
+    return change(() => { for (const { target } of connection.tiles) if (value) target.lift = true; else delete target.lift; }, value ? 'It lifts off the page and can’t touch anything until it lands.' : 'It slides along the page.');
+  }
   if (!Number.isInteger(value) || (field === 'speed' && (value < MIN_SPEED || value > MAX_SPEED))) {
     setMessage(field === 'speed' ? `Enter a speed from ${MIN_SPEED} to ${MAX_SPEED} cells/s.` : 'Enter a whole number of cells.');
     return false;
@@ -828,7 +868,8 @@ function startPreview(trigger) {
   used('preview');
   const moves = new Map(trigger.targets.map(target => {
     const { x, y } = findObject(level, target.id);
-    return [target.id, { x, y, target, duration: Math.hypot(target.x - x, target.y - y) / targetSpeed(trigger, target) }];
+    const speed = targetSpeed(trigger, target);
+    return [target.id, { x, y, target, speed, duration: Math.hypot(target.x - x, target.y - y) / speed }];
   }));
   preview = { trigger, moves, start: null, duration: Math.max(...Array.from(moves.values(), move => move.duration)) };
   invalidate();
@@ -847,8 +888,8 @@ function previewLevel(now) {
   const place = object => {
     const move = preview.moves.get(object.id);
     if (!move?.duration) return object;
-    const progress = Math.min(1, Math.max(0, elapsed) / move.duration), wake = reducedMotion.matches ? 0 : waking(Math.max(0, elapsed));
-    return { ...object, home: object, wake, x: move.x + (move.target.x - move.x) * progress, y: move.y + (move.target.y - move.y) * progress };
+    const time = Math.min(move.duration, Math.max(0, elapsed)), { up, turn, along: progress } = move.target.lift ? trip(time, move.duration, holdOf(move.duration * move.speed, move.speed)) : { up: 0, along: time / move.duration }, wake = reducedMotion.matches ? 0 : waking(Math.max(0, elapsed));
+    return { ...object, home: object, wake, up, turn, x: move.x + (move.target.x - move.x) * progress, y: move.y + (move.target.y - move.y) * progress };
   };
   return { ...level, layers: level.layers.map(layer => ({ ...layer, objects: layer.objects.map(place) })) };
 }
@@ -891,7 +932,11 @@ function refresh() {
   $('title').value = level.name;
   $('title').hidden = standalone || viewing;
   pageNote.value = level.note ?? '';
-  pageSong.value = level.song ?? SONGS[0];
+  for (const [id, button] of songButtons) button.setAttribute('aria-pressed', String(id === (level.song ?? SONGS[0])));
+  // The song that plays is always the one that is picked.
+  if (sound.sampling) { if (mode === 'play' || sidePanel !== 'map') listen(false); else if (sound.sampling !== (level.song ?? SONGS[0])) listen(true); }
+  dressEditor();
+  for (const [id, button] of themeButtons) button.setAttribute('aria-pressed', String(id === (level.theme ?? DEFAULT_THEME)));
   const heading = $('page-heading');
   heading.hidden = !playing;
   if (heading.hidden) canvas.removeAttribute('aria-describedby');
@@ -958,6 +1003,7 @@ function refresh() {
     const action = groupingAction(selectedItems());
     $('group-action').textContent = action || 'Group';
     $('group-items').disabled = mode !== 'edit' || !action;
+    $('switch-color').disabled = mode !== 'edit' || !(tool === 'paint' && brush === TYPES.BLOCK) && !selectedObjects(level, selection).some(isBlock);
     $('rotate-tiles').disabled = mode !== 'edit' || !(tool === 'paint' && canRotateTile(brush)) && !selectedObjects(level, selection).some(tile => canRotateTile(tile.type));
   }
   refreshRecap();
@@ -965,6 +1011,15 @@ function refresh() {
   refreshSharing();
 }
 
+// The level on the page, which in a replay is the replay's own.
+const shownLevel = () => replayReturn && recap?.level || level;
+$('older-rules').addEventListener('click', () => {
+  keys.clear();
+  showOlderRules(shownLevel(), !standalone && !viewing && !replayReturn && mode === 'edit' && (() => {
+    used('update rules');
+    change(() => { level.rules = RULES; }, 'This level has the newer rules now. Play test it to see if it still works.');
+  }));
+});
 // The line under the header: the way back, whose map this is, and what can be done with it.
 function showTopline() {
   const replaying = !!replayReturn, played = standalone && !replaying && !playingReplayMap, published = sharedMap && !sharedMap.draft;
@@ -980,6 +1035,8 @@ function showTopline() {
   $('shown-title').textContent = replaying ? `Replay of ${recap?.level.name ?? level.name}` : level.name;
   $('map-maker').hidden = !(played || viewing) || !$('map-maker').childElementCount;
   $('beaten').hidden = standalone || viewing || replaying;
+  const older = olderRules(shownLevel());
+  $('older-rules').hidden = !older; $('older-rules').textContent = older?.badge ?? '';
   $('leaderboard').hidden = !cloudReady || !played || !starter && !sharedMap;
   $('share-map').hidden = !played || !starter && !sharedMap;
   $('map-more').hidden = !played || !sharedMap;
@@ -1019,6 +1076,7 @@ function showSelectionMenu(event, key) {
     { label: 'Rename', disabled: chosen.length !== 1, action: renameItem },
     buttonMenuItem(groupingAction(chosen) || 'Group', 'group-items'),
     buttonMenuItem('Rotate', 'rotate-tiles'),
+    buttonMenuItem('Change color', 'switch-color'),
     ...layerMoves.map(([direction, label]) => {
       const shift = layerShift(level, selection, direction);
       return { label, disabled: !shift, action: () => moveSelectionLayer(shift) };
@@ -1098,7 +1156,7 @@ function cellsAlong(from, to, visit) {
     const e = 2 * error; if (e >= dy) { error += dy; x += sx; } if (e <= dx) { error += dx; y += sy; }
   }
 }
-const matchesBrush = (item, brush) => item && brushType(item.type ?? 'trigger') === brushType(brush);
+const matchesBrush = (item, brush, color) => item && brushType(item.type ?? 'trigger') === brushType(brush) && (brush !== TYPES.BLOCK || (item.color ?? 0) === color);
 
 function paintCell(x, y) {
   if (gesture.kind === 'erase') {
@@ -1109,18 +1167,19 @@ function paintCell(x, y) {
     const [hit] = editHitsAt(visibleLayersTopDown(), x, y);
     if (hit) eraseCell(level, hit.layer, x, y);
   } else {
-    const { layerId, brush, group, overlaps } = gesture;
+    const { layerId, brush, color, group, overlaps } = gesture;
     if (!validPlacement(level, x, y, brush)) return;
     const layer = layerById(level, layerId);
     if (!layer) return;
     const existing = occupied(layer, x, y);
-    if (matchesBrush(existing, brush)) {
+    if (matchesBrush(existing, brush, color)) {
       const key = brush === 'trigger' ? triggerItemKey(existing) : objectKey(existing.group);
       if (key !== strokeKey(gesture)) { overlaps.add(key); gesture.joined ??= existing.id; }
-    } else {
+    } else if (existing && matchesBrush(existing, brush, 1 - color)) repaintBlock(level, existing, group, color);
+    else {
       if (existing) eraseCell(level, layerId, x, y);
       if (brush === 'trigger') selectPaintedTrigger(paintTrigger(level, layerId, x, y, group));
-      else paintObject(level, layerId, brush, x, y, group);
+      else paintObject(level, layerId, brush, x, y, group, color);
     }
   }
   invalidate();
@@ -1187,7 +1246,7 @@ canvas.addEventListener('pointerdown', event => {
     selection.clear();
     gesture = { kind: tool, pointer: event.pointerId, before: cloneLevel(level), start: c, last: c };
     if (tool === 'erase') gesture.erasedCells = new Set();
-    else Object.assign(gesture, { layerId: activeLayer, brush, group: nextId(level), overlaps: new Set() });
+    else Object.assign(gesture, { layerId: activeLayer, brush, color: blockColor, group: nextId(level), overlaps: new Set() });
     paintCell(c.x, c.y); return;
   }
   const cycle = event.altKey, hit = pick(c.x, c.y, cycle), multi = !cycle && addsToSelection(event);
@@ -1329,10 +1388,22 @@ pageNote.addEventListener('change', () => {
     else delete level.note;
   }, 'Note updated.');
 });
-pageSong.addEventListener('change', () => change(() => {
-  if (pageSong.value === SONGS[0]) delete level.song;
-  else level.song = pageSong.value;
-}, 'Music updated. Play test to hear it.'));
+for (const [id, button] of songButtons) button.addEventListener('click', () => change(() => {
+  if (id === SONGS[0]) delete level.song;
+  else level.song = id;
+}, 'Music updated.'));
+// Plays the picked song in the editor, even while the game is muted. Picking another one goes on to that.
+function listen(on) {
+  sound.sample(on ? level.song ?? SONGS[0] : null);
+  $('listen').textContent = on ? 'Stop' : 'Listen'; $('listen').toggleAttribute('data-on', on);
+}
+$('listen').addEventListener('click', () => listen(!sound.sampling));
+listen(false);
+for (const [id, button] of themeButtons) button.addEventListener('click', () => change(() => {
+  used('theme');
+  if (id === DEFAULT_THEME) delete level.theme;
+  else level.theme = id;
+}, 'Theme updated.'));
 $('add-layer').addEventListener('click', () => {
   used('add layer');
   if (change(() => {
@@ -2119,7 +2190,7 @@ function drawRecap() {
   } else if (time >= intro && time < replayEnd) {
     actions.push([skipEnding.id, progress(time, intro, Math.min(replayEnd, intro + SKIP_WRITE_TIME))]);
   }
-  drawEnding(ctx, page, recap, time, { layout, game, stage, still: reducedMotion.matches, actions, focused, circle });
+  drawEnding(ctx, page, recap, time, { layout, game, stage, still: reducedMotion.matches, actions, focused, circle, draw: drawPlayed });
 }
 watchEnding.addEventListener('click', () => {
   if (!recap) return;
@@ -2206,6 +2277,7 @@ window.addEventListener('keydown', event => {
   if (toolShortcuts[event.code]) { event.preventDefault(); setTool(toolShortcuts[event.code]); }
   if (mode === 'edit' && event.code === 'KeyG' && !event.repeat) { event.preventDefault(); groupSelection(); }
   if (mode === 'edit' && event.code === 'KeyR' && !event.repeat) { event.preventDefault(); rotateTiles(); }
+  if (mode === 'edit' && event.code === 'KeyX' && !event.repeat) { event.preventDefault(); changeColor(); }
   const brushButton = paletteKeys.get(event.key.toLowerCase());
   if (canEdit() && brushButton) {
     event.preventDefault();
@@ -2259,17 +2331,26 @@ function discardPage() {
   tear = { phase: 'paper', time: 0 };
   sound.play('tear');
 }
-function drawPlaytest({ deathStain } = {}) {
+// Admins can see more of a level that is played.
+let drawPlayed = drawPage;
+isAdmin().then(async admin => {
+  if (!admin) return;
+  const { openLevelTools } = await import('./level-tools.js');
+  drawPlayed = openLevelTools(document.querySelector('.topline-actions'), $('paper-wrap'), invalidate); invalidate();
+}).catch(() => { /* Without them the game is as it always is. */ });
+function drawPlaytest() {
   if (!draws) return;
   const still = reducedMotion.matches;
-  drawPage(ctx, level, { mode, game, stage, animationTime: still ? 0 : last / 1000,
-    deathStain: deathStain && (still ? deathStain : { ...deathStain, age: tear.time }) });
+  drawPlayed(ctx, level, { mode, game, stage, animationTime: still ? 0 : last / 1000 });
 }
 function animateTear(elapsed) {
   tear.time += elapsed;
   if (tear.phase === 'splash') {
-    drawPlaytest({ deathStain: tear.stain });
-    if (tear.time < SPLASH_TIME) return;
+    // The page plays on while his ink settles.
+    for (accumulator += elapsed; accumulator >= STEP; accumulator -= STEP) { const before = beforeStep(game); playOn(game); if (stage) watchStep(stage, game, before); }
+    drawPlaytest();
+    const pressed = input(), fresh = Object.keys(pressed).some(key => pressed[key] && !tear.pressed?.[key]); tear.pressed = pressed;
+    if (tear.time < (fresh && tear.time > HURRY ? 0 : LINGER_TIME)) return;
     if (reducedMotion.matches) { tear = null; freshPage(); setMessage('Fresh page. Try again.'); }
     else { discardPage(); freshPage(); }
   } else if (tear.time >= TEAR_TIME) { discarded.hidden = true; discarded.width = discarded.height = 0; tear = null; setMessage('Fresh page. Try again.'); }
@@ -2314,7 +2395,7 @@ function frame(now, due) {
         const before = beforeStep(game);
         stepGame(game, current);
         sound.step(game);
-        if (stage) watchStep(stage, game, before);
+        if (stage) watchStep(stage, game, before, current);
         recordAttempt(attempt, game, current);
         accumulator -= STEP;
       }
@@ -2323,10 +2404,10 @@ function frame(now, due) {
         if (!game.coinsRemaining.size && game.status === 'playing') setMessage('Door unlocked.');
       }
       if (game.status === 'dead') {
-        deaths++; tear = { phase: 'splash', time: 0, stain: endAttempt('dead').stain };
+        deaths++; tear = { phase: 'splash', time: 0, pressed: current }; endAttempt('dead');
         $('deaths').textContent = deaths; setMessage(game.reason);
       } else if (game.status === 'won') startRecap();
-      if (recap) { if (draws) drawRecap(); } else drawPlaytest({ deathStain: tear?.stain });
+      if (recap) { if (draws) drawRecap(); } else drawPlaytest();
       dirty = !draws;
     }
   } else {
@@ -2340,8 +2421,8 @@ function frame(now, due) {
       const draggingTargets = !!(drag && gesture?.connect);
       const drawingLayer = layerById(level, activeLayer);
       const brushPreview = mode === 'edit' && tool === 'paint' && hover &&
-        validPlacement(level, hover.x, hover.y, brush) && !matchesBrush(occupied(drawingLayer, hover.x, hover.y), brush)
-        ? { ...hover, type: brush } : null;
+        validPlacement(level, hover.x, hover.y, brush) && !matchesBrush(occupied(drawingLayer, hover.x, hover.y), brush, blockColor)
+        ? { ...hover, type: brush, ...(brush === TYPES.BLOCK && blockColor && { color: 1 }) } : null;
       const hoveredTile = triggerTool && trigger && hover && !gesture ? pick(hover.x, hover.y)?.tile : null;
       let connectionOutline;
       if (hoveredTile && isMovable(hoveredTile.type)) {
@@ -2395,7 +2476,7 @@ attachMenu($('map-menu'), () => [
 if (viewing) {
   document.body.classList.add('viewing');
   $('edit-mode').textContent = 'Look';
-  pageNote.readOnly = pageSong.disabled = true;
+  pageNote.readOnly = $('songs').disabled = $('themes').disabled = true;
 }
 if (standalone) {
   if (starter) document.title = `${level.name} - Book of Nope`;

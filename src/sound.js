@@ -50,8 +50,9 @@ export const slightPitch = () => 1 + (Math.random() - .5) * .08;
 const SETTINGS = 'margin-of-error:sound:v1';
 export const DEFAULT_VOLUME = 65;
 const MUSIC_RATE = 32000, REPEAT_GAP = .04;
-// How long it takes, in seconds, for a song to fade in, for one that was muted to come back, and for the longest sound to end.
-const SONG_FADE = 1.5, UNMUTE_FADE = .15, LAST_SOUND = 1;
+// How long it takes, in seconds, for a song to fade in, for one that was muted to come back, for the longest sound to end, and for a
+// sample to stop.
+const SONG_FADE = 1.5, UNMUTE_FADE = .15, LAST_SOUND = 1, SAMPLE_ENDS = .12;
 const SPEAKER = '<path d="M3 9.4 7.2 9l5-4.6.5 15.2L7 15.2l-3.8-.4z"/>';
 const NOTE = '<path d="M9.2 17.6V6.1L19 4v11.4"/><ellipse cx="6.7" cy="17.7" rx="2.6" ry="2.1"/><ellipse cx="16.5" cy="15.6" rx="2.6" ry="2.1"/>';
 const KINDS = {
@@ -83,7 +84,7 @@ export function openSound({ onSilence = () => {} } = {}) {
     const { bottom, right } = opener.getBoundingClientRect();
     panel.style.top = `${bottom + 6}px`; panel.style.left = `${Math.max(8, right - panel.offsetWidth)}px`;
   });
-  let playing = false, song = SONGS[0], context, gate, mixer, current;
+  let playing = false, song = SONGS[0], context, gate, mixer, current, stopping, sample = null;
   const volumeOf = kind => settings.silenced || settings[kind].muted ? 0 : settings[kind].volume;
   const audible = () => Object.keys(KINDS).some(volumeOf);
   const inBackground = openChoice('sound-in-background', 'Play sound in background', 'Keeps the sound on while you use another window.');
@@ -115,15 +116,16 @@ export function openSound({ onSilence = () => {} } = {}) {
       mine.source.connect(mine.fade).connect(mixer.music); mine.source.start();
     });
   }
-  // Sound runs while someone can hear a game, and otherwise pauses where it is.
+  const heard = () => !!sample || playing && audible();
+  // Sound runs while someone can hear a game or a sample, and otherwise pauses where it is.
   function follow(unmuted = false) {
     // Has the song ready for when M brings it back.
     if (playing && settings.silenced && !settings.music.muted) loopOf(song);
     if (!context) {
-      if (!playing || !audible() || !window.AudioContext) return;
+      if (!heard() || !window.AudioContext) return;
       context = new AudioContext();
       // Muted sounds end first, or the rest of them would be heard when the sound comes back.
-      gate = openGate(context, { audible: () => playing && audible(), background: () => inBackground.on, linger: () => playing ? LAST_SOUND : .1 });
+      gate = openGate(context, { audible: heard, background: () => inBackground.on, linger: () => playing ? LAST_SOUND : .1 });
       gate.out.connect(context.destination); mixer = openMixer(context, gate.out);
       for (const kind in KINDS) mixer.volumes[kind].gain.value = volumeOf(kind) / 100;
     }
@@ -195,8 +197,26 @@ export function openSound({ onSilence = () => {} } = {}) {
   Object.keys(KINDS).forEach(addControl);
   panel.append(inBackground.row(() => follow()));
 
+  // Plays a song by itself in the editor, muted or not, until it gets another one or none.
+  function playSample(id) {
+    const last = sample, mine = sample = id && { song: id };
+    if (last?.source) { last.fade.gain.setTargetAtTime(0, context.currentTime, .02); last.source.stop(context.currentTime + SAMPLE_ENDS); }
+    if (!mine) { stopping = setTimeout(follow, SAMPLE_ENDS * 1000); return; }
+    clearTimeout(stopping);
+    // The game's own song would go on where it was.
+    current?.source?.stop(); current = undefined;
+    follow();
+    loopOf(id).then(buffer => {
+      if (sample !== mine || !context) return;
+      mine.source = new AudioBufferSourceNode(context, { buffer, loop: true });
+      mine.fade = new GainNode(context, { gain: .35 * (settings.music.volume || DEFAULT_VOLUME) / 100 });
+      mine.source.connect(mine.fade).connect(gate.out); mine.source.start();
+    });
+  }
+
   return {
-    controls, play,
+    controls, play, sample: playSample,
+    get sampling() { return sample?.song; },
     during(on, { song: next = SONGS[0] }) {
       if (on === playing && next === song) return;
       playing = on; song = next; follow();

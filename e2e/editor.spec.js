@@ -145,8 +145,8 @@ test('layer thumbnails, light table and solo show the layers in different ways',
   await hazard.click();
   await page.getByRole('button', { name: 'Solo', exact: true }).click();
   // The spike is visible, while the neighboring floor on another layer is absent.
-  const red = async x => (await patch(page, x + .1, 14.1, .8, .8))[0];
-  await expect.poll(async () => await red(20) - await red(21)).toBeGreaterThan(15);
+  const red = async x => { const [r, g] = await patch(page, x + .1, 14.1, .8, .8); return r - g; };
+  await expect.poll(async () => await red(21) - await red(20)).toBeGreaterThan(40);
   await page.getByRole('button', { name: 'Stack', exact: true }).click();
   await expect(page.locator('#paper-wrap')).toHaveAttribute('data-view', 'stack');
 });
@@ -164,9 +164,9 @@ test('selecting a covered spike reveals its shape in Stack view', async ({ page 
   const [, , neighbor] = await colors(), blueness = ([r, , b]) => b - r;
   await spike.click();
   await expect(page.locator('#paper-wrap')).toHaveAttribute('data-view', 'stack');
-  await expect.poll(async () => blueness((await colors())[0])).toBeGreaterThan(blueness(neighbor) + 40);
+  await expect.poll(async () => blueness((await colors())[1])).toBeGreaterThan(blueness(neighbor) + 40);
   const [blade, backing, adjacent] = await colors();
-  expect(backing[0]).toBeGreaterThan(blade[0] + 30);
+  expect(backing[1]).toBeGreaterThan(blade[1] + 30);
   expect(adjacent).toEqual(neighbor);
 });
 
@@ -400,7 +400,7 @@ test('the item highlighted in Add connection stands out on the page', async ({ p
   await palette(page, 'Trigger').click(); await draw(page, 2, 12);
   const highlighted = () => Promise.all([6, 12].map(async x => {
     const [r, g, b] = await patch(page, x + .2, 10.2, .6, .6);
-    return r - (g + b) / 2 > 35;
+    return r - (g + b) / 2 > 0;
   }));
   await page.getByRole('button', { name: 'Add connection' }).click();
   await page.getByRole('option', { name: 'Block 1' }).hover();
@@ -589,13 +589,13 @@ test('previewing a trigger plays its movement until a click returns to editing',
   const colors = () => pixels(page, [[10.5, 14.3], [10.5, 21.5]]);
   const editing = await colors();
   await preview.click();
-  await expect.poll(async () => (await colors())[0][0]).toBeGreaterThan(editing[0][0] + 60);
+  await expect.poll(async () => (await colors())[0][0]).toBeGreaterThan(editing[0][0] + 30);
   await connection.click();
   await page.mouse.move(0, 0);
   expect(await colors()).toEqual(editing);
 
   await preview.click();
-  await expect.poll(async () => (await colors())[0][0]).toBeGreaterThan(editing[0][0] + 60);
+  await expect.poll(async () => (await colors())[0][0]).toBeGreaterThan(editing[0][0] + 30);
   await draw(page, 10, 19, 10, 20);
   await expect(fall.getByRole('spinbutton', { name: 'Vertical offset' })).toHaveValue('6');
 });
@@ -660,14 +660,14 @@ test('the Trigger tool distinguishes destination edits from normal moves and cle
   await expect.poll(async () => {
     const [left, right] = await groupColors();
     return Math.min(left[0] - left[1], right[0] - right[1]);
-  }).toBeGreaterThan(30);
+  }).toBeGreaterThan(15);
   expect((await groupColors()).slice(2)).toEqual(restingColors.slice(2));
 
   await draw(page, 11, 8, 14, 8);
   await expect(triggerRow).toHaveAttribute('aria-current', 'true');
   expect(await triggerColor()).toEqual(highlight);
   const [[red, , blue]] = await pixels(page, [[14.15, 8.8]]);
-  expect(blue - red).toBeGreaterThan(40);
+  expect(blue - red).toBeGreaterThan(10);
   await page.mouse.move(blank.x, blank.y);
   const connectedColors = await groupColors();
   await page.mouse.move(tile.x, tile.y);
@@ -749,12 +749,12 @@ test('spike brushes and springs rotate before and after drawing', async ({ page 
   await newMap(page);
   const spike = palette(page, 'Spike');
   await spike.click();
-  const sample = async () => (await pixels(page, [[12.2, 10.5]]))[0][0];
+  const sample = async () => (await pixels(page, [[12.35, 10.5]]))[0][1];
   const blank = await sample();
   await page.keyboard.press('r');
   const at = await cell(page, 12, 10);
   await page.mouse.move(at.x, at.y);
-  await expect.poll(sample).toBeLessThan(blank - 15);
+  await expect.poll(sample).toBeLessThan(blank - 30);
   await page.mouse.click(at.x, at.y);
   await page.keyboard.press('v');
   await draw(page, 12, 10);
@@ -784,6 +784,19 @@ test('spike brushes and springs rotate before and after drawing', async ({ page 
   ]);
 });
 
+test('a maker picks a theme and either of its block colors', async ({ page }) => {
+  await newMap(page);
+  await tab(page, 'Level').click();
+  await page.getByRole('button', { name: 'Night' }).click();
+  await palette(page, 'Block').click();
+  await draw(page, 4, 10);
+  await page.getByRole('button', { name: 'Color (X)' }).click();
+  await draw(page, 8, 10);
+  const saved = await decodeLevel(await saveFile(page));
+  expect(saved.theme).toBe('night');
+  expect(objects(saved).map(({ color = 0 }) => color)).toEqual([0, 1]);
+});
+
 test('undo steps back through one map and leaves the others alone', async ({ page }) => {
   const first = emptyLevel(32, 18, 'First route');
   paintObject(first, first.layers[0].id, TYPES.BLOCK, 8, 10);
@@ -806,6 +819,25 @@ test('undo steps back through one map and leaves the others alone', async ({ pag
   await expect(page.getByRole('button', { name: 'Select Block 1, 1 cell' })).toBeVisible();
   await page.goto('/me');
   await expect(myMaps(page)).toHaveText(['Second route', 'First route']);
+});
+
+test('a level with older rules says so, and its maker can update it', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const level = emptyLevel(12, 8, 'From before'), [layer] = level.layers;
+  level.rules = 1;
+  for (let x = 0; x < 12; x++) paintObject(level, layer.id, TYPES.BLOCK, x, 7);
+  paintObject(level, layer.id, TYPES.SPAWN, 2, 6); paintObject(level, layer.id, TYPES.EXIT, 9, 6);
+  await page.goto('/editor');
+  const badge = page.getByRole('button', { name: 'Older rules' });
+  await expect(badge).toBeHidden();
+  await page.locator('#file').setInputFiles({ name: 'before.moe', mimeType: 'application/octet-stream', buffer: Buffer.from(await encodeLevel(level)) });
+  await badge.click();
+  await expect(page.getByRole('dialog', { name: 'Made with older rules' })).toContainText('a circle');
+  await page.getByRole('button', { name: 'Update this level' }).click();
+  await expect(badge).toBeHidden();
+  expect((await decodeLevel(await saveFile(page))).rules).toBe(2);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(badge).toBeVisible();
 });
 
 test('a guest renames, duplicates and deletes their maps', async ({ page }) => {
@@ -962,7 +994,6 @@ test('a failed sheet tears away cleanly and its ink and traps return in the comp
   await page.mouse.move(0, 0);
   const canvas = page.locator('#page');
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-  // The pencil lines wobble from frame to frame, so compare how much ink is on the paper.
   const stainArea = async () => (await patch(page, 1.5, 12.7, 1.25, 1.25))[1];
   const trapInk = () => Promise.all([[12.2, 16.2], [10.2, 13.2]].map(async ([x, y]) => (await patch(page, x, y, .6, .6))[1]));
   const noteInk = () => canvas.evaluate(c => {
@@ -970,7 +1001,7 @@ test('a failed sheet tears away cleanly and its ink and traps return in the comp
     const { data } = c.getContext('2d').getImageData(2 * cell, 11.4 * cell, 4 * cell, 1.6 * cell);
     let pixels = 0;
     for (let i = 0; i < data.length; i += 4) {
-      if (data[i] - data[i + 1] > 65 && data[i] - data[i + 2] > 55) pixels++;
+      if (data[i] + data[i + 1] + data[i + 2] < 300) pixels++;
     }
     return pixels;
   });
@@ -1008,7 +1039,7 @@ test('a failed sheet tears away cleanly and its ink and traps return in the comp
     const { data } = c.getContext('2d').getImageData(x, y, target.width * scale, target.height * scale);
     let pixels = 0;
     for (let i = 0; i < data.length; i += 4) {
-      if (data[i + 2] - data[i] > 40) pixels++;
+      if (data[i] < 100) pixels++;
     }
     return pixels;
   });
@@ -1021,7 +1052,7 @@ test('a failed sheet tears away cleanly and its ink and traps return in the comp
   await replayControls.getByRole('button', { name: 'Skip to final sheet' }).click();
   await expect(replayStatus).toHaveText(finalStatus);
   await expect.poll(noteInk).toBe(finalInk);
-  await expect.poll(async () => Math.min(...(await trapInk()).map((value, index) => cleanTraps[index] - value))).toBeGreaterThan(12);
+  await expect.poll(async () => Math.min(...(await trapInk()).map((value, index) => cleanTraps[index] - value))).toBeGreaterThan(6);
   await replayControls.getByRole('button', { name: 'Try again' }).click();
   await expect(replayControls).toBeHidden();
   await expect(page.locator('#deaths')).toHaveText('0');

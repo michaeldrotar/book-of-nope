@@ -49,8 +49,8 @@ export function layoutWorld(zones) {
 export function standAt(stop) {
   const { scenery, jumps } = stop.zone, level = cloneLevel(scenery), layer = addLayer(level);
   paintObject(level, layer.id, TYPES.SPAWN, stop.x, stop.y);
-  // The game needs a door on the page. It waits in a corner until the blob goes in at one of the map's own.
-  const exit = paintObject(level, layer.id, TYPES.EXIT, level.width - 1, 0);
+  // The game needs a door on the page, so one waits in a corner.
+  paintObject(level, layer.id, TYPES.EXIT, level.width - 1, 0);
   const game = startGame(level), stage = openStage(game), { player } = game;
   let before;
   return {
@@ -70,7 +70,6 @@ export function standAt(stop) {
       stepGame(game, input); watchStep(stage, game, was);
       return false;
     },
-    goIn({ x, y }) { Object.assign(game.objects.get(exit.id), { x, y }); },
   };
 }
 

@@ -175,6 +175,45 @@ test('a locked door opens after every coin is collected and coins reset on retry
   assert.deepEqual([...startGame(level).coinsRemaining], [first.id, last.id]);
 });
 
+test('a level keeps the jump of the rules it was made with', () => {
+  const rise = rules => {
+    const level = practiceSurface(); level.rules = rules;
+    const game = startGame(level), start = game.player.y; let top = start;
+    for (let tick = 0; tick < 80; tick++) { stepGame(game, { jump: tick < 5 }); top = Math.min(top, game.player.y); }
+    return Number((start - top).toFixed(2));
+  };
+  assert.deepEqual([rise(1), rise(2)], [1.14, 1.19]);
+});
+
+test('a saw feels him as round, and as a box under the older rules', () => {
+  // He is up and to the left of the saw, so only a corner of his box is close to it.
+  const hit = rules => {
+    const level = practiceSurface(), { x, y } = level.layers[0].objects.find(o => o.type === TYPES.SPAWN); level.rules = rules;
+    paintObject(level, level.layers[0].id, TYPES.BUZZSAW, x + 1, y);
+    const game = startGame(level); Object.assign(game.player, { x: x + .48, y: y - .56 });
+    stepGame(game, {});
+    return game.deathCause;
+  };
+  assert.deepEqual([hit(1), hit(2)], ['buzzsaw', null]);
+});
+
+test('a running jump from flat ground clears a saw or two spikes, but never a trigger', () => {
+  const crossed = (types, from, at) => {
+    const level = practiceSurface(), { x, y } = level.layers[0].objects.find(o => o.type === TYPES.SPAWN), door = level.layers[0].objects.find(o => o.type === TYPES.EXIT);
+    if (!types) paintTrigger(level, level.layers[1].id, x + 6, y).targets = [{ id: door.id, x: door.x, y: door.y - 1 }];
+    else types.forEach((type, i) => paintObject(level, level.layers[0].id, type, x + 6 + i, y));
+    const game = startGame(level); game.player.x += from;
+    for (let tick = 0; tick < 200 && game.player.x < x + 8.2; tick++) {
+      stepGame(game, { right: true, jump: tick >= at && tick < at + 5 });
+      if (game.status !== 'playing' || game.events.some(({ type }) => type === 'trigger')) return false;
+    }
+    return true;
+  };
+  const ways = types => { let count = 0; for (let from = 0; from < .4; from += .05) for (let at = 40; at < 110; at++) count += crossed(types, from, at); return count; };
+  for (const types of [[TYPES.BUZZSAW], [TYPES.SPIKE_UP, TYPES.SPIKE_UP], [TYPES.SPIKE_LINE_UP, TYPES.SPIKE_LINE_UP]]) assert.ok(ways(types) > 0);
+  assert.equal(ways(), 0);
+});
+
 test('a tap and a hold give the same short running jump', () => {
   function jump(hold) {
     const game = startGame(practiceSurface());
@@ -189,8 +228,8 @@ test('a tap and a hold give the same short running jump', () => {
   }
   const tap = jump(1);
   assert.deepEqual(tap, jump(120));
-  assert.ok(tap.rise > 1.1 && tap.rise < 1.2);
-  assert.ok(tap.distance > 2.9 && tap.distance < 3.05);
+  assert.ok(tap.rise > 1.15 && tap.rise < 1.25);
+  assert.ok(tap.distance > 2.95 && tap.distance < 3.1);
 });
 
 test('one-way platforms let the player pass upward and catch them on top', () => {
@@ -207,7 +246,6 @@ test('one-way platforms let the player pass upward and catch them on top', () =>
 
 test('landing on a spring launches the player about 3.8 cells above it', () => {
   const game = startGame(practiceSurface(TYPES.SPRING));
-  for (let i = 0; i < 4; i++) stepGame(game, { right: true });
   let bounced = false, start, apex;
   for (let tick = 0; tick < 180; tick++) {
     stepGame(game, { right: true, jump: tick === 0 });
