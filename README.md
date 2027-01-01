@@ -209,6 +209,14 @@ These are the main game whenever the database can’t be reached, or while the o
 
 **Share** on any published level gives its link. In the editor, choose **Share**. Once the level is published, **Copy link** copies its short link, and anyone who opens it can play right away. Until then, **Share** shows the steps to [publish it](#accounts-and-publishing). **Save .moe file** saves any level as a file, published or not.
 
+### What chat apps show
+
+A link to a published level or to a replay that is kept online shows the level’s name, its maker and a picture in a chat. Chat apps don’t run scripts, so [vercel.json](vercel.json) sends only them, by the name they give, to [api/preview.js](api/preview.js), which puts those into the page. Players get the plain page from the CDN and never wait for it. To support another app, add its name to that rule.
+
+[api/picture.js](api/picture.js) draws the picture with the game’s own drawing code: the page as a player first sees it, without triggers. The picture’s address changes when the level is published again. The names are kept for 5 minutes and a picture for an hour. A level that isn’t published, or a database that doesn’t answer within 3 seconds, leaves the site’s general preview. Chat apps keep their own copies for longer.
+
+Nothing else on this site uses Vercel’s functions, so the `book-of-nope` rows under **Function Invocations** and **Active CPU** on [Vercel’s usage page](https://vercel.com/michael-drotars-projects/~/usage) are what previews use. `npx vercel billing usage --group-by project` lists the same for the last 30 days. To turn previews off, delete `api/`, `test/previews.test.js`, and `functions` and the first rewrite in `vercel.json`, then publish. Links then show the site’s general preview.
+
 ### Open a level or a replay
 
 Choose **Open a link or file** under **Level** in the editor or on [Replays](http://127.0.0.1:4173/replays). Paste a link to a level or a replay, or choose a `.moe` or `.moe-replay` file. In the editor, a published level opens [to look inside](#look-inside-a-published-level), and elsewhere it opens to play. A level file is added as a new level of yours.
