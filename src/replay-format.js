@@ -67,7 +67,8 @@ function writeInputs(level, runs) {
 // How many tiles the engine steps to rerun these, one tick at a time. Starting an attempt costs about as much as a few ticks.
 export const workOf = (level, runs) => objects(level).length * (countTicks(runs) + START_TICKS * runs.length);
 
-async function readInputs(bytes, maxWork = Infinity) {
+// Reads as far as the level and the number of attempts. `read` gives the numbers after those, and `left` is how many bytes there are.
+function openInputs(bytes) {
   let offset = 0;
   const read = () => {
     let value = 0, scale = 1, byte;
@@ -84,15 +85,20 @@ async function readInputs(bytes, maxWork = Infinity) {
   const level = unpackLevel(bytes.subarray(offset, offset += mapLength));
   const count = read();
   if (count > MAX_ATTEMPTS) throw new Error(TOO_LARGE);
+  return { level, count, hash, read, left: () => bytes.length - offset };
+}
+
+async function readInputs(bytes, maxWork = Infinity) {
+  const { level, count, hash, read, left } = openInputs(bytes);
   const recordings = Array.from({ length: count }, () => {
     const splat = read(), length = read();
-    check(splat <= MAX_SPLAT && length <= bytes.length - offset);
+    check(splat <= MAX_SPLAT && length <= left());
     return { splat, inputs: Array.from({ length }, () => {
       const value = read();
       return [value % KEY_STATES, Math.floor(value / KEY_STATES)];
     }) };
   });
-  check(offset === bytes.length);
+  check(!left());
   if (countTicks(recordings) > MAX_TICKS || workOf(level, recordings) > maxWork) throw new Error(TOO_LARGE);
   const runs = [];
   let paused = performance.now();
@@ -190,6 +196,13 @@ export async function confirmReplay(input, maxWork) {
   const { magic, data } = await unzipReplay(input);
   if (magic !== INPUTS_MAGIC) throw new Error('This replay doesn’t hold the key presses that would prove the win.');
   return readInputs(data, maxWork);
+}
+
+// Gives the level of a replay that is kept online, without playing it again.
+export async function openReplayLevel(input) {
+  const { magic, data } = await unzipReplay(input);
+  check(magic === INPUTS_MAGIC);
+  return openInputs(data).level;
 }
 
 export async function decodeReplay(input) {

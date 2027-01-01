@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@fontsource/caveat": "^5.3.1",
+    "@napi-rs/canvas": "^1.2.1",
     "convex": "^1.52.0",
     "idb": "^8.0.4",
     "posthog-js": "1.457.11",

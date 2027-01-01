@@ -8,7 +8,9 @@
     { "source": "/maps", "destination": "/levels", "permanent": true },
     { "source": "/maps/:id", "destination": "/levels/:id", "permanent": true }
   ],
+  "functions": { "api/*.js": { "maxDuration": 10 } },
   "rewrites": [
+    { "source": "/:section(levels|editor|replays)/:id", "has": [{ "type": "header", "key": "user-agent", "value": ".*(facebookexternalhit|Facebot|Twitterbot|Slackbot|Discordbot|WhatsApp|TelegramBot|LinkedInBot|SkypeUriPreview|Google-PageRenderer|Mattermost|Synapse|Mastodon|Cardyb|redditbot|Iframely|Embedly|Viber|Snap URL Preview).*" }], "destination": "/api/preview?section=:section&id=:id" },
     { "source": "/play/:id", "destination": "/level" },
     { "source": "/levels/:id", "destination": "/map" },
     { "source": "/players/:name", "destination": "/player" },
