@@ -110,20 +110,16 @@ test.describe('a phone held sideways', () => {
     await expect.poll(() => pad.boundingBox()).toEqual(corner);
   });
 
+  // A long press opens this menu on phones, but never in a test browser on Windows, so the test asks for it itself.
   test('holding a control never opens the browser menu', async ({ page }) => {
     await page.goto('/play/mind-the-margin');
-    await page.evaluate(() => {
-      window.longPresses = [];
-      window.addEventListener('contextmenu', event => window.longPresses.push(event.defaultPrevented ? 'blocked' : 'menu'));
-    });
-    const cdp = await page.context().newCDPSession(page);
-    for (const control of [steering(page), page.getByRole('button', { name: 'Retry' })]) {
-      const box = await control.boundingBox();
-      await cdp.send('Input.synthesizeTapGesture', {
-        x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2), duration: 1000, gestureSourceType: 'touch',
-      });
+    const touch = await fingers(page);
+    for (const control of [steering(page), ...['Jump', 'Retry'].map(name => page.getByRole('button', { name }))]) {
+      await touch.press(control);
+      const opens = await control.evaluate(held => held.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+      expect(opens).toBe(false);
+      await touch.release(control);
     }
-    expect(await page.evaluate(() => window.longPresses)).toEqual(['blocked', 'blocked']);
   });
 });
 
