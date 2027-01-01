@@ -4,7 +4,7 @@ import './tear.css';
 import { sharedKey } from 'stubworks/keys';
 import { openLoop } from 'stubworks/loop';
 import { BUTTON, buttonsOf, openPads } from 'stubworks/pad';
-import { $, ask, make, makeButton } from './elements.js';
+import { $, ask, make, makeButton, scrollListTo } from './elements.js';
 import {
   RULES, TYPES, TYPE_NAMES, MAX_DIMENSION, MAX_ITEM_NAME, MAX_LAYERS, MAX_PAGE_NOTE, cloneLevel, nextId, addLayer,
   layerById, triggers, occupied, objectKey, triggerKey, triggerItemKey, cellKey, findObject,
@@ -13,10 +13,12 @@ import {
   targetSpeed, layerSummary, nameItem,
 } from './level.js';
 import { validateLevel, stringifyLevel, gameplayText, parseLevel, unpackLevel, encodeLevel } from './format.js';
-import { layerItems, namedItems, newestFirst, box, itemsInBox, groupingAction, regroup, mergePaintedGroups, copyItems, pasteItems } from './selection.js';
+import { layerItems, namedItems, newestFirst, triggerName, box, itemsInBox, groupingAction, regroup, mergePaintedGroups, copyItems, pasteItems } from './selection.js';
 import { copyLevel } from './copy.js';
 import { holdOf, playOn, startGame, stepGame, STEP } from './engine.js';
 import { createCueSheet } from './cues.js';
+import { openFolds } from './folds.js';
+import { createPicker } from './picker.js';
 import { openSound, replayCues } from './sound.js';
 import { MUSIC } from './soundtrack.js';
 import { beforeStep, openStage, trip, waking, watchStep } from './stage.js';
@@ -455,7 +457,7 @@ function renameOnDoubleClick(button, rename, doubleClick = rename) {
 
 const addsToSelection = event => event.shiftKey || event.metaKey || event.ctrlKey;
 function selectItems(items, action = 'replace') {
-  layerRangeAnchor = null;
+  layerRangeAnchor = null; folds.selectAgain();
   if (action === 'replace') selection.clear();
   const remove = action === 'toggle' && items.every(key => selection.has(key));
   for (const key of items) {
@@ -583,6 +585,26 @@ layerList.addEventListener('drop', event => {
 
 let treeRows = [], treeItems = [];
 
+// A level with more things than this has arrows to fold its lists and a button to find things. A smaller one is easy to look through.
+const FEW_THINGS = 8;
+const isCrowded = () => editorItems().length > FEW_THINGS;
+const folds = openFolds(), layerFold = id => `layer:${id}`, triggerFold = id => `trigger:${id}`;
+function fold(keys, away) { used('fold'); folds.fold(keys, away); refresh(); }
+// What is picked in a list stays where it is, because nothing above it folds.
+let pickingInList = false;
+for (const list of [layerList, $('cue-list')]) for (const type of ['click', 'dragstart', 'contextmenu']) {
+  list.addEventListener(type, () => { pickingInList = true; }, true);
+  list.addEventListener(type, () => { pickingInList = false; });
+}
+// Shows the selection in the lists, even where it's folded away. Gives the rows of a new one that was picked elsewhere.
+function showSelected() {
+  const rows = treeRows.flatMap(({ id, childRows }) => childRows.filter(({ item }) => selection.has(item.key)).map(({ child }) => ({ id, child })));
+  const holders = [...new Set(rows.map(({ id }) => layerFold(id)))];
+  if (triggerId !== null) holders.push(triggerFold(triggerId));
+  folds.follow(idOf(activePage()), activePage());
+  return folds.show([...selection], holders, pickingInList) && !pickingInList ? rows : [];
+}
+
 function selectLayerItems(items, action) {
   selectItems(items.map(item => item.key), action);
 }
@@ -622,7 +644,8 @@ function buildLayerTree() {
         buttonMenuItem('Delete layer', 'remove-layer', true),
       ]);
     });
-    const row = make('div', { className: 'layer-row' }, select), sheet = make('section', { className: 'layer-sheet' }, row);
+    const arrow = makeButton('', () => fold([layerFold(layer.id)], arrow.ariaExpanded === 'true'), { className: 'fold', ariaLabel: `Items on ${layer.name}`, 'data-layer-focus': `fold-${layer.id}` });
+    const row = make('div', { className: 'layer-row' }, arrow, select), sheet = make('section', { className: 'layer-sheet' }, row);
     attachLayerReorder(row, layer.id);
     const layerChildren = newest.filter(item => item.owner === layer.id), childRows = layerChildren.map((item, itemIndex) => {
       const { name, key } = item, suffix = `${item.cells.length} ${item.cells.length === 1 ? 'cell' : 'cells'}`, singleTrigger = item.triggers.length === 1 ? item.triggers[0] : null;
@@ -657,9 +680,10 @@ function buildLayerTree() {
       attachItemDrag(child, item, layer.id);
       return { item, button, child, rename };
     });
-    if (childRows.length) sheet.append(make('div', { className: 'layer-children' }, ...childRows.map(({ child }) => child)));
+    const children = make('div', { className: 'layer-children' }, ...childRows.map(({ child }) => child));
+    if (childRows.length) sheet.append(children);
     layerList.append(sheet);
-    treeRows.push({ id: layer.id, sheet, row, select, localItems, childRows });
+    treeRows.push({ id: layer.id, sheet, row, arrow, select, localItems, children, childRows });
   }
   renderedTree = treeRevision;
   layerList.scrollTop = scroll;
@@ -668,7 +692,13 @@ function buildLayerTree() {
 
 function refreshLayers(trigger) {
   if (renderedTree !== treeRevision) buildLayerTree();
-  for (const { id, row, select, localItems, childRows } of treeRows) {
+  const selected = showSelected(), foldable = isCrowded() && treeRows.length > 1;
+  for (const { id, row, arrow, select, localItems, children, childRows } of treeRows) {
+    const folded = foldable && folds.isFolded(layerFold(id));
+    arrow.hidden = !foldable || !childRows.length;
+    arrow.ariaExpanded = !folded;
+    arrow.title = folded ? 'Open' : 'Fold';
+    children.hidden = folded;
     row.classList.toggle('active', id === activeLayer);
     row.draggable = canEdit() && !row.querySelector('input');
     select.ariaPressed = localItems.length > 0 && localItems.every(item => selection.has(item.key));
@@ -683,6 +713,12 @@ function refreshLayers(trigger) {
   $('layer-down').disabled = index === 0;
   $('remove-layer').disabled = level.layers.length <= 1;
   $('add-layer').disabled = level.layers.length >= MAX_LAYERS;
+  return selected;
+}
+function scrollToSelected(rows) {
+  const view = layerList.getBoundingClientRect();
+  const isInView = ({ child }) => { const { top, bottom } = child.getBoundingClientRect(); return top >= view.top && bottom <= view.bottom; };
+  if (rows.length && !rows.some(isInView)) scrollListTo(layerList, rows[0].child);
 }
 
 const editorItems = () => renderedTree === treeRevision ? treeItems : namedItems(level);
@@ -769,12 +805,14 @@ function selectConnectionItem(item) {
   if (layerView === 'solo' && !item.layers.has(activeLayer)) activeLayer = item.owner;
 }
 
-// The item highlighted in an open Add connection list.
-let suggestedKey = null;
+// What stands out on the page while it's highlighted in an open list.
+let suggested = () => [];
+function suggest(tiles) { suggested = tiles; invalidate(); }
 const cueSheet = createCueSheet({
   locked: viewing,
   focusTrigger, editConnection, preview: startPreview,
-  highlightItem(key) { suggestedKey = key; invalidate(); },
+  highlightItem: key => suggest(() => selectedObjects(level, new Set([key])).filter(tile => isMovable(tile.type))),
+  isFolded: id => folds.isFolded(triggerFold(id)), fold: (ids, away) => fold(ids.map(triggerFold), away),
   setRepeat(trigger, repeat) {
     used('repeatable');
     change(() => { trigger.repeat = repeat; }, repeat ? 'Trigger repeats each time a cell is entered.' : 'Trigger fires once per attempt.');
@@ -790,6 +828,56 @@ const cueSheet = createCueSheet({
     change(() => { trigger.targets = trigger.targets.filter(target => !ids.has(target.id)); }, 'Connection removed.');
   },
 });
+
+// Everything on the page by name, and each trigger of a group that has more than one.
+const findable = () => newestFirst(editorItems()).flatMap(item => [item, ...item.triggers.length > 1 ? item.triggers.map(trigger =>
+  ({ key: triggerKey(trigger.id), name: triggerName(item, trigger), tiles: [], triggers: [trigger] })) : []]);
+// Its list stays off the page, which shows what is highlighted: over Layers, or under the page where Layers isn't beside it.
+const isBesideLayers = () => $('layers-panel').getBoundingClientRect().left >= $('paper-wrap').getBoundingClientRect().right;
+$('find').addEventListener('click', () => { if (!isBesideLayers()) $('paper-wrap').scrollIntoView(); });
+const finder = createPicker('find-list', 'Find', {
+  open: $('find'), once: true,
+  spot() {
+    if (isBesideLayers()) return $('layers-panel').getBoundingClientRect();
+    const { left, bottom, width } = $('paper-wrap').getBoundingClientRect();
+    return { left, top: bottom + 4, width };
+  },
+  point(key) {
+    suggest(() => findable().filter(thing => thing.key === key).flatMap(({ tiles, triggers }) =>
+      [...tiles, ...triggers.flatMap(trigger => trigger.cells.map(cell => ({ ...cell, trigger })))]));
+    uncoverSuggested();
+  },
+  pick(key) {
+    const { tiles, triggers, owner } = findable().find(thing => thing.key === key);
+    if (!idle()) return;
+    used('find');
+    sidePanel = 'layers';
+    if (triggers.length === 1 && !tiles.length) {
+      focusTrigger(triggers[0].id);
+      cueSheet.focus(triggers[0].id);
+      return;
+    }
+    activeLayer = owner;
+    selectItems([key]);
+    refresh();
+    layerList.querySelector(`[data-layer-focus="item-${key}"]`).focus({ preventScroll: true });
+  },
+});
+// Where the list has no room under the page, it overlaps the page's lower end. What is highlighted scrolls out from under it.
+function uncoverSuggested() {
+  const list = finder.panel.getBoundingClientRect(), rows = suggested().map(({ y }) => y - canvasView.y);
+  if (!list.height || !rows.length || isBesideLayers()) return;
+  const { top, height } = canvas.getBoundingClientRect(), edge = row => top + row / canvasView.height * height;
+  const header = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+  const covered = edge(Math.max(...rows) + 1) - list.top + 4, above = edge(Math.min(...rows)) - visualViewport.offsetTop - header - 4;
+  if (covered > 0) window.scrollBy(0, covered);
+  else if (above < 0) window.scrollBy(0, above);
+}
+document.body.append(finder.panel);
+finder.panel.addEventListener('toggle', uncoverSuggested);
+window.addEventListener('scroll', finder.follow, true);
+visualViewport.addEventListener('resize', () => { finder.follow(); uncoverSuggested(); });
+function find() { if (idle() && isCrowded()) $('find').click(); }
 
 const PREVIEW_LEAD = .3, PREVIEW_HOLD = .5;
 // Plays everything a trigger moves on the authored page. Any click, key press or edit returns to editing.
@@ -911,9 +999,12 @@ function refresh() {
     button.classList.toggle('active', mode === 'edit' && tool === 'paint' && selectedBrush === type);
   }
   if (!playing) {
-    refreshLayers(trigger);
-    cueSheet.render(level, editorItems(), triggerId, selection);
-    refreshInspector();
+    const newlySelected = refreshLayers(trigger);
+    const crowded = isCrowded();
+    cueSheet.render(level, editorItems(), triggerId, selection, crowded);
+    $('find').style.visibility = crowded ? '' : 'hidden';
+    finder.update(crowded ? findable().map(({ key, name }) => ({ key, name })) : []);
+    refreshInspector(); scrollToSelected(newlySelected);
     const action = groupingAction(selectedItems());
     $('group-action').textContent = action || 'Group';
     $('group-items').disabled = mode !== 'edit' || !action;
@@ -961,6 +1052,7 @@ function focusTrigger(id, itemKey) {
   if (!idle()) return;
   const trigger = findTrigger(level, id); if (!trigger) return;
   const item = itemKey && editorItems().find(candidate => candidate.key === itemKey);
+  folds.selectAgain();
   setActiveTrigger(trigger);
   if (item) selectConnectionItem(item);
   else {
@@ -982,7 +1074,7 @@ function showSelectionMenu(event, key) {
   refresh();
   const chosen = selectedItems();
   const renameItem = () => {
-    sidePanel = 'layers';
+    sidePanel = 'layers'; folds.selectAgain();
     refresh();
     treeRows.flatMap(row => row.childRows).find(row => row.item.key === chosen[0].key)?.rename();
   };
@@ -1152,7 +1244,7 @@ canvas.addEventListener('pointerdown', event => {
   if (mode === 'play' || event.button !== 0 || gesture) return;
   event.preventDefault();
   clickedTrigger = null;
-  layerRangeAnchor = null;
+  layerRangeAnchor = null; folds.selectAgain();
   if (typing(document.activeElement)) document.activeElement.blur();
   const c = cellFromPointer(event);
   canvas.setPointerCapture(event.pointerId);
@@ -1623,6 +1715,7 @@ const accountNotebook = {
       activeLayer = changes.get(activeLayer) ?? activeLayer;
       triggerId = changes.get(triggerId) ?? triggerId;
       selection = new Set([...selection].map(key => renameKey(key, changes)));
+      folds.rename(changes);
     }, careful);
   },
   conflict(page) {
@@ -2147,7 +2240,7 @@ window.addEventListener('resize', placeEndingButtons);
 $('play-mode').addEventListener('click', enterPlay); $('edit-mode').addEventListener('click', exitPlay); $('retry').addEventListener('click', () => { retry(); $('retry').blur(); });
 const bindings = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'jump', KeyW: 'jump', Space: 'jump' };
 const toolShortcuts = { KeyV: 'select', KeyT: 'trigger', KeyE: 'erase' };
-const editShortcuts = { KeyG: groupSelection, KeyR: rotateTiles, KeyX: changeColor };
+const editShortcuts = { KeyG: groupSelection, KeyR: rotateTiles, KeyX: changeColor, KeyF: find };
 const nudges = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 const layerSteps = { BracketRight: 1, BracketLeft: -1 };
 window.addEventListener('keydown', event => {
@@ -2370,7 +2463,7 @@ function frame(now, due) {
       drawPage(ctx, level, {
         mode, hidden: hiddenInView(), activeLayer, layerView, selected: selection, view: canvasView,
         trigger, triggerTool, drag, draggingTargets, hover, connectionOutline, marquee, brushPreview, inTheWay,
-        suggested: selectedObjects(level, new Set([suggestedKey])).filter(tile => isMovable(tile.type)),
+        suggested: suggested(),
         showPath: !drag || draggingTargets,
       });
       if (highlights?.page === activePage()) {

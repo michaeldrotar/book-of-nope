@@ -462,7 +462,7 @@ export function drawPage(ctx, level, options = {}) {
   if (light) registrationMarks(ctx, w, h, level.layers.length - hidden.size);
   drawSelection(ctx, level, selectedTiles, selectedTriggerCells);
   drawSelection(ctx, level, inTheWay.filter(item => !item.trigger), inTheWay.filter(item => item.trigger), IN_THE_WAY);
-  drawSelection(ctx, level, suggested, [], ACTIVE_TRIGGER);
+  drawSelection(ctx, level, suggested.filter(item => !item.trigger), suggested.filter(item => item.trigger), ACTIVE_TRIGGER);
   if (triggerTool && trigger) drawSelection(ctx, level, [], trigger.cells.map(cell => ({ ...cell, trigger })), ACTIVE_TRIGGER);
   if (marquee) {
     const { left, top, right, bottom } = marquee;

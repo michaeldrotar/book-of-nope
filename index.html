@@ -51,6 +51,7 @@
         <div><button id="undo" title="Undo (⌘/Ctrl+Z)">↶ Undo</button><button id="redo" title="Redo (⌘/Ctrl+Shift+Z)">↷ Redo</button></div>
         <div><button id="rotate-tiles" class="tool" aria-label="Rotate (R)"><span>↻</span> Rotate <kbd>R</kbd></button><button id="switch-color" class="tool" aria-label="Color (X)"><span class="two-colors"></span> Color <kbd>X</kbd></button><button id="group-items" class="tool" aria-label="Group or ungroup (G)"><span>▧</span> <b id="group-action">Group</b> <kbd>G</kbd></button></div>
         <div><button id="copy-items" title="Copy selection (⌘/Ctrl+C)" aria-label="Copy selection">Copy</button><button id="paste-items" title="Paste selection (⌘/Ctrl+V)" aria-label="Paste selection">Paste</button></div>
+        <div class="find"><button id="find" class="tool" style="visibility:hidden" title="Find anything in the level (F)" aria-label="Find (F)"><b>Find</b> <kbd>F</kbd></button></div>
         <div class="layer-view" role="group" aria-label="Layer viewing mode"><span class="tiny">View</span><div class="view-buttons"><button data-layer-view="stack">Stack</button><button data-layer-view="light">Light table</button><button data-layer-view="solo">Solo</button></div></div>
       </div>
       <div class="stage"><div id="paper-wrap" class="paper-wrap" role="group" aria-label="Game screen">
@@ -98,7 +99,7 @@
       </div>
     </aside>
     <section id="cue-sheet" class="panel cue-sheet" aria-labelledby="cue-heading">
-      <div class="cue-columns"><h2 id="cue-heading">Cue sheet</h2><span class="cue-way">How</span><span>Moves</span><span>Speed, cells/s</span><div id="cue-axis" class="cue-axis" aria-hidden="true"></div></div>
+      <div class="cue-columns"><div class="cue-title"><button id="fold-cues" type="button" class="fold" hidden></button><h2 id="cue-heading">Cue sheet</h2></div><span class="cue-way">How</span><span>Moves</span><span>Speed, cells/s</span><div id="cue-axis" class="cue-axis" aria-hidden="true"></div></div>
       <div id="cue-list" class="cue-list"></div>
     </section>
   </main>

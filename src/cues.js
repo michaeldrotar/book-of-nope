@@ -1,7 +1,8 @@
 import { SPEED_PRESETS, MIN_SPEED, MAX_SPEED, DEFAULT_SPEED, isMovable, targetSpeed, triggers, triggerItemKey } from './level.js';
-import { connectionIndex, triggerConnections } from './selection.js';
+import { connectionIndex, triggerConnections, triggerName } from './selection.js';
 import { drawBrushIcon } from './draw.js';
-import { $, make, makeButton } from './elements.js';
+import { $, make, makeButton, scrollListTo } from './elements.js';
+import { createPicker } from './picker.js';
 
 // Seconds across the whole ruler. Each splits into four round marks.
 const TIME_SCALES = [.2, .4, .8, 2, 4, 8, 20, 40, 80, 200, 400];
@@ -28,94 +29,10 @@ function numberField(label, commit, props) {
   return { input, show };
 }
 
-// A button that opens a filterable list over the page. The list stays open after each pick until nothing is left to add.
-// `point` gets the key of the highlighted item, or null when there is none.
-function createPicker(id, label, { pick, point }) {
-  let items = [], matches = [], active = 0;
-  const input = make('input', { type: 'text', autofocus: true, autocomplete: 'off', spellcheck: false, placeholder: 'Type to filter…',
-    role: 'combobox', ariaLabel: label, 'aria-autocomplete': 'list', 'aria-controls': id });
-  const list = make('div', { id, role: 'listbox', ariaLabel: 'Items' }), status = make('p', { role: 'status' });
-  const panel = make('div', { className: 'context-menu picker', popover: 'auto' }, input, status, list);
-  const open = makeButton(`＋ ${label}…`, null, { className: 'add', popoverTargetElement: panel, ariaLabel: label });
-
-  function highlight(index) {
-    active = index;
-    [...list.children].forEach((option, at) => { option.ariaSelected = at === active; });
-    const option = list.children[active];
-    if (option) input.setAttribute('aria-activedescendant', option.id);
-    else input.removeAttribute('aria-activedescendant');
-    option?.scrollIntoView({ block: 'nearest' });
-    point(matches[active]?.key ?? null);
-  }
-  function filter(index = 0) {
-    const text = input.value.trim().toLowerCase(), { scrollTop } = list;
-    matches = items.filter(({ name }) => name.toLowerCase().includes(text));
-    list.replaceChildren(...matches.map(({ key, name }, at) => makeButton(name, () => choose(key), { id: `${id}-${at}`, tabIndex: -1, role: 'option' })));
-    list.scrollTop = scrollTop;
-    status.textContent = matches.length ? `${matches.length} ${matches.length === 1 ? 'match' : 'matches'}` : 'No items match';
-    status.classList.toggle('sr-only', matches.length > 0);
-    input.ariaExpanded = matches.length > 0;
-    highlight(Math.min(index, matches.length - 1));
-  }
-  function choose(key) {
-    // An unfiltered list keeps its place, so neighbors can be added one after another.
-    active = input.value ? 0 : matches.findIndex(item => item.key === key);
-    input.value = '';
-    pick(key);
-    if (!items.length) panel.hidePopover();
-  }
-  function close() { panel.hidePopover(); open.focus({ preventScroll: true }); }
-
-  // Opens on whichever side of the button has room, within the part of the window an on-screen keyboard leaves visible.
-  function place() {
-    const { offsetTop: top, height, width } = visualViewport, bottom = top + height, box = open.getBoundingClientRect();
-    const above = Math.min(box.top, bottom) - top - 8, below = bottom - Math.max(box.bottom, top) - 8;
-    const down = below >= 300 || below >= above, panelWidth = Math.min(Math.max(box.width, 240), width - 8);
-    Object.assign(panel.style, {
-      width: `${panelWidth}px`, left: `${Math.max(4, box.right - panelWidth)}px`, maxHeight: `${down ? below : above}px`,
-      top: `${down ? Math.max(box.bottom, top) + 4 : Math.min(box.top, bottom) - 4}px`, translate: down ? '' : '0 -100%',
-    });
-  }
-
-  panel.addEventListener('beforetoggle', event => {
-    if (event.newState !== 'open') { point(null); return; }
-    input.value = '';
-    // The panel keeps its opening height, so the text box holds still while the list narrows.
-    panel.style.setProperty('--rows', items.length);
-    place(); filter();
-  });
-  panel.addEventListener('mousedown', event => { if (event.target !== input) event.preventDefault(); });
-  list.addEventListener('pointermove', event => {
-    const index = [...list.children].indexOf(event.target);
-    if (index >= 0 && index !== active) highlight(index);
-  });
-  input.addEventListener('input', () => filter());
-  input.addEventListener('keydown', event => {
-    if (event.isComposing) return;
-    if (event.key === 'Tab') { close(); return; }
-    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-    if (!step && event.key !== 'Enter' && event.key !== 'Escape') return;
-    event.preventDefault();
-    if (event.key === 'Escape') close();
-    else if (step && matches.length) highlight((active + step + matches.length) % matches.length);
-    else if (event.key === 'Enter' && !event.repeat && matches.length) choose(matches[active].key);
-  });
-
-  return {
-    open, panel,
-    follow() { if (panel.matches(':popover-open')) place(); },
-    update(next) {
-      const changed = JSON.stringify(next) !== JSON.stringify(items);
-      items = next;
-      open.disabled = !items.length;
-      if (changed && panel.matches(':popover-open')) filter(active);
-    },
-  };
-}
-
 // Lists every trigger from left to right with the items it moves. Each bar shows how long a move takes. A `locked` sheet can be read but not changed.
-export function createCueSheet({ focusTrigger, preview, setRepeat, connect, disconnect, editConnection, highlightItem, locked = false }) {
-  const list = $('cue-list'), ruler = $('cue-axis');
+// `isFolded` says whether a trigger shows only its name, and `fold` folds or opens the triggers with these IDs.
+export function createCueSheet({ focusTrigger, preview, setRepeat, connect, disconnect, editConnection, highlightItem, isFolded, fold, locked = false }) {
+  const list = $('cue-list'), ruler = $('cue-axis'), foldAll = $('fold-cues');
   const cues = new Map();
   let timeScale = 1, shown = '';
 
@@ -217,18 +134,28 @@ export function createCueSheet({ focusTrigger, preview, setRepeat, connect, disc
     const title = make('span'), select = make('button', { type: 'button', className: 'cue-name', onclick: () => focusTrigger(id) }, make('i', { ariaHidden: 'true' }, 'ϟ'), title);
     const play = makeButton('▶ Preview', () => preview(trigger));
     const repeat = make('input', { type: 'checkbox', onchange: () => setRepeat(trigger, repeat.checked) });
+    const arrow = makeButton('', () => fold([id], arrow.ariaExpanded === 'true'), { className: 'fold' }), count = make('span', { className: 'cue-count' });
+    const open = makeButton('＋ Add connection…', null, { className: 'add', ariaLabel: 'Add connection', hidden: locked });
     const add = createPicker(`add-connection-${id}`, 'Add connection', {
+      open,
       pick(key) {
         connect(trigger, key);
-        if (add.open.disabled) rows.get(key)?.focus();
+        if (open.disabled) rows.get(key)?.focus();
       },
       point: highlightItem,
     });
-    add.open.hidden = locked;
     const body = make('div'), node = make('section', { className: 'cue' },
-      make('header', {}, select, play, make('label', { className: 'check' }, repeat, 'Repeatable'), add.open), add.panel, body);
+      make('header', {}, arrow, select, count, play, make('label', { className: 'check' }, repeat, 'Repeatable'), open), add.panel, body);
 
-    function update({ trigger: next, name, connections }, items, active, selection) {
+    function update({ trigger: next, name, connections }, items, active, selection, foldable) {
+      const folded = foldable && isFolded(id);
+      arrow.hidden = !foldable;
+      arrow.ariaExpanded = !folded;
+      arrow.ariaLabel = `Details of ${name}`;
+      arrow.title = folded ? 'Open' : 'Fold';
+      count.textContent = connections.length === 1 ? '1 connection' : `${connections.length || 'No'} connections`;
+      node.classList.toggle('folded', folded);
+      body.hidden = folded;
       trigger = next;
       title.textContent = name;
       node.ariaLabel = name;
@@ -251,19 +178,20 @@ export function createCueSheet({ focusTrigger, preview, setRepeat, connect, disc
         return row.node;
       }));
     }
-    return { node, update, follow: add.follow, playhead: elapsed => { for (const row of rows.values()) row.playhead(elapsed); } };
+    function focus() { node.scrollIntoView({ block: 'nearest' }); select.focus({ preventScroll: true }); }
+    return { node, update, focus, follow: add.follow, playhead: elapsed => { for (const row of rows.values()) row.playhead(elapsed); } };
   }
 
   let drawnFor;
   const empty = make('p', { className: 'cue-empty' }, locked ? 'This level has no triggers.' : 'No cues yet. Draw a Trigger on the page, then add what it should move.');
 
-  function render(level, items, activeId, selection) {
+  function render(level, items, activeId, selection, crowded) {
     drawnFor = level;
     const byId = connectionIndex(items), leftEdge = trigger => Math.min(...trigger.cells.map(cell => cell.x));
     const next = [...triggers(level)].sort((a, b) => leftEdge(a) - leftEdge(b)).map(trigger => {
       const item = items.find(candidate => candidate.key === triggerItemKey(trigger));
       return {
-        trigger, name: item.triggers.length > 1 ? `${item.name}, trigger ${item.triggers.indexOf(trigger) + 1}` : item.name,
+        trigger, name: triggerName(item, trigger),
         connections: triggerConnections(trigger, byId).map(connection => ({
           ...connection, duration: Math.max(...connection.tiles.map(tile => tileDistance(tile) / targetSpeed(trigger, tile.target))),
         })),
@@ -277,27 +205,27 @@ export function createCueSheet({ focusTrigger, preview, setRepeat, connect, disc
       return mark;
     }));
 
-    const ids = new Set(next.map(({ trigger }) => trigger.id));
+    const ids = new Set(next.map(({ trigger }) => trigger.id)), foldable = crowded && ids.size > 1, anyOpen = [...ids].some(id => !isFolded(id));
+    foldAll.hidden = !foldable;
+    foldAll.ariaExpanded = anyOpen;
+    foldAll.ariaLabel = foldAll.title = anyOpen ? 'Fold all triggers' : 'Open all triggers';
+    foldAll.onclick = () => fold([...ids], anyOpen);
     for (const id of cues.keys()) if (!ids.has(id)) cues.delete(id);
     arrange(list, next.length ? next.map(cue => {
       const { id } = cue.trigger;
       if (!cues.has(id)) cues.set(id, createCue(id));
-      cues.get(id).update(cue, items, id === activeId, selection);
+      cues.get(id).update(cue, items, id === activeId, selection, foldable);
       return cues.get(id).node;
     }) : [empty]);
     if (locked) for (const control of list.querySelectorAll('input, .cue-presets button')) control.disabled = true;
     reveal(`${activeId} ${[...selection]}`);
   }
 
-  // Scrolls only the sheet itself, so picking a trigger on the page never moves the page.
   function reveal(state) {
     if (state === shown) return;
     shown = state;
     const target = list.querySelector('.cue-row.chosen') ?? list.querySelector('.cue.active');
-    if (!target) return;
-    const view = list.getBoundingClientRect(), box = target.getBoundingClientRect();
-    if (box.top < view.top) list.scrollTop += box.top - view.top;
-    else if (box.bottom > view.bottom) list.scrollTop += Math.min(box.bottom - view.bottom, box.top - view.top);
+    if (target) scrollListTo(list, target);
   }
 
   // An open list stays with its button when the page scrolls or either one changes size.
@@ -306,5 +234,5 @@ export function createCueSheet({ focusTrigger, preview, setRepeat, connect, disc
   visualViewport.addEventListener('resize', follow);
   new ResizeObserver(follow).observe(list);
 
-  return { render, playhead: (id, elapsed) => cues.get(id)?.playhead(elapsed) };
+  return { render, focus: id => cues.get(id)?.focus(), playhead: (id, elapsed) => cues.get(id)?.playhead(elapsed) };
 }

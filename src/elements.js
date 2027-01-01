@@ -16,3 +16,10 @@ export function ask(dialog) {
   dialog.showModal();
   return new Promise(resolve => dialog.addEventListener('close', () => resolve(dialog.returnValue), { once: true }));
 }
+
+// Scrolls a list until `target` shows. It never scrolls the page around it.
+export function scrollListTo(list, target) {
+  const view = list.getBoundingClientRect(), box = target.getBoundingClientRect();
+  if (box.top < view.top) list.scrollTop += box.top - view.top;
+  else if (box.bottom > view.bottom) list.scrollTop += Math.min(box.bottom - view.bottom, box.top - view.top);
+}
