@@ -5,7 +5,7 @@ import { UPDATES, updateAddress } from './updates.js';
 
 const OLDER = {
   1: { changedIn: 'construction-paper', badge: 'Older rules', heading: 'Made with older rules',
-    text: 'This level still plays the way its maker beat it. Here, saws, spikes and triggers can get him by corners you can’t see. In newer levels he’s a circle to them, saws and big spikes are a bit smaller, and he jumps a bit higher.',
+    text: 'This level still plays the way its maker beat it. Here, saws, spikes and triggers can get him by corners you can’t see. In newer levels he’s a circle to them, saws and big spikes are a bit smaller, he jumps a bit higher, and the sides and top of the page only get him once all of him is gone.',
     moments: [MOMENTS.reaches, MOMENTS.clears], columns: [{ name: 'This level', rules: 1 }, { name: 'Newer levels', rules: RULES }] },
 };
 export const olderRules = level => OLDER[level.rules];

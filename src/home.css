@@ -137,7 +137,7 @@ main.shows{overflow-x:clip}.shows .change:has(.taped){padding-bottom:22px}
 .shows .change>:is(.pairs,.staggered){gap:34px 44px;margin-top:30px}
 .pairs>.moment{width:94%}.pairs>.moment:nth-child(even){justify-self:end}.pairs .moment-pictures{margin-top:30px}.pairs .moment figcaption{height:30px}
 .staggered>.moment{display:flex;flex-direction:column;align-self:start}.staggered .moment-pictures{order:-1;margin-bottom:12px}
-@media(min-width:760px){.shows .staggered{grid-template-columns:repeat(2,minmax(0,1fr))}.staggered>*{grid-row:1/span 2}.staggered>:nth-child(even){grid-column:2}.staggered>:nth-child(odd){grid-column:1}.staggered>:nth-child(2){grid-row-start:2}.staggered>:nth-child(3){grid-row-start:3}.staggered>:nth-child(4){grid-row-start:4}}
+@media(min-width:760px){.shows .staggered{grid-template-columns:repeat(2,minmax(0,1fr))}.staggered>*{grid-row:1/span 2}.staggered>:nth-child(even){grid-column:2}.staggered>:nth-child(odd){grid-column:1}.staggered>:nth-child(2){grid-row-start:2}.staggered>:nth-child(3){grid-row-start:3}.staggered>:nth-child(4){grid-row-start:4}.staggered>:nth-child(5){grid-row-start:5}}
 .shows .ending{margin-top:54px}
 @media(max-width:640px){.shows{--tape:66px}.pairs>.moment{width:100%}.shows .moment-pictures{gap:12px}}
 /* The parts of an update: paper tabs that stay at the top, and a strip across the page where each begins. */

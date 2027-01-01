@@ -28,28 +28,49 @@ test('the bundled page punishes obvious routes, supports learned jumps, and rese
   for(const object of retry.objects.values()) assert.equal(object.motion,undefined);
 });
 
-test('crossing any page edge ends the attempt on that tick', () => {
-  const level = emptyLevel(12, 8);
-  const [terrain] = level.layers;
-  paintObject(level, terrain.id, TYPES.SPAWN, 4, 3);
-  paintObject(level, terrain.id, TYPES.EXIT, 7, 5);
-
-  const cases = [
-    { name: 'left', pose: { x: 0, y: 3 }, input: { left: true } },
-    { name: 'right', pose: { x: level.width - PLAYER.w, y: 3 }, input: { right: true } },
-    { name: 'top', pose: { y: 0, vy: -4 } },
-    { name: 'bottom', pose: { y: level.height - PLAYER.h } },
-  ];
-  for (const { name, pose, input } of cases) {
-    const game = startGame(level);
-    Object.assign(game.player, pose);
-    stepGame(game, input);
-    assert.equal(game.status, 'dead', name);
+// One step from a `pose` on an empty page, which says whether he is still there.
+function stepFrom(pose, { rules = 2, input, add } = {}) {
+  const level = emptyLevel(12, 8), [terrain] = level.layers; level.rules = rules;
+  paintObject(level, terrain.id, TYPES.SPAWN, 4, 3); paintObject(level, terrain.id, TYPES.EXIT, 7, 5);
+  add?.((type, x, y) => paintObject(level, terrain.id, type, x, y));
+  const game = startGame(level);
+  Object.assign(game.player, pose); stepGame(game, input);
+  return game;
+}
+const { w, h } = PLAYER, SIDES = {
+  left: [{ x: 0, y: 3, vx: -6 }, { x: -w, y: 3, vx: -6 }, { left: true }],
+  right: [{ x: 12 - w, y: 3, vx: 6 }, { x: 12, y: 3, vx: 6 }, { right: true }],
+  top: [{ y: 0, vy: -4 }, { y: -h, vy: -4 }],
+};
+test('he can hang over the sides and the top, and is lost once all of him is off the page', () => {
+  for (const [name, [touches, leaves, input]] of Object.entries(SIDES)) {
+    assert.equal(stepFrom(touches, { input }).status, 'playing', name);
+    const { status, deathCause } = stepFrom(leaves, { input });
+    assert.deepEqual([status, deathCause], ['dead', DEATH_CAUSE.EDGE], name);
   }
-  const touching = startGame(level);
-  touching.player.x = 0;
-  stepGame(touching);
-  assert.equal(touching.status, 'playing');
+});
+
+test('with the older rules, touching any edge is the end', () => {
+  for (const [name, [touches, , input]] of Object.entries(SIDES)) assert.equal(stepFrom(touches, { rules: 1, input }).status, 'dead', name);
+  assert.equal(stepFrom({ x: 0, y: 3 }, { rules: 1 }).status, 'playing');
+});
+
+test('touching the bottom is the end under any rules, even with a block right below it', () => {
+  for (const rules of [1, 2]) assert.equal(stepFrom({ y: 8 - h }, { rules }).status, 'dead');
+  const fall = stepFrom({ y: 8 - h - .01, vy: 5 }, { add: put => put(TYPES.BLOCK, 4, 8) });
+  assert.deepEqual([fall.status, fall.deathCause], ['dead', DEATH_CAUSE.FALL]);
+});
+
+test('nothing that is off the page touches him while he hangs over its edge', () => {
+  const left = { x: -.5, y: 3 }, off = [TYPES.BLOCK, TYPES.BUZZSAW, TYPES.SPIKE_RIGHT, TYPES.COIN];
+  for (const type of off) {
+    const { player, status, coinsRemaining } = stepFrom(left, { add: put => put(type, -1, 3) });
+    assert.deepEqual([player.x, status, coinsRemaining.size], [-.5, 'playing', Number(type === TYPES.COIN)], `type ${type}`);
+  }
+  const up = stepFrom({ y: -.2, vy: -9 }, { add: put => put(TYPES.BLOCK, 4, -1) });
+  assert.ok(up.player.y < -.2 && up.status === 'playing');
+  // What is on the page still does.
+  assert.equal(stepFrom(left, { add: put => put(TYPES.BUZZSAW, 0, 3) }).status, 'dead');
 });
 
 test('a trigger can pull a door onto the page during play', () => {

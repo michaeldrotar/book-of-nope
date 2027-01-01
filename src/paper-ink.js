@@ -2,15 +2,14 @@
 // blocks that never move, and one for each other thing it is on, which is drawn wherever that thing goes. However much ink there is, a
 // frame only paints what is new.
 import { SHAPES, cutOut, nameOf, plankCut, restingSheets, spikeSeed } from './cuts.js';
-import { hash } from './hash.js';
 import { CREAM } from './ink.js';
 import { STEP, dangerSize } from './engine.js';
 import { TYPES, isSpike, isSpring, rotation } from './level.js';
 import { inkOf } from './replay.js';
-import { BEAD_FIELDS, CREEP, EVERY, HEAD, PAGE, REACH, SPINS, dropAt } from './splatter.js';
+import { BEAD_FIELDS, CREEP, EVERY, HEAD, PAGE, SPINS, dropAt } from './splatter.js';
 
 const TAU = Math.PI * 2, clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
-// Dyed paper still shows its grain and the light on its edges, and a `THING` keeps enough of its own color to be told apart in a big splat.
+// Dyed paper still shows its grain and the light on its edges, and a `THING` keeps enough of its own color to be told apart once he is all over it.
 const DYE = .86;
 export const THING = .72;
 // The ink of a page that is bigger than this many pixels is drawn smaller and stretched.
@@ -53,39 +52,7 @@ function openBox(soaked, object) {
   return { name: 'all', canvas, left: x0 - Math.round(object.x * cell), top: y0 - Math.round(object.y * cell), ctx, edge, painted: 0 };
 }
 
-// ---------- the big splat ----------
-// A pool, fingers that shoot out of it with a bead at each end, and loose drops thrown further. Angles are from the way the ink goes.
-const splats = new Map();
-const LOOSE = 8;
-const spread = (n, r, far) => Array.from({ length: n }, (_, i) => { const a = (i + r(-.42, .42)) / n * TAU, at = a > Math.PI ? a - TAU : a; return { a: at, far: far(at), thin: r(.07, .15), bead: r(.03, .06) }; });
-function splatOf(seed) {
-  if (splats.has(seed)) return splats.get(seed);
-  if (splats.size > 300) splats.clear();
-  let k = 0; const r = (a, b) => a + (b - a) * hash(seed + ++k * 7919), strong = r(0, TAU), pool = .29, fingers = spread(11 + Math.floor(r(0, 5)), r, a => r(.01, .06) + r(.02, .17) * (.55 + .45 * Math.cos(a - strong)) ** 1.5);
-  const edge = Array.from({ length: 180 }, (_, i) => {
-    const a = i / 180 * TAU, near = b => Math.abs(((a - b) % TAU + TAU + Math.PI) % TAU - Math.PI);
-    return { a, pool: pool * (1 + .08 * Math.sin(a * 3 + seed % 7) + .06 * Math.sin(a * 5 + seed % 11)), out: fingers.reduce((far, finger) => Math.max(far, finger.far * Math.exp(-((near(finger.a) / finger.thin) ** 2))), 0) };
-  });
-  // The longest fingers throw the most, in line with themselves.
-  const drops = fingers.flatMap(({ a, far }) => { let out = pool + far + r(.05, .1); return Array.from({ length: Math.round(far * 7 + r(-.4, 1)) }, (_, i) => { const made = { a: a + r(-.05, .05), far: out, size: r(.018, .042) * (1 - .16 * i), long: r(1.1, 1.8) }; out += r(.06, .13); return made; }); });
-  for (let i = 0; i < LOOSE; i++) drops.push({ a: r(0, TAU), far: r(.45, .7), size: r(.012, .032), long: r(1, 1.4) });
-  const made = { edge, beads: fingers.map(({ a, far, bead }) => ({ a, far: pool + far, size: bead })), drops: drops.filter(({ far, size, long }) => far + size * long + .02 < REACH), whole: new Map() };
-  splats.set(seed, made);
-  return made;
-}
-// It bursts out from the middle. `done` goes from 0 to 1. The whole of it is made once, however many things it is on.
-export function splatPath(seed, done, more, { spots } = {}) {
-  if (spots) return bodyPath(spots, more);
-  const splat = splatOf(seed), known = done === 1 && splat.whole.get(more);
-  if (known) return known;
-  const { edge, drops, beads } = splat, path = new Path2D(), out = 1 - (1 - done) ** 3, grown = .5 + .5 * out;
-  edge.forEach(({ a, pool, out: far }, i) => { const d = pool * grown + far * out + more, x = Math.cos(a) * d, y = Math.sin(a) * d; if (i) path.lineTo(x, y); else path.moveTo(x, y); }); path.closePath();
-  // What flies off it shows where it lands, so that it leaves no trail.
-  if (done === 1) for (const { a, far, size } of beads) { const x = Math.cos(a) * far, y = Math.sin(a) * far, r = size + more; path.moveTo(x + r, y); path.arc(x, y, r, 0, TAU); }
-  for (const { a, far, size, long } of drops) if (done >= far / REACH) { const x = Math.cos(a) * far, y = Math.sin(a) * far, r = size * long + more; path.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r); path.ellipse(x, y, r, size + more, a, 0, TAU); }
-  if (done === 1) splat.whole.set(more, path);
-  return path;
-}
+// ---------- his body ----------
 // The beads that his body came apart into, each joined to the ones close to it. What lies on a floor is a flat pool, and what flies is drawn out.
 const JOINS = .185, RUNS_ON = .32, POOLS = .95, SINKS = .16;
 function bodyPath(spots, more) {
@@ -140,7 +107,7 @@ const CREEPS = [[.25, .5], [.55, .3], [1, .16]];
 // The paper around some stains, along whole pixels. Drawing a line again makes it thicker, so it is only drawn where there is new ink.
 function around(stains, line, ctx) {
   const path = new Path2D(), { a, b, e, f } = ctx.getTransform();
-  for (const { x, y, w, h, from, to, splat, reach = REACH } of stains) {
+  for (const { x, y, w, h, from, to, splat, reach = 0 } of stains) {
     if (splat !== undefined || b) { const far = reach + 1; path.rect(x - far, (y ?? from) - far, 2 * far, 2 * far); continue; }
     const wide = w * (to === undefined ? 1.23 : HEAD) + line, [top, foot] = to === undefined ? [y - h * 1.23 - line, y + h * 1.23 + line] : [from - wide, to + wide];
     const [x0, y0] = [Math.floor((x - wide) * a + e), Math.floor(top * a + f)], [x1, y1] = [Math.ceil((x + wide) * a + e), Math.ceil(foot * a + f)];
@@ -155,7 +122,7 @@ function paint(part, { him, stains }, time, before, line, clock) {
   const small = stains.filter(({ splat }) => splat === undefined), big = stains.filter(({ splat }) => splat !== undefined), blade = part.name === 'blade';
   const placed = (stain, draw) => { if (!blade) { draw(); return; } if (!spun.has(stain)) spun.set(stain, clock * SPINS); ctx.save(); ctx.translate(.5, .5); ctx.rotate(-spun.get(stain)); ctx.translate(-.5, -.5); draw(); ctx.restore(); };
   const all = (stains, from, more = 0) => { ctx.beginPath(); for (const stain of stains) placed(stain, () => trace(ctx, stain, time, from, more * (stain.creep ?? 1))); };
-  const alone = (stain, more, draw) => placed(stain, () => { ctx.translate(stain.x, stain.y); draw(splatPath(stain.splat, doneAt(stain, time), more, stain)); ctx.translate(-stain.x, -stain.y); });
+  const alone = (stain, more, draw) => placed(stain, () => { ctx.translate(stain.x, stain.y); draw(bodyPath(stain.spots, more)); ctx.translate(-stain.x, -stain.y); });
   const fill = path => ctx.fill(path);
   ctx.fillStyle = him.ink; ctx.globalCompositeOperation = 'source-over';
   if (small.length) { all(small, before); ctx.fill(); }

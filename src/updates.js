@@ -10,13 +10,14 @@ export const UPDATES = [
     { id: 'look', title: 'The new look', changes: [
       { title: 'We found the scissors', text: 'Every level got cut out again, even the ones you already made.', moments: { tour: {} }, sets: 'LOOKS' },
       { title: 'He’s made of ink, and it gets everywhere', text: 'Don’t let him near anything nice.', moments: { wall: { title: 'Bonk' }, drips: { title: 'Drip' } } },
-      { title: 'You can tell what got him', text: 'Beat the level and every mess you made comes back at once.', moments: { onTop: { title: 'Popped' }, stains: { title: 'Flung' }, squeezed: { title: 'Squeezed' }, flattened: { title: 'Flattened' } }, ends: true },
+      { title: 'You can tell what got him', text: 'Beat the level and every mess you made comes back at once.', moments: { onTop: { title: 'Popped' }, stains: { title: 'Flung' }, squeezed: { title: 'Squeezed' }, flattened: { title: 'Flattened' }, falls: { title: 'Gone, mostly' } }, ends: true },
       { title: 'Levels have themes now', text: 'There are twelve, each with two colors of block. Whoever makes the level picks, so if that’s you, look in the Level tab. Don’t trust the pink one.', themes: ['candy', 'night', 'desert', 'volcano'] },
       { title: 'Staring contest', text: 'He keeps an eye on every trap he can see. It’s the other ones you should worry about.', moments: { watches: {} } },
       { title: 'He gets bored', text: 'Leave him alone for a few seconds. He’ll find something to do.', idles: { ears: 'What was that?', drop: 'Makes a friend', peek: 'Has a look', doze: 'Nods off', hops: 'Hop, hop', cool: 'Plays it cool', toss: 'Heads up', dance: 'Little dance' } },
     ] },
     { id: 'play', title: 'How it plays', changes: [
       { title: 'He used to have corners', text: 'You couldn’t see them, but saws, spikes and triggers could. Now he’s as round as he looks. Saws and big spikes are a bit smaller too, and he jumps a bit higher.', moments: { reaches: { title: 'It has to touch him now', note: 'It used to get him from over there. Rude.' }, clears: { title: 'Two big spikes', note: 'This used to be impossible. Now it’s only mean.' } }, sets: 'BOTH_RULES' },
+      { title: 'He can lean out', text: 'The sides and the top of the page used to get him if he so much as touched them. Now all of him has to go. The bottom is still the bottom.', moments: { leans: {} }, sets: 'BOTH_RULES' },
       { title: 'New paper, old rules', text: 'Levels that players made before this update still play the way they did. Look for the badge that says Older rules. If the level is yours, press the badge in the editor to update it.' },
     ] },
     { id: 'editor', title: 'New in the editor', changes: [

@@ -318,9 +318,6 @@ function smash(ink, coins, x, y, nx, hard, seed) {
     if (on?.form.flat && !topAt(ink, coins, x + nx * .1, py)?.form.flat) dab(ink, on, px, py, size, size * (1 + .6 * r(i * 5 + 4)), seed + i * 977);
   }
 }
-// When he goes off the edge of the page he leaves a splat there all at once. No part of it is further from its middle than `REACH`.
-export const REACH = .8;
-const SPLASHES = .22;
 // The way out between what presses him: along x when it came from above or below, and every way from `under` something that was put down on him.
 function gapOf(objects, player) {
   let least = Infinity, turn = null;
@@ -334,19 +331,10 @@ function gapOf(objects, player) {
   return least < .2 ? turn : 'under';
 }
 function burst(ink, game) {
-  const { player, deathCause, coinsRemaining: coins, objects } = game, { width, height } = ink.level, fell = deathCause === DEATH_CAUSE.FALL, off = fell || deathCause === DEATH_CAUSE.EDGE;
-  const x = clamp(player.x + PLAYER.w / 2, .22, width - .22), y = clamp(player.y + PLAYER.h / 2, .22, height - .22), seed = Math.round(x * 512) * 31 + Math.round(y * 512) * 17 + ink.hits++ * 104729;
+  const { player, deathCause, objects } = game, { width, height } = ink.level, x = clamp(player.x + PLAYER.w / 2, .22, width - .22), y = clamp(player.y + PLAYER.h / 2, .22, height - .22);
   const gap = deathCause === DEATH_CAUSE.CRUSH && objects ? gapOf(objects.values(), player) : null;
-  if (!off) { spillBody(ink, game, x, seed, gap); return; }
-  const at = ink.ticks * STEP, stain = { made: at, at, until: at + SPLASHES, splat: seed, x, y }, near = new Set();
-  for (let row = Math.floor(y - REACH); row <= y + REACH; row++) for (let column = Math.floor(x - REACH); column <= x + REACH; column++) for (const thing of ink.cells.get(row * ROW + column) ?? []) if (Math.hypot(Math.max(0, thing.x - x, x - thing.x - 1), Math.max(0, thing.y - y, y - thing.y - 1)) < REACH && (thing.object.type !== TYPES.COIN || coins.has(thing.object.id))) near.add(thing);
-  ink.stains.push({ ...stain, on: PAGE }); leave(ink, stain, near);
-  for (let i = 0; i < DROPS; i++) {
-    const r = k => hash(seed + i * 131 + k * 7919), way = fell ? -Math.PI * (.2 + .6 * r(1)) : (i + r(1)) / DROPS * TAU, speed = 2.5 + 5.5 * r(2);
-    fling(ink, x + Math.cos(way) * .25, y + Math.sin(way) * .25, Math.cos(way) * speed, Math.sin(way) * speed - 2, .035 + .055 * r(3) ** 2, seed + i * 977);
-  }
+  spillBody(ink, game, x, Math.round(x * 512) * 31 + Math.round(y * 512) * 17 + ink.hits++ * 104729, gap);
 }
-const DROPS = 12;
 
 // ---------- his body ----------
 // Anything that pops him sets free what he is made of. From then on he is a liquid that runs down, splashes and settles. `frames` has where its
@@ -355,7 +343,7 @@ export const EVERY = 2, BEAD_FIELDS = 4;
 const SETTLES = 1.15, BEAD = .068, SKIN = .035, FASTEST = 17, SQUIRTS = 9, LEAPS = 4.5, STRAYS = 2.2, STILL = .9, HITS = .15, LIES = .14, SPLASHED = 12;
 function spillBody(ink, { player, deathCause, objects }, x, seed, gap) {
   const at = ink.ticks * STEP, r = i => hash(seed + i * 7919), beads = pour({ x, foot: player.y + PLAYER.h, w: PLAYER.w, h: PLAYER.h, vx: clamp(player.vx ?? 0, -9, 9), vy: clamp(player.vy ?? 0, -12, 14) });
-  const middle = player.y + PLAYER.h / 2, body = { at, until: at + SETTLES, frames: [], beads, seed, gap };
+  const middle = player.y + PLAYER.h / 2, off = deathCause === DEATH_CAUSE.FALL ? [0, 1] : deathCause === DEATH_CAUSE.EDGE ? beyond(ink.level, player) : null, body = { at, until: at + SETTLES, frames: [], beads, seed, gap };
   for (const [i, bead] of beads.entries()) Object.assign(bead, { i, size: BEAD * (.72 + .6 * r(i)), lies: 0, vx: bead.vx + (r(i + 99) - .5) * 1.6, vy: bead.vy + (r(i + 199) - .5) * 1.6, left: 0 });
   if (deathCause === DEATH_CAUSE.BUZZSAW && objects) {
     const far = ({ x: sx, y: sy }) => (sx + .5 - x) ** 2 + (sy + .5 - middle) ** 2, { id } = [...objects.values()].filter(({ type }) => type === TYPES.BUZZSAW).sort((a, b) => far(a) - far(b))[0];
@@ -367,12 +355,40 @@ function spillBody(ink, { player, deathCause, objects }, x, seed, gap) {
     const ways = Array.from({ length: AROUND }, (_, i) => { const way = (i + .5) / AROUND * TAU; let far = 0; while (far < WAY && blockAt(ink, x + Math.cos(way) * far, middle + Math.sin(way) * far)) far += .05; return { way, far }; }), near = Math.min(...ways.map(({ far }) => far));
     body.ways = ways.filter(({ far }) => far < WAY && far <= near * 1.8 + .35).map(({ way }) => way); body.middle = { x, y: middle };
   } else if (gap) { const still = (px, py) => blockAt(ink, px, py)?.moving === false; body.seam = seamOf(still, gap, x, middle); }
+  if (off) leavePage(body, player, off, x, middle);
+  // What bursts against the edge comes back off it.
+  else if (deathCause === DEATH_CAUSE.EDGE) for (const bead of beads) { bead.vx *= -.5; bead.vy *= player.y < 0 ? -.5 : 1; }
   ink.body = body; frame(body);
   // A little of it splashes back from where he hit.
   if (deathCause === DEATH_CAUSE.SPIKE) for (let i = 0; i < SPLASHED; i++) {
     const vx = player.vx ?? 0, vy = player.vy ?? 0, fast = Math.hypot(vx, vy) || 1, way = Math.atan2(-vy / fast - .5, -vx / fast) + (r(i * 5 + 300) - .5) * 2.4, speed = 2.5 + 4.5 * r(i * 5 + 301);
     fling(ink, x + vx / fast * .3, middle + vy / fast * .3, Math.cos(way) * speed, Math.sin(way) * speed, .02 + .032 * r(i * 5 + 302) ** 2, seed + i * 977, at + .05 * r(i * 5 + 303), r(i * 5 + 304) < .4 ? .06 + .14 * r(i * 5 + 305) : Infinity);
   }
+}
+// Off the page he hits something out there. What splashes back over the edge is all there is to see of that. It comes `BACK` along with the
+// splash in the sound of a fall.
+const BACK = .27, BURSTS = .16, FAN = 1.15, NARROW = .75, SPLATS = [.5, .7];
+// The way to the side of the page that all of him is beyond. Older rules lose him as soon as he touches it, and then he bursts right there.
+const beyond = ({ width }, { x, y }) => x <= -PLAYER.w ? [-1, 0] : x >= width ? [1, 0] : y <= -PLAYER.h ? [0, -1] : null;
+function leavePage(body, { vx = 0, vy = 0 }, [nx, ny], x, y) {
+  const fast = clamp(vx * nx + vy * ny, 9, 20), falls = ny > 0;
+  body.off = { nx, ny, x, y, hard: clamp(fast / 16, .75), back: body.at + BACK };
+  // He falls on until he is out of sight.
+  for (const bead of body.beads) Object.assign(bead, { leaves: true, hidden: !falls, vx: falls ? clamp(vx, -4, 4) : 0, vy: falls ? fast : 0 });
+}
+function splashBack(ink, bead, now) {
+  const { off: { nx, ny, x, y, hard, back }, seed } = ink.body, { width, height } = ink.level, r = k => hash(seed + bead.i * 131 + k * 7919), late = BURSTS * r(20) ** 1.5;
+  if (now < back + late) {
+    bead.x += bead.vx * STEP; bead.y += bead.vy * STEP;
+    bead.hidden ||= bead.y > height;
+    return;
+  }
+  // The first of it goes the furthest. From below it has to come up out of the hole that he fell down.
+  const up = ny > 0, turn = (r(21) + r(22) - 1) * (up ? NARROW * (1.3 - .6 * r(23)) : FAN), speed = (up ? 10 + 13 * r(23) : 5 + 11 * r(23)) * hard * (1 - .4 * late / BURSTS), c = Math.cos(turn) * speed, s = Math.sin(turn) * speed;
+  const px = nx ? (nx > 0 ? width : 0) + nx * .1 : clamp(x + (r(24) - .5) * .5, .1, width - .1), py = ny ? (ny > 0 ? height : 0) + ny * .1 : y + (r(24) - .7) * .5, vx = -nx * c + ny * s, vy = -ny * c + nx * s - Math.abs(nx) * 4;
+  bead.leaves = bead.hidden = false;
+  if (r(25) < SPLATS[+up]) { fling(ink, px, py, vx, vy, .032 + .085 * r(26) ** 2, seed + bead.i * 53, now, .04 + (up ? .5 : .34) * r(27)); bead.gone = true; return; }
+  Object.assign(bead, { x: px, y: py, vx, vy });
 }
 const frame = ({ beads, frames }) => { const places = new Float32Array(beads.length * BEAD_FIELDS); for (const [i, { x, y, size, lies, hidden, gone }] of beads.entries()) places.set([x, y, hidden || gone ? 0 : size, lies], i * BEAD_FIELDS); frames.push(places); };
 // The line along which what presses him closes, just outside what stays where it is.
@@ -477,13 +493,13 @@ function inSeam(ink, bead, now) {
   bead.hidden = false; bead.vx = gap === 'x' ? fast : (r(10) - .5) * 3; bead.vy = gap === 'x' ? up : fast;
 }
 function stepBody(ink, coins) {
-  const { body } = ink, now = ink.ticks * STEP, { beads, saw, seed } = body, free = beads.filter(bead => !bead.caught && !bead.hidden && !bead.gone), { width, height } = ink.level;
+  const { body } = ink, now = ink.ticks * STEP, { beads, saw, seed } = body, free = beads.filter(bead => !bead.caught && !bead.hidden && !bead.gone && !bead.leaves), { width, height } = ink.level;
   // A saw pulls him in at first.
   if (saw && now - body.at < GRABS) for (const bead of free) { const dx = saw.x + .5 - bead.x, dy = saw.y + .5 - bead.y, far = Math.hypot(dx, dy) || 1; bead.vx += dx / far * DRAWS * STEP; bead.vy += dy / far * DRAWS * STEP; }
   flow(free, STEP, PULL);
   for (const bead of free) {
     // It never splashes back up far, except from between two walls, and then it hardly goes to the sides.
-    const up = body.gap === 'y' || body.gap === 'under' ? SQUIRTS : body.gap || now - body.at > HITS ? LEAPS : FASTEST, aside = body.gap === 'y' ? STRAYS : body.gap ? SQUIRTS : FASTEST;
+    const up = body.off ? FASTEST : body.gap === 'y' || body.gap === 'under' ? SQUIRTS : body.gap || now - body.at > HITS ? LEAPS : FASTEST, aside = body.gap === 'y' ? STRAYS : body.gap ? SQUIRTS : FASTEST;
     if (bead.vy < -up) { bead.vy = -up; bead.y = bead.py - up * STEP; }
     if (Math.abs(bead.vx) > aside) { bead.vx = aside * Math.sign(bead.vx); bead.x = bead.px + bead.vx * STEP; }
     bead.rests = false;
@@ -503,7 +519,7 @@ function stepBody(ink, coins) {
     if (!bead.caught && body.gap && blockAt(ink, bead.x, bead.y)) inSeam(ink, bead, now);
     if (bead.y > height + .3 || bead.x < -.3 || bead.x > width + .3) bead.gone = true;
   }
-  for (const bead of beads) if (!bead.gone) { if (bead.caught) onSaw(ink, coins, bead, now); else if (bead.hidden && !free.includes(bead)) inSeam(ink, bead, now); }
+  for (const bead of beads) if (!bead.gone) { if (bead.leaves) splashBack(ink, bead, now); else if (bead.caught) onSaw(ink, coins, bead, now); else if (bead.hidden && !free.includes(bead)) inSeam(ink, bead, now); }
   if ((ink.ticks - Math.round(body.at / STEP)) % EVERY === 0) frame(body);
   // It can settle sooner.
   if (now - body.at > SETTLES / 2 && beads.every(({ gone, hidden, caught, vx, vy }) => gone || !hidden && !caught && Math.abs(vx) + Math.abs(vy) < STILL)) body.until = now;
