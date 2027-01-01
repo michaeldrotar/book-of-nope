@@ -52,7 +52,7 @@ async function film(browser, url) {
   await page.waitForSelector('#palette button')
   await page.waitForTimeout(2500)
   const cdp = await page.context().newCDPSession(page)
-  // Taking pictures here would otherwise put the page back to normal size, and the pencil lines would blur.
+  // Taking pictures here would otherwise put the page back to normal size, and the picture would blur.
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 1240, deviceScaleFactor: 2, mobile: false })
   const ev = (code) => page.evaluate(code)
   const tick = (ms = 1000 / FPS) => ev(`tick(${ms})`)
@@ -206,6 +206,8 @@ async function film(browser, url) {
   await glide(at(25, 14), 6)
   await draw([[25, 14], [26, 14]], 2)
   await digit(1)
+  // The block that drops is in the second color.
+  await letter('x')
   await glide(at(24, 5), 6)
   await draw(block(24, 27, 5, 6), 4)
   await digit(2)
