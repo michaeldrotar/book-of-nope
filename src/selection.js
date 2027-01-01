@@ -56,6 +56,9 @@ export function namedItems(level) {
   return items;
 }
 
+// A trigger goes by the name of its item, and by its number in there when it isn't the only one.
+export const triggerName = (item, trigger) => item.triggers.length > 1 ? `${item.name}, trigger ${item.triggers.indexOf(trigger) + 1}` : item.name;
+
 export function connectionIndex(items) {
   const byId = new Map();
   for (const item of items) for (const tile of item.tiles) byId.set(tile.id, { item, tile });
