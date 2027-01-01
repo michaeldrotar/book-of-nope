@@ -2,9 +2,10 @@
 import './add-to-list.css';
 import { failed } from './analytics.js';
 import { errorText, listLink } from './cloud.js';
+import { COMES_BACK, keepTrying, noConnection } from './connection.js';
 import { make } from './elements.js';
 import { openMyLists } from './list-data.js';
-import { followUser, openSession, signIn } from './session.js';
+import { followUser, sessionOnceConnected, signIn } from './session.js';
 
 const dialog = make('dialog', { 'aria-labelledby': 'list-heading', innerHTML: `
   <h2 id="list-heading">Add to list</h2>
@@ -43,17 +44,22 @@ function row({ address, name, has, published }) {
 // `wanted` is the map's `page` and `title`.
 export async function showAddToList(wanted) {
   if (dialog.open) return;
-  map = { page: wanted.page, title: wanted.title };
+  const asked = map = { page: wanted.page, title: wanted.title };
   $('list-map').textContent = `“${map.title}”`;
   form.hidden = create.hidden = signInButton.hidden = true;
   rows.replaceChildren();
   status.textContent = 'Loading…';
   dialog.showModal();
   try {
-    mine = await openMyLists();
+    const lists = await keepTrying(async () => {
+      if (!dialog.open || map !== asked) return null;
+      mine = await openMyLists();
+      return mine ? mine.ask('around', { page: map.page }) : [];
+    }, () => { if (map === asked) status.textContent = noConnection(COMES_BACK); });
+    if (!lists || map !== asked) return;
     signInButton.hidden = !!mine;
     if (!mine) { status.textContent = 'Sign in to make lists of levels, your own and other people’s.'; return; }
-    rows.replaceChildren(...(await mine.ask('around', { page: map.page })).map(row));
+    rows.replaceChildren(...lists.map(row));
     form.hidden = create.hidden = false;
     status.textContent = '';
   } catch (error) { status.textContent = errorText(error); }
@@ -74,7 +80,7 @@ form.addEventListener('submit', async event => {
 });
 
 async function reopenOnceSignedIn() {
-  followUser(await openSession(), user => {
+  followUser(await sessionOnceConnected(), user => {
     const wanted = user && JSON.parse(sessionStorage.getItem(WANTED));
     if (!wanted) return;
     sessionStorage.removeItem(WANTED);
@@ -87,4 +93,4 @@ signInButton.addEventListener('click', () => {
   signIn('add to list');
   reopenOnceSignedIn();
 });
-if (JSON.parse(sessionStorage.getItem(WANTED))?.from === location.pathname) reopenOnceSignedIn().catch(() => {});
+if (JSON.parse(sessionStorage.getItem(WANTED))?.from === location.pathname) reopenOnceSignedIn();

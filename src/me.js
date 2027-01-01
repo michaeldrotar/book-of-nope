@@ -4,6 +4,7 @@ import { failed } from './analytics.js';
 import { avatar } from './avatar.js';
 import { card, listCard, showListing } from './cards.js';
 import { cloudReady, errorText, listLink, mapLink, openPage, playerLink, viewLink } from './cloud.js';
+import { COMES_BACK, keepTrying, noConnection, offline } from './connection.js';
 import { copyLevel } from './copy.js';
 import { $, ask, make, makeButton } from './elements.js';
 import { packLevel, stringifyLevel } from './format.js';
@@ -11,7 +12,7 @@ import { loadYourLists, openMyLists } from './list-data.js';
 import { say, shareLink } from './menu.js';
 import { deviceNotebook, findPage, idOf, isBeaten, pageDraft, readNotebook, removeFromDevice, textOf, writeNotebook } from './notebook.js';
 import { canEdit, roles } from './roles.js';
-import { followUser, lastPlayer, openAs, openSession, refreshProfile, setName, signIn } from './session.js';
+import { followUser, lastPlayer, openAs, refreshProfile, sessionOnceConnected, setName, signIn } from './session.js';
 import { showSite } from './site.js';
 import { newPageId } from './sync.js';
 
@@ -54,8 +55,7 @@ $('naming').addEventListener('submit', async event => {
 
 // Maps. The account's copy is shown, except where this browser holds changes that the account doesn't have yet.
 let notebook = readNotebook(lastPlayer());
-const store = () => writeNotebook(account, notebook, id => !!shared.find(({ page }) => page === id));
-let shared = [];
+const store = () => writeNotebook(account, notebook);
 
 async function confirmDelete(title, help) {
   $('delete-heading').textContent = `Delete “${title}”?`;
@@ -139,6 +139,8 @@ function showGuest() {
 
 async function loadYours(cursor) {
   const result = await server.ask('yours', { paginationOpts: { numItems: 24, cursor } });
+  // The levels in this browser may have stood in for them.
+  if (!cursor) $('maps').replaceChildren();
   const { items, next } = openPage(result);
   const removed = new Set(notebook.removed);
   return { next, items: items.filter(({ page }) => !removed.has(page)).map(({ page, level, ...map }) => {
@@ -163,7 +165,7 @@ function action(text, label, act) {
 }
 async function showOthers(mine) {
   mine ??= await server.ask('mine');
-  shared = mine.shared;
+  const { shared } = mine;
   $('shared').hidden = !shared.length;
   $('shared-maps').replaceChildren(...shared.map(({ page, title, role, owner }) => row(
     make('a', { href: canEdit(role) ? editLink(page) : `${viewLink(page)}?draft=1` }, title),
@@ -181,10 +183,13 @@ async function showOthers(mine) {
 }
 
 // Maps that were made here before signing in stay in this browser until the player adds them to the account.
+const newIds = new Map();
 async function moveToAccount(pages) {
   try {
     for (const page of pages) {
-      const level = copyLevel(page.level, titles()), id = newPageId(), beaten = isBeaten(page);
+      // The account may have got a level that this browser never heard back about, so another try sends the same one.
+      if (!newIds.has(idOf(page))) newIds.set(idOf(page), newPageId());
+      const level = copyLevel(page.level, titles()), id = newIds.get(idOf(page)), beaten = isBeaten(page);
       await server.change('save', { page: id, data: pack(level), base: 0, beaten });
       removeFromDevice([page]);
       addFirst({ id, level, beaten });
@@ -215,7 +220,7 @@ function showDevice() {
 }
 
 async function showLists() {
-  const mine = await openMyLists(), form = $('new-list');
+  const mine = await reach(openMyLists), form = $('new-list');
   form.hidden = false;
   form.addEventListener('submit', async event => {
     event.preventDefault();
@@ -231,6 +236,15 @@ async function showLists() {
   });
 }
 
+// Until the account can be reached, the levels that this browser has can still be opened.
+function showHere() {
+  if (view === 'lists') { $('lists-status').textContent = noConnection(COMES_BACK); return; }
+  $('status').textContent = `${offline() ? 'You’re offline' : 'Your account can’t be reached right now'}. These are the levels in this browser.`;
+  if ($('maps').childElementCount) return;
+  $('maps').replaceChildren(...notebook.pages.filter(page => !page.cloud?.placeholder || isUnsent(page)).map(page => yourCard({ ...localMap(page), unsent: isUnsent(page) })));
+}
+const reach = act => keepTrying(act, showHere);
+
 async function show(user) {
   account = user;
   $('guest').hidden = !!user || !cloudReady;
@@ -240,12 +254,12 @@ async function show(user) {
     return;
   }
   notebook = readNotebook(user);
-  server = await openAs(api.maps);
-  const named = refreshProfile().then(showWho);
+  server = await reach(() => openAs(api.maps));
+  const named = keepTrying(refreshProfile).then(showWho);
   if (view === 'lists') await showLists();
   else {
     showDevice();
-    const mine = await server.ask('mine');
+    const mine = await reach(() => server.ask('mine'));
     await Promise.all([showMaps(mine), showOthers(mine)]);
   }
   await named;
@@ -258,18 +272,14 @@ showWho(null);
 if (!cloudReady) show(null);
 else {
   if (!remembered) show(null);
-  openSession().then(clerk => {
+  // A guest's levels are all in this browser.
+  const onTrouble = () => { if (remembered) { account = remembered; showHere(); } };
+  sessionOnceConnected(onTrouble).then(clerk => {
     let player;
     followUser(clerk, user => {
       if (player !== undefined || user && !$('guest').hidden) { location.reload(); return; }
       player = user;
       if (user || remembered) show(user).catch(error => { $('status').textContent = $('lists-status').textContent = errorText(error); });
     });
-  }).catch(() => {
-    // Without sign-in, the maps that this browser has can still be opened.
-    if (!remembered) return;
-    account = remembered;
-    $('maps').replaceChildren(...notebook.pages.filter(page => !page.cloud.placeholder || isUnsent(page)).map(page => yourCard({ ...localMap(page), unsent: isUnsent(page) })));
-    $('status').textContent = $('lists-status').textContent = 'Your account couldn’t be reached. These are the levels in this browser.';
   });
 }

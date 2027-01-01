@@ -5,7 +5,7 @@ import { createSync, newPageId, placeholder, unsaved } from '../src/sync.js';
 // An account that any number of devices can use.
 function account(delay = 20) {
   const maps = new Map(), devices = new Set();
-  let failing = null, saves = 0;
+  let failing = null, deaf = false, saves = 0;
   const list = () => [...maps].map(([page, { revision, beaten }]) => ({ page, revision, beaten }));
   const api = {
     async load(id) { const map = maps.get(id); return map?.text === 'garbled' ? { unreadable: true } : map ? { ...map } : null; },
@@ -18,6 +18,7 @@ function account(delay = 20) {
       if (map && map.revision !== base) return { revision: map.revision, conflict: true };
       const revision = (map?.revision ?? 0) + 1;
       maps.set(id, { revision, text, beaten });
+      if (deaf) throw new Error('offline');
       return { revision };
     },
     async remove(id) { if (maps.get(id)?.text === 'fixed') throw Object.assign(new Error(), { data: 'Not this one.' }); maps.delete(id); },
@@ -26,6 +27,8 @@ function account(delay = 20) {
     texts: () => [...maps.values()].map(({ text }) => text).sort(),
     saves: () => saves,
     fail(error) { failing = error; },
+    // Saves arrive, but the answers don't.
+    loseAnswers(lose) { deaf = lose; },
     device(...pages) {
       const statuses = [];
       const notebook = {
@@ -35,6 +38,11 @@ function account(delay = 20) {
         replace(page, text) { page.text = text; },
         drop(page) { pages.splice(pages.indexOf(page), 1); },
         store() {},
+        // Lines that only one side changed go together.
+        merge(page, ours, theirs) {
+          const [base, here, there] = [page.cloud.text, ours, theirs].map(text => text?.split('/'));
+          if (base?.length === here.length && here.length === there.length && here.every((line, index) => line === base[index] || there[index] === base[index])) return here.map((line, index) => line === base[index] ? there[index] : line).join('/');
+        },
       };
       const sync = createSync({ api, notebook, pause: 1, retry: 1, delay, onStatus: (...status) => statuses.push(status) });
       const device = { notebook, pages, statuses, editingTogether: sync.editingTogether, edited: sync.edited, receive: () => sync.receive(list()), sync: () => { sync.receive(list()); return sync.flush(); }, texts: () => pages.map(({ text }) => text).sort(), stop: sync.stop };
@@ -82,6 +90,44 @@ test('edits on two devices at once are both kept', async () => {
   await laptop.sync(); await phone.sync(); await laptop.sync();
   const both = ['from the laptop', 'from the phone'];
   for (const texts of [cloud.texts(), phone.texts(), laptop.texts()]) assert.deepEqual(texts, both);
+});
+
+test('edits that don’t touch each other are combined, whichever device is first', async () => {
+  for (const order of [['laptop', 'phone'], ['phone', 'laptop']]) {
+    const cloud = account(), devices = { laptop: cloud.device(draft('floor/door')), phone: cloud.device() };
+    await devices.laptop.sync(); await devices.phone.sync();
+    devices.laptop.pages[0].text = 'long floor/door'; devices.phone.pages[0].text = 'floor/red door';
+    for (const name of [...order, order[0]]) await devices[name].sync();
+    for (const texts of [cloud.texts(), devices.laptop.texts(), devices.phone.texts()]) assert.deepEqual(texts, ['long floor/red door']);
+  }
+});
+
+test('after a clash, a device goes on with its own version', async () => {
+  const cloud = account(), laptop = cloud.device(draft('one')), phone = cloud.device();
+  await laptop.sync(); await phone.sync();
+  const open = phone.pages[0], { id } = open.cloud;
+  laptop.pages[0].text = 'from the laptop'; open.text = 'from the phone';
+  await laptop.sync(); await phone.sync();
+  assert.equal(open.text, 'from the phone');
+  assert.notEqual(open.cloud.id, id);
+  assert.equal(phone.pages.find(({ cloud }) => cloud.id === id).text, 'from the laptop', 'the address still opens the version that was there first');
+});
+
+test('a save whose answer got lost isn’t a clash', async () => {
+  for (const reopen of [false, true]) {
+    const cloud = account();
+    let laptop = cloud.device(draft('one'));
+    await laptop.sync();
+    cloud.loseAnswers(true);
+    laptop.pages[0].text = 'two';
+    await laptop.sync();
+    cloud.loseAnswers(false);
+    laptop.stop();
+    if (reopen) laptop = cloud.device(...structuredClone(laptop.pages)); else laptop = cloud.device(...laptop.pages);
+    laptop.pages[0].text = 'three';
+    await laptop.sync();
+    assert.deepEqual([cloud.texts(), laptop.texts()], [['three'], ['three']]);
+  }
 });
 
 test('a win reaches another device without getting in the way of its edits', async () => {

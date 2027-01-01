@@ -1,11 +1,11 @@
 import { defineConfig } from 'vite';
-import { MIDDLE, NOW as siteUrl, visitOldAddress } from './src/first-visit.js';
+import { NOW as siteUrl } from './src/first-visit.js';
 import { FOOTER, HEADER, PAGES, pageAddress, pageAt, starterAt } from './src/routes.js';
 import { starterLevel } from './src/starters.js';
 import { updateAt } from './src/updates.js';
 
-const HEADER_STYLE = `<link rel="stylesheet" href="https://www.stayputgames.com/header/header.css">
-  <script async type="module" src="https://www.stayputgames.com/header/header.js"></script>`;
+// session.js loads the script that goes with it.
+const HEADER_STYLE = '<link rel="stylesheet" href="https://www.stayputgames.com/header/header.css">';
 // What pages have in common. A page says `%BASICS%` where the basics go.
 const PARTS = {
   BASICS: `<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f3ebdc">
@@ -87,14 +87,14 @@ const pageFilesPlugin = {
   },
 };
 
-// Sends links that open at another address on their way before the page shows, and a browser's first visit to the old address and back.
+// Sends links that open at another address on their way before the page shows.
 const oldLinksPlugin = {
   name: 'old-links',
   transformIndexHtml: () => [{
     tag: 'script', injectTo: 'head-prepend',
     children: `{
-      const forward = () => { const address = (${pageAddress})(location.href); if (address.pathname === location.pathname) return false; location.replace(address); return true; };
-      forward() || (${visitOldAddress})('${siteUrl}', '${MIDDLE}'); addEventListener('hashchange', forward);
+      const forward = () => { const address = (${pageAddress})(location.href); if (address.pathname !== location.pathname) location.replace(address); };
+      forward(); addEventListener('hashchange', forward);
     }`,
   }],
 };

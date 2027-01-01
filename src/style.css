@@ -79,6 +79,9 @@ kbd{color:#8d8792;font:500 11px var(--mono)}
 /* The sheet of paper. */
 .page-area{min-width:0}
 .paper-wrap{position:relative;overflow:hidden;border:1px solid var(--line-strong);border-radius:2px 1px 4px 2px;background:var(--paper);box-shadow:var(--drop)}
+.no-connection{grid-area:1/1/-1/-1;place-self:center;max-width:22em;margin:0;padding:32px;font:700 clamp(20px,3vw,28px)/1.3 var(--hand);text-align:center;text-wrap:balance}
+/* Until the level is here, there is nothing to use. */
+body:has(.no-connection) :is(.topline-actions,.workbench>:not(.no-connection)){display:none}
 .paper-wrap[data-view=light]{box-shadow:4px 4px 0 -1px #cfcabb,8px 8px 0 -2px #dcc9ba}
 .paper-wrap[data-ending]{transition:box-shadow .16s ease-out}
 .paper-wrap[data-ending=bound]{box-shadow:3px 3px 0 -1px #d9cfbd,6px 6px 0 -2px #e6d6ce}

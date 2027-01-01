@@ -2,8 +2,9 @@
 import { ConvexClient, ConvexHttpClient } from 'convex/browser';
 import { api } from '../convex/_generated/api.js';
 import { databaseUrl } from './cloud.js';
+import { keepTrying } from './connection.js';
 import { packLevel, parseLevel, stringifyLevel, unpackLevel } from './format.js';
-import { followUser, openSession } from './session.js';
+import { followUser, sessionOnceConnected } from './session.js';
 
 const pack = text => packLevel(parseLevel(text)).buffer;
 const unpack = data => stringifyLevel(unpackLevel(new Uint8Array(data)));
@@ -12,12 +13,21 @@ const unpack = data => stringifyLevel(unpackLevel(new Uint8Array(data)));
 const MAX_KEEPALIVE = 60_000;
 const lastingFetch = (url, options) => fetch(url, { ...options, keepalive: options.body.length < MAX_KEEPALIVE });
 
-export async function openAccount() {
-  const clerk = await openSession();
+// `onTrouble` hears of each time that sign-in didn't load, which is then tried again. `onConnection` hears whether the account can be reached.
+export async function openAccount({ onTrouble, onConnection }) {
+  const clerk = await sessionOnceConnected(onTrouble);
   const client = new ConvexClient(databaseUrl, { unsavedChangesWarning: false });
+  client.subscribeToConnectionState(({ isWebSocketConnected }) => onConnection(isWebSocketConnected));
   const leaving = new ConvexHttpClient(databaseUrl, { fetch: lastingFetch });
   const { maps } = api;
+  // Without a pass the database would go on as if nobody was signed in, so this waits until there is a connection to get one.
+  const openPass = skipCache => keepTrying(async () => {
+    const token = await clerk.session?.getToken({ skipCache }) ?? null;
+    if (!token && clerk.session) throw new Error('There is no pass yet.');
+    return token;
+  });
   return {
+    isConnected: () => client.connectionState().isWebSocketConnected,
     // `onUser` gets the ID of whoever is signed in, or null. `onPages` gets their player name and list of pages, now and on every change.
     follow({ onUser, onPages }) {
       let unsubscribe, current;
@@ -27,7 +37,7 @@ export async function openAccount() {
         onUser(user);
         client.setAuth(
           async ({ forceRefreshToken }) => {
-            const token = await clerk.session?.getToken({ skipCache: forceRefreshToken }) ?? null;
+            const token = await openPass(forceRefreshToken);
             if (token) leaving.setAuth(token); else leaving.clearAuth();
             return token;
           },

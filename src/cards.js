@@ -1,7 +1,8 @@
 // Cards for maps and lists, and the listings that show them a screenful at a time.
 import { failed } from './analytics.js';
 import { showAddToList } from './add-to-list.js';
-import { listLink, mapLink, playerLink, showMapPeople, viewLink } from './cloud.js';
+import { COMES_BACK, keepTrying, noConnection } from './connection.js';
+import { errorText, listLink, mapLink, playerLink, showMapPeople, viewLink } from './cloud.js';
 import { drawPage } from './draw.js';
 import { make, makeButton } from './elements.js';
 import { startGame } from './engine.js';
@@ -70,20 +71,24 @@ export function addTool(item, text, label, act) {
   return button;
 }
 
-// Shows what `load` gives for each cursor, and more of it at the press of a button. `load` gives null when there is nothing to list, and `shown` runs after each screenful. `what` names a failure when counting.
+// Shows what `load` gives for each cursor, and more of it at the press of a button. `load` gives null when there is nothing to list, and is asked again until it answers, and `shown` runs after each screenful. `what` names a failure when counting.
 export async function showListing({ load, card, place, more, status, empty, shown, what = `load ${place.id}` }) {
   let next = null;
   async function show() {
     more.disabled = true;
+    let counted = false;
     try {
-      const found = await load(next);
+      const found = await keepTrying(() => load(next), () => {
+        if (!counted) failed(what);
+        counted = true; status.textContent = noConnection(COMES_BACK);
+      });
       if (!found) { status.textContent = ''; return; }
       next = found.next;
       place.append(...found.items.map(item => card(item)));
       status.textContent = '';
       if (!place.childElementCount && empty) place.append(make('li', { className: 'empty' }, empty));
       shown?.();
-    } catch { failed(what); status.textContent = 'This didn’t load. Check your connection and reload the page.'; }
+    } catch (error) { failed(what); status.textContent = errorText(error); }
     more.disabled = false;
     more.hidden = next === null;
   }

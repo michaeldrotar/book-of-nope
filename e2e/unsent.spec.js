@@ -13,9 +13,9 @@ test('the editor says when a level is only on this device because sign-in can’
   await title(page).fill('Drawn offline');
   await title(page).press('Tab');
   await expect(save(page)).toHaveText('Only on this device');
-  await expect(save(page)).toHaveAttribute('title', /Sign-in could not load.*only on this device/, { timeout: 15_000 });
-  // It is still here after a reload, which tries to sign in again.
-  await save(page).click();
+  await expect(page.locator('#message')).toHaveText(/saved on this device, and go to your account by themselves once you’re connected/);
+  // It is still here after a reload.
+  await page.reload();
   await expect(save(page)).toHaveText('Only on this device');
   await expect(title(page)).toHaveValue('Drawn offline');
 });

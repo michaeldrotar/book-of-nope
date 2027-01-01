@@ -60,6 +60,16 @@ test('the later pending write wins only the contested title and tile', () => {
   assert.deepEqual(result.layers[0].objects.map(item => item.type), [TYPES.SPRING, TYPES.COIN]);
 });
 
+test('careful merging gives nothing when one side would have to win', () => {
+  const base = emptyLevel(), careful = (local, remote) => mergeEdits(...[base, local, remote].map(stringifyLevel), undefined, true);
+  const named = name => edit(base, map => { map.name = name; }), tile = (type, x) => edit(base, map => { paintObject(map, 1, type, x, 2); });
+  assert.equal(careful(named('Here'), named('There')), undefined);
+  assert.equal(careful(tile(TYPES.COIN, 2), tile(TYPES.BLOCK, 2)), undefined);
+  assert.ok(careful(named('Same'), named('Same')));
+  const both = parseLevel(careful(tile(TYPES.COIN, 2), tile(TYPES.BLOCK, 7)));
+  assert.deepEqual(both.layers[0].objects.map(({ type }) => type).sort(), [TYPES.COIN, TYPES.BLOCK].sort());
+});
+
 test('separate new layers survive, while deleting a layer someone else edited needs a copy', () => {
   const base = emptyLevel();
   const local = edit(base, map => addLayer(map, 'Walk'));
