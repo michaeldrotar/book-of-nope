@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test';
 const FRAME_LIMIT = 40;
 
 test('a replay of 1,000 attempts with moving traps stays quick to draw', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/privacy');
   const times = await page.evaluate(async () => {
     const load = name => import(`/src/${name}.js`);
     const [{ TYPES, emptyLevel, paintObject, paintTrigger }, { rerunAttempt, planReplay, replayFrame }, { drawPage, endingLayout }] = await Promise.all(['level', 'replay', 'draw'].map(load));
