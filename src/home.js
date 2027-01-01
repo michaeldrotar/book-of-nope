@@ -2,6 +2,7 @@ import './tear.css';
 import { openLoop } from 'stubworks/loop';
 import demoFile from './demo.moe-replay?url';
 import { drawBrushIcon } from './draw.js';
+import { $ } from './elements.js';
 import { TYPES } from './level.js';
 import { decodeReplay } from './replay-format.js';
 import { mapCard } from './cards.js';
@@ -11,7 +12,6 @@ import { beatenMaps } from './progress.js';
 import { showSite } from './site.js';
 import { closeUp, lesson, lightTable, playthrough } from './scenes.js';
 
-const $ = id => document.getElementById(id);
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 showSite();
 if (cloudReady) loadGallery().then(({ items }) => {

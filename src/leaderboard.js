@@ -1,22 +1,20 @@
 import { api } from '../convex/_generated/api.js';
 import { errorText, playerLink, read } from './cloud.js';
+import { make } from './elements.js';
 import { encodeReplay } from './replay-format.js';
 import { chooseName, openAs, signIn } from './session.js';
 
 const seconds = hundredths => `${(hundredths / 100).toFixed(2)}s`;
 
 export function leaderboard(page, level, win) {
-  const dialog = document.createElement('dialog');
-  dialog.className = 'leaderboard';
-  dialog.setAttribute('aria-labelledby', 'board-heading');
-  dialog.innerHTML = `
+  const dialog = make('dialog', { className: 'leaderboard', 'aria-labelledby': 'board-heading', innerHTML: `
     <h2 id="board-heading">Leaderboard</h2>
     <p></p>
     <ol></ol>
     <p class="board-empty" hidden>No times posted yet.</p>
     <button type="button" hidden>Show more</button>
     <p role="status">Loading…</p>
-    <form method="dialog" class="actions"><button>Close</button><button type="button" class="primary" hidden></button></form>`;
+    <form method="dialog" class="actions"><button>Close</button><button type="button" class="primary" hidden></button></form>` });
   const rows = dialog.querySelector('ol'), more = dialog.querySelector('button'), post = dialog.querySelector('.primary'), status = dialog.querySelector('[role=status]');
   dialog.querySelector('p').textContent = level.name;
   dialog.onclose = () => dialog.remove();
@@ -31,9 +29,7 @@ export function leaderboard(page, level, win) {
       for (const { name, address, hundredths } of result.page) {
         if (previous !== hundredths) rank = rows.children.length + 1;
         previous = hundredths;
-        const row = document.createElement('li');
-        row.append(`${rank}.`, Object.assign(document.createElement('a'), { textContent: name, href: playerLink(address) }), seconds(hundredths));
-        rows.append(row);
+        rows.append(make('li', {}, `${rank}.`, make('a', { href: playerLink(address) }, name), seconds(hundredths)));
       }
       cursor = result.continueCursor;
       more.hidden = result.isDone;

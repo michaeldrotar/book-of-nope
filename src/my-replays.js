@@ -1,11 +1,11 @@
 import { cloudReady, errorText, playerLink } from './cloud.js';
+import { $, make } from './elements.js';
 import { browseReplays, openReplayText, openShares, replayAddress } from './online-replays.js';
 import { lastPlayer } from './session.js';
 import { listReplays, readReplay, saveReplay, starReplay } from './replay-history.js';
 import { playerSharing, resumeReplays } from './share-with-players.js';
 import { listStarred, openStarred, sendStars, unstar } from './starred.js';
 
-const $ = id => document.getElementById(id);
 const dialog = $('history-dialog'), rows = $('history-rows'), status = $('history-status'), star = $('star-replay');
 const search = $('history-search'), player = $('history-player'), tries = $('history-tries'), more = $('history-more'), account = $('history-account');
 const tabs = [...dialog.querySelectorAll('[data-scope]')];
@@ -20,7 +20,7 @@ const hints = {
 };
 
 function showStar(button, starred) {
-  button.setAttribute('aria-pressed', starred);
+  button.ariaPressed = starred;
   button.textContent = starred ? '★' : '☆';
   button.title = starred ? 'Unstar replay' : 'Star replay';
 }
@@ -110,8 +110,7 @@ export function myReplays({ watch, shareLink, pause }) {
       send.removeAttribute('aria-haspopup');
       send.onclick = () => remove(entry);
       if (entry.name) {
-        const profile = Object.assign(document.createElement('a'), { textContent: entry.name, href: playerLink(entry.address) });
-        facts.prepend(scope === 'sent' ? 'To ' : 'By ', profile, ' · ');
+        facts.prepend(scope === 'sent' ? 'To ' : 'By ', make('a', { href: playerLink(entry.address) }, entry.name), ' · ');
       } else facts.prepend('Public · ');
     } else {
       if (scope === 'starred' && lastPlayer() && !entry.online) facts.append(` · Only in this browser${entry.refusal ? `. ${entry.refusal}` : ' so far'}`);
@@ -162,7 +161,7 @@ export function myReplays({ watch, shareLink, pause }) {
 
   function select(view, name = '') {
     scope = view;
-    for (const tab of tabs) tab.setAttribute('aria-pressed', tab.dataset.scope === scope);
+    for (const tab of tabs) tab.ariaPressed = tab.dataset.scope === scope;
     $('history-help').textContent = hints[scope === 'starred' && lastPlayer() ? 'starredOnline' : scope];
     player.hidden = local();
     player.value = name;

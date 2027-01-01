@@ -1,9 +1,9 @@
 import { errorText } from './cloud.js';
+import { $ } from './elements.js';
 import { openShares, uploadReplay } from './online-replays.js';
 import { encodeReplay } from './replay-format.js';
 import { refreshProfile, signIn } from './session.js';
 
-const $ = id => document.getElementById(id);
 const dialog = $('send-dialog'), status = $('send-status'), name = $('replay-name'), audience = $('replay-audience');
 const recipient = $('recipient'), login = $('send-sign-in'), link = $('share-by-link');
 const resume = 'margin-of-error:share-replay';

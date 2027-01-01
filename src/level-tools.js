@@ -1,13 +1,13 @@
 // A small toolbar for admins, over any level that is played or replayed. It lights up triggers, outlines what touches what and shows the level in
 // another theme. Nothing about the level changes. `main.js` loads it for admins alone.
 import { drawPage } from './draw.js';
+import { make } from './elements.js';
 import { drawShapes, drawTriggers } from './shapes.js';
 import { THEMES } from './themes.js';
 import './level-tools.css';
 
 const KEY = 'margin-of-error:level-tools';
 const SHOWS = { triggers: 'Triggers', shapes: 'Hit shapes' };
-const make = (tag, properties, ...children) => { const node = Object.assign(document.createElement(tag), properties); node.append(...children); return node; };
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { return {}; } };
 
 // `redraw` is called after every choice. Gives what draws the page in place of `drawPage`.

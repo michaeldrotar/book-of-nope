@@ -1,10 +1,9 @@
 // The dialog of a level's earlier versions, which its owners can bring back.
 import { drawPicture } from './cards.js';
 import { errorText } from './cloud.js';
+import { $, make, makeButton } from './elements.js';
 
-const $ = id => document.getElementById(id);
 const dialog = $('versions-dialog'), rows = $('versions'), status = $('versions-status');
-const make = (tag, properties, ...children) => { const element = Object.assign(document.createElement(tag), properties); element.append(...children); return element; };
 const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 let request = 0;
 
@@ -21,9 +20,8 @@ export async function showEarlierVersions(cloud, page, sendDraft) {
     rows.replaceChildren(...versions.map(version => {
       const picture = make('canvas', { ariaHidden: 'true' }), time = when.format(version.replacedAt);
       document.fonts.load('700 24px Caveat').catch(() => {}).then(() => drawPicture(picture, version.level));
-      const button = make('button', { type: 'button', textContent: 'Restore', ariaLabel: `Restore the version replaced ${time}` });
-      button.addEventListener('click', () => restore(version));
-      return make('li', {}, picture, make('div', {}, make('strong', { textContent: version.level.name }), make('small', { textContent: `Replaced ${time}${version.beaten ? ' · Beaten' : ''}` })), button);
+      return make('li', {}, picture, make('div', {}, make('strong', {}, version.level.name), make('small', {}, `Replaced ${time}${version.beaten ? ' · Beaten' : ''}`)),
+        makeButton('Restore', () => restore(version), { ariaLabel: `Restore the version replaced ${time}` }));
     }));
     status.textContent = done || (versions.length ? '' : 'Nothing here yet. Earlier versions show up as you change the level.');
   }

@@ -3,20 +3,19 @@ import { failed } from './analytics.js';
 import { showAddToList } from './add-to-list.js';
 import { listLink, mapLink, playerLink, showMapPeople, viewLink } from './cloud.js';
 import { drawPage } from './draw.js';
+import { make, makeButton } from './elements.js';
 import { startGame } from './engine.js';
 import { playabilityIssues } from './level.js';
 import { attachMenu, shareLink } from './menu.js';
 import { followProgress } from './progress.js';
 
 const font = document.fonts.load('700 40px Caveat').catch(() => {});
-const make = (tag, properties = {}, ...children) => { const node = Object.assign(document.createElement(tag), properties); node.append(...children); return node; };
 const line = (...children) => make('span', { className: 'line' }, ...children);
 
 // A card's own text has the name, so the picture leaves it out. A draft that can't be played yet shows as it does in the editor.
 export function drawPicture(canvas, level) {
   canvas.width = 640; canvas.height = Math.round(640 * level.height / level.width);
-  const { note, ...plain } = level;
-  drawPage(canvas.getContext('2d'), { ...plain, name: '' }, playabilityIssues(level).length ? {} : { mode: 'play', game: startGame(level) });
+  drawPage(canvas.getContext('2d'), { ...level, name: '', note: undefined }, playabilityIssues(level).length ? {} : { mode: 'play', game: startGame(level) });
 }
 
 // `lines` go under the title, `menu` gives the items behind the card's menu button, and `badge` is a short label over the picture.
@@ -66,8 +65,7 @@ export function listCard({ address, name, note, count, published, unpublished, l
 // Adds a button below a card. `label` says what it does for people who can't see the card around it.
 export function addTool(item, text, label, act) {
   const tools = item.querySelector('.tools') ?? item.appendChild(make('div', { className: 'tools' }));
-  const button = make('button', { type: 'button', textContent: text, ariaLabel: label });
-  button.addEventListener('click', act);
+  const button = makeButton(text, act, { ariaLabel: label });
   tools.append(button);
   return button;
 }

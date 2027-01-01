@@ -4,12 +4,13 @@ import './tear.css';
 import { sharedKey } from 'stubworks/keys';
 import { openLoop } from 'stubworks/loop';
 import { BUTTON, buttonsOf, openPads } from 'stubworks/pad';
+import { $, ask, make, makeButton } from './elements.js';
 import {
   RULES, TYPES, TYPE_NAMES, MAX_DIMENSION, MAX_ITEM_NAME, MAX_LAYERS, MAX_PAGE_NOTE, cloneLevel, nextId, addLayer,
   layerById, triggers, occupied, objectKey, triggerKey, triggerItemKey, cellKey, findObject,
   isMovable, brushType, canRotateTile, rotation, turnTile, paintObject, paintTrigger, repaintBlock, switchColor, extendTrigger, eraseCell, removeSelection, moveSelection, selectedObjects, layerShift, moveSelectionLayers,
   findTrigger, destination, moveDestinations, connectSelection, validDestination, validPlacement, MIN_SPEED, MAX_SPEED, SONGS, playabilityIssues, triggerConflicts,
-  targetSpeed, layerSummary,
+  targetSpeed, layerSummary, nameItem,
 } from './level.js';
 import { validateLevel, stringifyLevel, gameplayText, parseLevel, unpackLevel, encodeLevel } from './format.js';
 import { layerItems, namedItems, newestFirst, box, itemsInBox, groupingAction, regroup, mergePaintedGroups, copyItems, pasteItems } from './selection.js';
@@ -42,7 +43,7 @@ import { songArt } from './song-art.js';
 import { accountMenuOpen, followUser, isAdmin, lastPlayer, openAs, openSession, refreshProfile, signIn } from './session.js';
 import { createSync, placeholder, SHARED_DELAY, unsaved } from './sync.js';
 import { blankLevel, deviceNotebook, findPage, firstLevel, idOf, isBeaten as beatenIn, pageDraft, notebookKey, readNotebook, removeFromDevice, writeNotebook } from './notebook.js';
-import { attachMenu, shareLink } from './menu.js';
+import { attachMenu, moveFocus, shareLink } from './menu.js';
 import { olderRules, showOlderRules } from './older-rules.js';
 import { loadMainLevel } from './main-game.js';
 import { addSettings, rate } from './frame-rate.js';
@@ -52,24 +53,15 @@ import { sampleLevel } from './starters.js';
 import { DEFAULT_THEME, THEMES } from './themes.js';
 import { drew, endTry, failed, playTested, startLevel, startLevelAgain, step, track, used, usedController, whenLeaving } from './analytics.js';
 
-const $ = id => document.getElementById(id);
 const canvas = $('page'), ctx = canvas.getContext('2d');
 const pageNote = $('page-note');
 pageNote.maxLength = MAX_PAGE_NOTE;
 // A drawing of each song: footsteps, rain and a key to wind up.
-const songButtons = new Map(SONGS.map(id => {
-  const button = document.createElement('button');
-  button.type = 'button'; button.innerHTML = songArt(id);
-  button.append(MUSIC[id].name); $('songs').append(button);
-  return [id, button];
-}));
-const themeButtons = new Map(Object.entries(THEMES).map(([id, { name, page, block, other, danger }]) => {
-  const button = document.createElement('button'), chip = document.createElement('i');
-  button.type = 'button';
-  for (const [part, color] of Object.entries({ paper: page, block, other, danger })) chip.style.setProperty(`--${part}`, color);
-  button.append(chip, name); $('themes').append(button);
-  return [id, button];
-}));
+const songButtons = new Map(SONGS.map(id => [id, make('button', { type: 'button', innerHTML: songArt(id) }, MUSIC[id].name)]));
+$('songs').append(...songButtons.values());
+const themeButtons = new Map(Object.entries(THEMES).map(([id, { name, page, block, other, danger }]) =>
+  [id, make('button', { type: 'button' }, make('i', { style: `--paper:${page};--block:${block};--other:${other};--danger:${danger}` }), name)]));
+$('themes').append(...themeButtons.values());
 const discarded = $('discarded-page'), reducedMotion = matchMedia('(prefers-reduced-motion: reduce)'), canHover = matchMedia('(hover: hover)');
 const TEAR_TIME = .28;
 // There is time to take in where all his ink went. After `HURRY`, a fresh press of any control goes on sooner.
@@ -198,6 +190,8 @@ function levelOf(page) { return page === activePage() ? level : page.level; }
 function textOf(page) { return stringifyLevel(levelOf(page)); }
 function isBeaten(page) { return beatenIn(page, levelOf(page)); }
 function canEdit() { return mode === 'edit' && !viewing; }
+// Nothing is being played, opened or drawn.
+function idle() { return mode === 'edit' && !fileBusy && !gesture; }
 function setMessage(text) { message = text; $('message').textContent = text; }
 function invalidate() { dirty = true; loop.wake(); }
 function currentTrigger() { return triggerId === null ? null : findTrigger(level, triggerId); }
@@ -215,6 +209,11 @@ function resetSelection() {
   selection.clear(); setActiveTrigger(null); mode = 'edit';
   if (tool === 'trigger') tool = 'select';
   drag = null; gesture = null; hover = null; marquee = null; layerRangeAnchor = null;
+}
+// Leaves out what is no longer in the level, or on the one layer that shows.
+function keepSelected(items) {
+  const keys = new Set(items.map(item => item.key));
+  selection = new Set([...selection].filter(key => keys.has(key)));
 }
 function validLayer() {
   if (!layerById(level, activeLayer)) activeLayer = level.layers[0].id;
@@ -260,7 +259,7 @@ function change(action, resultMessage) {
 }
 function restoreHistory(source, target) {
   if (!source.length || mode === 'play') return;
-  const previousTriggerId = triggerId, selected = [...selection], previousTool = tool;
+  const previousTriggerId = triggerId, selected = new Set(selection), previousTool = tool;
   used('undo');
   const current = stringifyLevel(level);
   let next;
@@ -275,8 +274,7 @@ function restoreHistory(source, target) {
   if (trigger) {
     tool = previousTool;
     setActiveTrigger(trigger);
-    const keys = new Set(namedItems(level).map(item => item.key));
-    selection = new Set([...selected].filter(key => keys.has(key)));
+    selection = selected; keepSelected(namedItems(level));
   }
   treeRevision++;
   message = source === undo ? 'Undone.' : 'Redone.'; storeDraft(); refresh();
@@ -311,7 +309,7 @@ function copyMap(source, pages, beaten) {
 }
 
 function duplicateMap() {
-  if (mode !== 'edit' || fileBusy || gesture) return;
+  if (!idle()) return;
   const { name } = level;
   used('duplicate map');
   syncPage();
@@ -327,7 +325,7 @@ function openExample() {
 
 const LEAVE_BY = 4000;
 async function deleteMap() {
-  if (mode !== 'edit' || fileBusy || gesture || !canShare(pageRole(activePage()))) return;
+  if (!idle() || !canShare(pageRole(activePage()))) return;
   const [{ cloud }] = pages.splice(pageIndex, 1);
   // The first save may still be on its way, and the account ignores a map that it doesn't have.
   if (cloud) removed.add(cloud.id);
@@ -355,20 +353,8 @@ const palette = [
 ];
 const paletteButtons = new Map(), paletteKeys = new Map();
 for (const [value, label, shortcut = String((paletteButtons.size + 1) % 10)] of palette) {
-  const button = document.createElement('button');
-  button.type = 'button';
-  const icon = document.createElement('canvas');
-  icon.width = icon.height = 60;
-  icon.className = 'brush-icon';
-  icon.setAttribute('aria-hidden', 'true');
-  const text = document.createElement('span');
-  text.textContent = label;
-  button.title = `${label} (${shortcut})`;
-  button.setAttribute('aria-keyshortcuts', shortcut);
-  const key = document.createElement('kbd');
-  key.textContent = shortcut;
-  key.setAttribute('aria-hidden', 'true');
-  button.append(icon, text, key);
+  const icon = make('canvas', { width: 60, height: 60, className: 'brush-icon', ariaHidden: 'true' });
+  const button = make('button', { type: 'button', title: `${label} (${shortcut})`, ariaKeyShortcuts: shortcut }, icon, make('span', {}, label), make('kbd', { ariaHidden: 'true' }, shortcut));
   button.addEventListener('pointerenter', () => {
     const start = performance.now(), type = () => brushDirections.get(value) ?? value;
     const animate = now => {
@@ -395,16 +381,8 @@ let contextMenuSource = null;
 function showContextMenu(event, items) {
   event.preventDefault();
   contextMenuSource = event.currentTarget;
-  contextMenu.replaceChildren(...items.map(({ label, action, disabled = false, danger = false }) => {
-    const item = document.createElement('button');
-    item.type = 'button';
-    item.setAttribute('role', 'menuitem');
-    item.textContent = label;
-    item.disabled = disabled;
-    item.classList.toggle('danger', danger);
-    item.addEventListener('click', () => { contextMenu.hidePopover(); action(); });
-    return item;
-  }));
+  contextMenu.replaceChildren(...items.map(({ label, action, disabled = false, danger = false }) =>
+    makeButton(label, () => { contextMenu.hidePopover(); action(); }, { role: 'menuitem', disabled, className: danger ? 'danger' : '' })));
   contextMenu.showPopover();
   const source = contextMenuSource.getBoundingClientRect(), menu = contextMenu.getBoundingClientRect();
   const x = event.clientX || event.clientY ? event.clientX : source.left, y = event.clientX || event.clientY ? event.clientY : source.bottom;
@@ -421,19 +399,12 @@ contextMenu.addEventListener('keydown', event => {
   event.stopPropagation();
   if (event.key === 'Tab') { event.preventDefault(); contextMenu.hidePopover(); return; }
   if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-  event.preventDefault();
-  const items = [...contextMenu.querySelectorAll('button:not(:disabled)')];
-  items.at((items.indexOf(document.activeElement) + (event.key === 'ArrowDown' ? 1 : -1)) % items.length)?.focus();
+  event.preventDefault(); moveFocus(contextMenu, event.key === 'ArrowDown');
 });
 
-function renameInline(button, value, label, save, allowEmpty = false, maxLength = MAX_ITEM_NAME) {
+function renameInline(button, value, label, save, allowEmpty = false) {
   if (viewing) return;
-  const input = document.createElement('input');
-  input.className = 'inline-name';
-  input.value = value;
-  input.maxLength = maxLength;
-  input.autocomplete = 'off';
-  input.setAttribute('aria-label', label);
+  const input = make('input', { className: 'inline-name', value, maxLength: MAX_ITEM_NAME, autocomplete: 'off', ariaLabel: label });
   const header = button.closest('.layer-row, .layer-child');
   if (header) header.draggable = false;
   button.replaceWith(input);
@@ -605,43 +576,17 @@ function selectLayerItems(items, action) {
 }
 
 function buildLayerTree() {
-  const list = $('layer-list'), scroll = list.scrollTop;
-  const focus = list.contains(document.activeElement) ? document.activeElement.dataset.layerFocus : null;
-  list.replaceChildren();
+  const scroll = layerList.scrollTop, focus = layerList.contains(document.activeElement) ? document.activeElement.dataset.layerFocus : null;
+  layerList.replaceChildren();
   treeItems = namedItems(level);
   treeRows = [];
-  const childrenByOwner = new Map();
-  for (const item of newestFirst(treeItems)) {
-    if (!childrenByOwner.has(item.owner)) childrenByOwner.set(item.owner, []);
-    childrenByOwner.get(item.owner).push(item);
-  }
+  const newest = newestFirst(treeItems);
   for (const [index, layer] of [...level.layers.entries()].reverse()) {
-    const sheet = document.createElement('section'), row = document.createElement('div');
-    sheet.className = 'layer-sheet';
-    row.className = 'layer-row';
-    const localItems = layerItems(layer);
-    const select = document.createElement('button');
-    select.type = 'button';
-    select.className = 'layer-select';
-    select.dataset.layerFocus = `layer-${layer.id}`;
-    select.title = viewing ? '' : 'Double-click to rename. Drag to reorder. Right-click for more.';
-    const preview = document.createElement('canvas');
-    preview.width = 120;
-    preview.height = 68;
-    preview.className = 'layer-thumbnail';
-    preview.setAttribute('aria-hidden', 'true');
+    const localItems = layerItems(layer), preview = make('canvas', { width: 120, height: 68, className: 'layer-thumbnail', ariaHidden: 'true' });
     preview.style.borderColor = sheetTint(index);
     drawLayerThumbnail(preview, level, layer);
-    const copy = document.createElement('span');
-    copy.className = 'layer-copy';
-    const name = document.createElement('span');
-    name.className = 'name';
-    name.textContent = layer.name;
-    const contents = document.createElement('span');
-    contents.className = 'layer-contents';
-    contents.textContent = layerSummary(layer);
-    copy.append(name, contents);
-    select.append(preview, copy);
+    const select = make('button', { type: 'button', className: 'layer-select', 'data-layer-focus': `layer-${layer.id}`, title: viewing ? '' : 'Double-click to rename. Drag to reorder. Right-click for more.' },
+      preview, make('span', { className: 'layer-copy' }, make('span', { className: 'name' }, layer.name), make('span', { className: 'layer-contents' }, layerSummary(layer))));
     select.addEventListener('click', event => {
       activeLayer = layer.id;
       if (tool === 'select' || addsToSelection(event)) {
@@ -665,32 +610,15 @@ function buildLayerTree() {
         buttonMenuItem('Delete layer', 'remove-layer', true),
       ]);
     });
+    const row = make('div', { className: 'layer-row' }, select), sheet = make('section', { className: 'layer-sheet' }, row);
     attachLayerReorder(row, layer.id);
-    row.append(select);
-    sheet.append(row);
-    const children = document.createElement('div'), childRows = [];
-    const layerChildren = childrenByOwner.get(layer.id) ?? [];
-    children.className = 'layer-children';
-    for (const [itemIndex, item] of layerChildren.entries()) {
-      const itemName = item.name;
-      const suffix = `${item.cells.length} ${item.cells.length === 1 ? 'cell' : 'cells'}`;
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'layer-item';
-      button.setAttribute('aria-label', `Select ${itemName}, ${suffix}`);
-      const [trigger] = item.triggers;
-      const singleTrigger = item.triggers.length === 1 ? trigger : null;
-      button.title = viewing ? `${itemName} · ${suffix}` : `${itemName} · ${suffix}. ${singleTrigger ? 'Double-click for the Trigger tool. F2 to rename.' : 'Double-click to rename.'} Right-click for more.`;
-      button.dataset.layerFocus = `item-${item.key}`;
-      const child = document.createElement('div');
-      child.className = 'layer-child';
-      const title = document.createElement('span');
-      title.className = 'layer-item-name';
-      title.textContent = itemName;
-      const count = document.createElement('span');
-      count.className = 'layer-item-count';
-      count.textContent = item.layers.size > 1 ? `${suffix} · ${item.layers.size} layers` : suffix;
-      count.setAttribute('aria-hidden', 'true');
+    const layerChildren = newest.filter(item => item.owner === layer.id), childRows = layerChildren.map((item, itemIndex) => {
+      const { name, key } = item, suffix = `${item.cells.length} ${item.cells.length === 1 ? 'cell' : 'cells'}`, singleTrigger = item.triggers.length === 1 ? item.triggers[0] : null;
+      const button = make('button', {
+        type: 'button', className: 'layer-item', ariaLabel: `Select ${name}, ${suffix}`, 'data-layer-focus': `item-${key}`,
+        title: viewing ? `${name} · ${suffix}` : `${name} · ${suffix}. ${singleTrigger ? 'Double-click for the Trigger tool. F2 to rename.' : 'Double-click to rename.'} Right-click for more.`,
+      }, make('span', { className: 'layer-item-name' }, name), make('span', { className: 'layer-item-count', ariaHidden: 'true' }, item.layers.size > 1 ? `${suffix} · ${item.layers.size} layers` : suffix));
+      const child = make('div', { className: 'layer-child' }, button);
       button.addEventListener('click', event => {
         activeLayer = layer.id;
         const anchor = layerRangeAnchor;
@@ -700,42 +628,30 @@ function buildLayerTree() {
           selectLayerItems(range, 'extend');
           layerRangeAnchor = anchor;
         } else {
-          const multi = addsToSelection(event);
-          selectItems([item.key], multi ? 'toggle' : 'replace');
-          if (selection.has(item.key)) layerRangeAnchor = item.key;
+          selectItems([key], addsToSelection(event) ? 'toggle' : 'replace');
+          if (selection.has(key)) layerRangeAnchor = key;
         }
         refresh();
       });
-      const rename = () => renameInline(button, level.names?.[item.key] ?? '', 'Group name', value => {
-        change(() => {
-          if (value) {
-            level.names ??= {};
-            level.names[item.key] = value;
-          } else if (level.names) {
-            delete level.names[item.key];
-            if (!Object.keys(level.names).length) delete level.names;
-          }
-        }, 'Group name updated.');
+      const rename = () => renameInline(button, level.names?.[key] ?? '', 'Group name', value => {
+        change(() => nameItem(level, key, value), 'Group name updated.');
       }, true);
       renameOnDoubleClick(button, rename, singleTrigger ? () => focusTrigger(singleTrigger.id) : undefined);
       button.addEventListener('contextmenu', event => {
         if (!canEdit()) return;
         activeLayer = layer.id;
-        showSelectionMenu(event, item.key);
+        showSelectionMenu(event, key);
       });
       attachItemDrag(child, item, layer.id);
-      button.append(title, count);
-      child.append(button);
-      children.append(child);
-      childRows.push({ item, button, child, rename });
-    }
-    if (childRows.length) sheet.append(children);
-    list.append(sheet);
+      return { item, button, child, rename };
+    });
+    if (childRows.length) sheet.append(make('div', { className: 'layer-children' }, ...childRows.map(({ child }) => child)));
+    layerList.append(sheet);
     treeRows.push({ id: layer.id, sheet, row, select, localItems, childRows });
   }
   renderedTree = treeRevision;
-  list.scrollTop = scroll;
-  if (focus) list.querySelector(`[data-layer-focus="${focus}"]`)?.focus({ preventScroll: true });
+  layerList.scrollTop = scroll;
+  if (focus) layerList.querySelector(`[data-layer-focus="${focus}"]`)?.focus({ preventScroll: true });
 }
 
 function refreshLayers(trigger) {
@@ -743,12 +659,11 @@ function refreshLayers(trigger) {
   for (const { id, row, select, localItems, childRows } of treeRows) {
     row.classList.toggle('active', id === activeLayer);
     row.draggable = canEdit() && !row.querySelector('input');
-    select.setAttribute('aria-pressed', String(localItems.length > 0 && localItems.every(item => selection.has(item.key))));
+    select.ariaPressed = localItems.length > 0 && localItems.every(item => selection.has(item.key));
     for (const { item, button, child } of childRows) {
       child.draggable = canEdit() && !child.querySelector('input');
-      button.setAttribute('aria-pressed', String(selection.has(item.key)));
-      if (tool === 'trigger' && trigger && item.triggers.includes(trigger)) button.setAttribute('aria-current', 'true');
-      else button.removeAttribute('aria-current');
+      button.ariaPressed = selection.has(item.key);
+      button.ariaCurrent = tool === 'trigger' && trigger && item.triggers.includes(trigger) ? 'true' : null;
     }
   }
   const index = level.layers.findIndex(layer => layer.id === activeLayer);
@@ -810,7 +725,6 @@ $('switch-color').addEventListener('click', changeColor);
 $('rotate-tiles').addEventListener('click', rotateTiles);
 $('group-items').addEventListener('click', groupSelection);
 
-function inspectorText(parent, text) { const p = document.createElement('p'); p.textContent = text; parent.append(p); }
 function editConnection(connection, field, value) {
   if (field === 'lift') {
     if (connection.lift === value) return false;
@@ -895,48 +809,32 @@ function previewLevel(now) {
 }
 
 function refreshInspector() {
-  const parent = $('inspector'); parent.replaceChildren();
-  if (selection.size) {
-    const chosen = selectedItems();
-    const layerCount = new Set(chosen.flatMap(item => [...item.layers])).size;
-    inspectorText(parent, `${chosen.length} group${chosen.length === 1 ? '' : 's'} selected across ${layerCount} layer${layerCount === 1 ? '' : 's'}.`);
-    const list = document.createElement('ul');
-    list.className = 'selection-summary';
-    for (const item of chosen.slice(0, 6)) {
-      const row = document.createElement('li');
-      const layerNames = Array.from(item.layers, id => layerById(level, id).name);
-      row.textContent = `${item.name} · ${item.cells.length} cells · ${layerNames.join(', ')}`;
-      list.append(row);
-    }
-    if (chosen.length > 6) {
-      const rest = document.createElement('li');
-      rest.textContent = `+${chosen.length - 6} groups`;
-      list.append(rest);
-    }
-    parent.append(list);
-  } else inspectorText(parent, 'Click a group, drag a selection box, or choose an item from Layers.');
+  if (!selection.size) { $('inspector').replaceChildren(make('p', {}, 'Click a group, drag a selection box, or choose an item from Layers.')); return; }
+  const chosen = selectedItems(), layerCount = new Set(chosen.flatMap(item => [...item.layers])).size;
+  const lines = chosen.slice(0, 6).map(item => `${item.name} · ${item.cells.length} cells · ${Array.from(item.layers, id => layerById(level, id).name).join(', ')}`);
+  if (chosen.length > 6) lines.push(`+${chosen.length - 6} groups`);
+  $('inspector').replaceChildren(
+    make('p', {}, `${chosen.length} group${chosen.length === 1 ? '' : 's'} selected across ${layerCount} layer${layerCount === 1 ? '' : 's'}.`),
+    make('ul', { className: 'selection-summary' }, ...lines.map(line => make('li', {}, line))));
 }
 function refresh() {
   stopPreview();
   const playing = mode === 'play', page = recap?.level ?? level;
   validLayer(); resizeCanvas(page);
   const layer = layerById(level, activeLayer);
-  if (layerView === 'solo') {
-    const onSheet = new Set(layerItems(layer).map(item => item.key));
-    selection = new Set([...selection].filter(key => onSheet.has(key)));
-  }
+  if (layerView === 'solo') keepSelected(layerItems(layer));
   const trigger = currentTrigger();
   document.body.classList.toggle('playing', playing);
   followSound();
-  canvas.setAttribute('aria-label', playing ? 'Level playfield' : 'Level canvas. Draw or select grid cells.');
+  canvas.ariaLabel = playing ? 'Level playfield' : 'Level canvas. Draw or select grid cells.';
   $('title').value = level.name;
   $('title').hidden = standalone || viewing;
   pageNote.value = level.note ?? '';
-  for (const [id, button] of songButtons) button.setAttribute('aria-pressed', String(id === (level.song ?? SONGS[0])));
+  for (const [id, button] of songButtons) button.ariaPressed = id === (level.song ?? SONGS[0]);
   // The song that plays is always the one that is picked.
   if (sound.sampling) { if (mode === 'play' || sidePanel !== 'map') listen(false); else if (sound.sampling !== (level.song ?? SONGS[0])) listen(true); }
   dressEditor();
-  for (const [id, button] of themeButtons) button.setAttribute('aria-pressed', String(id === (level.theme ?? DEFAULT_THEME)));
+  for (const [id, button] of themeButtons) button.ariaPressed = id === (level.theme ?? DEFAULT_THEME);
   const heading = $('page-heading');
   heading.hidden = !playing;
   if (heading.hidden) canvas.removeAttribute('aria-describedby');
@@ -944,8 +842,7 @@ function refresh() {
     heading.textContent = page.note ? `${page.name}\n${page.note}` : page.name;
     canvas.setAttribute('aria-describedby', heading.id);
   }
-  $('edit-mode').setAttribute('aria-pressed', String(mode !== 'play'));
-  $('play-mode').setAttribute('aria-pressed', String(mode === 'play'));
+  $('edit-mode').ariaPressed = !playing; $('play-mode').ariaPressed = playing;
   $('modes').hidden = standalone || !!replayReturn;
   $('open').disabled = fileBusy;
   for (const id of ['duplicate-map', 'earlier-versions', 'delete-map']) $(id).disabled = mode !== 'edit' || fileBusy;
@@ -963,13 +860,13 @@ function refresh() {
   refreshCoinProgress();
   $('action-bar').hidden = playing;
   $('paper-wrap').dataset.view = playing ? (recap ? 'light' : 'stack') : layerView;
-  for (const button of document.querySelectorAll('[data-layer-view]')) button.setAttribute('aria-pressed', String(button.dataset.layerView === layerView));
+  for (const button of document.querySelectorAll('[data-layer-view]')) button.ariaPressed = button.dataset.layerView === layerView;
   $('layer-section').hidden = sidePanel !== 'layers';
   $('map-section').hidden = sidePanel !== 'map'; $('selection-panel').hidden = sidePanel !== 'layers';
   $('active-layer-label').hidden = playing; $('active-layer-label').textContent = `Draw on ${layer.name}`;
   for (const button of document.querySelectorAll('[data-side-panel]')) {
     const active = button.dataset.sidePanel === sidePanel;
-    button.setAttribute('aria-selected', String(active));
+    button.ariaSelected = active;
     button.tabIndex = active ? 0 : -1;
   }
   $('coords').textContent = `${level.width} × ${level.height}`;
@@ -990,7 +887,7 @@ function refresh() {
   for (const button of document.querySelectorAll('[data-tool]')) {
     const active = button.dataset.tool === tool;
     button.classList.toggle('active', active);
-    button.setAttribute('aria-pressed', String(active));
+    button.ariaPressed = active;
   }
   const selectedBrush = brushType(brush);
   for (const [type, button] of paletteButtons) {
@@ -1030,7 +927,7 @@ function showTopline() {
   $('back-name').textContent = name;
   if (link) $('back').href = link;
   $('back').hidden = !link;
-  if (opensSettings()) settings.opener.setAttribute('aria-keyshortcuts', 'Escape'); else settings.opener.removeAttribute('aria-keyshortcuts');
+  settings.opener.ariaKeyShortcuts = opensSettings() ? 'Escape' : null;
   $('shown-title').hidden = !(replaying || viewing);
   $('shown-title').textContent = replaying ? `Replay of ${recap?.level.name ?? level.name}` : level.name;
   $('map-maker').hidden = !(played || viewing) || !$('map-maker').childElementCount;
@@ -1044,7 +941,7 @@ function showTopline() {
 }
 
 function focusTrigger(id, itemKey) {
-  if (mode !== 'edit' || fileBusy || gesture) return;
+  if (!idle()) return;
   const trigger = findTrigger(level, id); if (!trigger) return;
   const item = itemKey && editorItems().find(candidate => candidate.key === itemKey);
   setActiveTrigger(trigger);
@@ -1362,18 +1259,15 @@ canvas.addEventListener('pointerup', event => endGesture(event)); canvas.addEven
 canvas.addEventListener('lostpointercapture', event => { if (gesture) endGesture(event, true); });
 canvas.addEventListener('pointerleave', () => { if (!gesture) { hover = null; invalidate(); } });
 
-const deleteDialog = $('delete-dialog');
-$('delete-map').addEventListener('click', () => {
-  if (mode !== 'edit' || fileBusy || gesture || !canShare(pageRole(activePage()))) return;
+$('delete-map').addEventListener('click', async () => {
+  if (!idle() || !canShare(pageRole(activePage()))) return;
   if (mapDetails(activePage().cloud?.id)?.inGame) { setMessage('This level is in the main game. Take it out in Admin first.'); return; }
   $('delete-heading').textContent = `Delete “${level.name}”?`;
   $('delete-help').textContent = activePage().cloud?.revision
     ? `${published(activePage()) ? 'Nobody will be able to play it any more. ' : ''}Its owners can restore it from Trash, in “Your levels”, for 30 days.`
     : 'It will be erased from this browser. You can’t undo this.';
-  deleteDialog.returnValue = '';
-  deleteDialog.showModal();
+  if (await ask($('delete-dialog')) === 'delete') deleteMap();
 });
-deleteDialog.addEventListener('close', () => { if (deleteDialog.returnValue === 'delete') deleteMap(); });
 $('duplicate-map').addEventListener('click', duplicateMap);
 // Another map takes this one's place on the page, once this one is stored.
 $('new-map').addEventListener('click', () => { storeNotebook(); sync?.flush(); });
@@ -1440,8 +1334,7 @@ function openLevel(loaded) {
 function downloadFile(bytes, title, extension) {
   const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
   const name = title.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'level';
-  const link = document.createElement('a'); link.href = url; link.download = name + extension;
-  link.click(); setTimeout(() => URL.revokeObjectURL(url), 3000);
+  make('a', { href: url, download: name + extension }).click(); setTimeout(() => URL.revokeObjectURL(url), 3000);
 }
 
 const openDialog = $('open-dialog'), openLink = $('open-link'), oldCode = $('old-code-text'), openStatus = $('open-status'), fileInput = $('file');
@@ -1679,9 +1572,7 @@ const accountNotebook = {
     if (page !== activePage()) { page.level = next; return; }
     if (!$('access-dialog').open && !publishing) publishDialog.close();
     if (mapDetails(page.cloud.id)?.sharedEditing) markChanges(level, next);
-    level = next;
-    const keys = new Set(namedItems(level).map(item => item.key));
-    selection = new Set([...selection].filter(key => keys.has(key)));
+    level = next; keepSelected(namedItems(level));
     if (!currentTrigger()) setActiveTrigger(null);
     validLayer(); treeRevision++;
     refresh();
@@ -1691,7 +1582,7 @@ const accountNotebook = {
     syncPage();
     pages.splice(index, 1);
     if (!pages.length) pages.push(emptyAccountMap());
-    if (shown) { $('access-dialog').close(); $('versions-dialog').close(); publishDialog.close(); deleteDialog.close(); }
+    if (shown) { $('access-dialog').close(); $('versions-dialog').close(); publishDialog.close(); $('delete-dialog').close(); }
     if (shown) openPage(Math.min(index, pages.length - 1), page.cloud.placeholder ? 'Ready.' : `${page.level.name} is no longer in your account.`);
     else { if (index < pageIndex) pageIndex--; refresh(); }
   },
@@ -1792,7 +1683,7 @@ window.addEventListener('blur', () => sync?.flush());
 document.querySelector('stay-put-header').addEventListener('click', () => { sync?.flush(); sessionStorage.removeItem(PUBLISHING); }, true);
 
 // Maps that were made before signing in stay in this browser until the player adds them to the account.
-const guestDialog = $('guest-dialog'), OFFERED = 'margin-of-error:offered', PUBLISHING = 'margin-of-error:publishing';
+const OFFERED = 'margin-of-error:offered', PUBLISHING = 'margin-of-error:publishing';
 let devicePages = [];
 const markOffered = () => localStorage.setItem(`${OFFERED}:${account}`, localStorage.getItem(notebookKey(null)));
 
@@ -1810,7 +1701,7 @@ function moveToAccount(moving) {
 }
 
 // A player who signed in to publish a map goes on with that map. Anyone else can bring all of theirs.
-function welcome() {
+async function welcome() {
   const text = sessionStorage.getItem(PUBLISHING), publishing = text && readNotebook(null).pages.find(page => textOf(page) === text);
   sessionStorage.removeItem(PUBLISHING);
   if (publishing) { moveToAccount([publishing]); showPublish(); return; }
@@ -1818,13 +1709,8 @@ function welcome() {
   const many = devicePages.length > 1, names = new Intl.ListFormat('en').format(devicePages.map(({ level }) => `“${level.name}”`));
   $('guest-help').textContent = `You made ${names} in this browser before signing in. Add ${many ? 'them' : 'it'} to your account to open ${many ? 'them' : 'it'} anywhere. You can also do this later in “Your levels”.`;
   $('add-guest-maps').textContent = many ? `Add ${devicePages.length} levels` : 'Add level';
-  guestDialog.returnValue = '';
-  guestDialog.showModal();
+  if (await ask($('guest-dialog')) === 'add') moveToAccount(devicePages); else markOffered();
 }
-guestDialog.addEventListener('close', () => {
-  if (guestDialog.returnValue === 'add') moveToAccount(devicePages);
-  else markOffered();
-});
 
 const publishDialog = $('publish-dialog'), publishStatus = $('publish-status'), makerInput = $('maker-name');
 // What a page needs before it can be published, in order. Only the next step has a button.
@@ -1842,17 +1728,10 @@ function publishSteps() {
 function refreshSteps(steps) {
   const next = steps.find(({ done }) => !done), list = $('publish-steps'), focused = list.contains(document.activeElement);
   list.replaceChildren(...steps.map(step => {
-    const row = document.createElement('li');
-    row.className = step.done ? 'done' : '';
-    const name = document.createElement('span');
-    name.textContent = step.name;
-    row.append(name);
+    const row = make('li', { className: step.done ? 'done' : '' }, make('span', {}, step.name));
     if (step === next) {
-      const button = document.createElement('button');
-      button.type = 'button'; button.className = 'primary'; button.textContent = step.button; button.disabled = !step.ready;
-      button.addEventListener('click', step.action);
-      row.append(button);
-      if (step.help) { const help = document.createElement('small'); help.textContent = step.help; row.append(help); }
+      row.append(makeButton(step.button, step.action, { className: 'primary', disabled: !step.ready }));
+      if (step.help) row.append(make('small', {}, step.help));
     }
     return row;
   }));
@@ -1907,7 +1786,7 @@ function refreshSharing() {
   $('restore-published').disabled = publishing;
 }
 function showPublish() {
-  if (mode !== 'edit' || fileBusy || gesture) return;
+  if (!idle()) return;
   step('publish_opened');
   makerInput.value = player?.name ?? '';
   publishStatus.textContent = '';
@@ -1961,7 +1840,7 @@ $('restore-published').addEventListener('click', () => {
   }, 'Restored the last published version.');
 });
 $('earlier-versions').addEventListener('click', () => {
-  if (mode !== 'edit' || fileBusy || gesture) return;
+  if (!idle()) return;
   const page = activePage();
   showEarlierVersions(cloud, page.cloud.id, async () => {
     await sync.flush();
@@ -2035,6 +1914,7 @@ $('paste-items').addEventListener('click', async () => {
   else setMessage('Use the paste shortcut to paste a copied selection.');
 });
 
+function clearAttempts() { attempts = []; recap = null; tear = null; discarded.hidden = true; }
 function enterPlay() {
   if (mode === 'play') return;
   try { validateLevel(level); freshPage(); }
@@ -2042,7 +1922,7 @@ function enterPlay() {
   sync?.flush();
   mode = 'play'; setActiveTrigger(null); gesture = null; drag = null; hover = null; deaths = 0; keys.clear();
   if (tool === 'trigger') tool = 'select';
-  attempts = []; recap = null; tear = null; discarded.hidden = true;
+  clearAttempts();
   if (!standalone) playTested();
   const goal = game.coinCount ? 'Collect every coin to unlock the door.' : 'Reach the door.';
   message = document.body.classList.contains('touch-input') ? goal : `${goal} ← → / A D · Space / ↑ / W jump · R retry · M mute · Esc settings.`; refresh(); $('play-mode').blur();
@@ -2052,7 +1932,7 @@ function exitPlay() {
   if (journey) location.href = journey.out;
   if (standalone) return;
   if (mode !== 'play') return;
-  mode = 'edit'; game = null; attempt = null; attempts = []; recap = null; tear = null; discarded.hidden = true;
+  mode = 'edit'; game = null; attempt = null; clearAttempts();
   keys.clear(); selection.clear(); message = viewing ? 'Back to looking around.' : 'Back to editing.'; refresh(); $('edit-mode').blur(); sync?.edited();
   if (playingToPublish && isBeaten(activePage())) showPublish();
   playingToPublish = false;

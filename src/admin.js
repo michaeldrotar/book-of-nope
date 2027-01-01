@@ -3,17 +3,16 @@ import './admin.css';
 import { api } from '../convex/_generated/api.js';
 import { addTool, card } from './cards.js';
 import { cloudReady, errorText, listLink, mapLink, openMap } from './cloud.js';
+import { $, ask, make, makeButton } from './elements.js';
 import { followUser, openAs, openSession, signIn } from './session.js';
 import { showSite } from './site.js';
 import { sortByDragging } from './sorting.js';
 
-const $ = id => document.getElementById(id);
 const status = $('status');
 // Convex's free plan holds this much in all.
 const DATABASE = 500 * 1024 * 1024;
 const COUNTED = { maps: 'Levels', lists: 'Lists', replays: 'Replays', bytes: 'Storage' };
 
-const make = (tag, properties, ...children) => { const node = Object.assign(document.createElement(tag), properties); node.append(...children); return node; };
 const size = bytes => bytes < 1000 ? `${bytes} B` : bytes < 1e6 ? `${Math.round(bytes / 1024)} KB` : `${Number((bytes / 1024 / 1024).toFixed(1))} MB`;
 const some = (count, one, many = `${one}s`) => `${count.toLocaleString()} ${count === 1 ? one : many}`;
 const day = time => new Date(time).toLocaleDateString(undefined, { dateStyle: 'medium' });
@@ -33,13 +32,9 @@ function used(label, count, limit, show = String) {
 
 // Asks first, and gives what was chosen or null.
 async function confirm({ heading, text, yes, hide = false }) {
-  const dialog = $('confirm');
   $('confirm-heading').textContent = heading; $('confirm-text').textContent = text; $('confirm-yes').textContent = yes;
   $('hide-choice').hidden = !hide; $('hide-too').checked = false;
-  dialog.returnValue = '';
-  dialog.showModal();
-  await new Promise(resolve => dialog.addEventListener('close', resolve, { once: true }));
-  return dialog.returnValue ? { hide: $('hide-too').checked } : null;
+  return await ask($('confirm')) ? { hide: $('hide-too').checked } : null;
 }
 // Runs a change and shows the page as it is afterwards.
 async function change(act, done, reload) {
@@ -173,11 +168,10 @@ async function openPlayer(owner, address) {
     $('private-lists').textContent = some(privateLists, 'private list');
     $('no-replays').textContent = onlineReplays.length ? '' : 'No replays online';
     const rows = (place, kind, items, link, facts, text, yes) => $(place).replaceChildren(...items.map(item => {
-      const title = item.title ?? item.address, button = make('button', { type: 'button', ariaLabel: `${yes} ${title}` }, yes);
-      button.onclick = async () => {
+      const title = item.title ?? item.address, takeDown = async () => {
         if (await confirm({ heading: `${yes} ${title}?`, text, yes })) change(() => owner.change('takeDown', { kind, address: item.address }), `${title} is gone from the site.`, show);
       };
-      return make('li', {}, make('a', { href: link(item.address) }, title), make('span', {}, facts(item)), button);
+      return make('li', {}, make('a', { href: link(item.address) }, title), make('span', {}, facts(item)), makeButton(yes, takeDown, { ariaLabel: `${yes} ${title}` }));
     }));
     rows('maps', 'map', publicMaps, address => mapLink(address), ({ bytes, publishedAt }) => `${size(bytes)} · published ${day(publishedAt)}`, 'It goes back to being a private level. Unless you block them, its maker can publish it again.', 'Unpublish');
     rows('lists', 'list', publicLists, listLink, ({ count, publishedAt }) => `${some(count, 'level')} · published ${day(publishedAt)}`, 'It goes back to being private. Unless you block them, its maker can publish it again.', 'Unpublish');

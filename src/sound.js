@@ -2,6 +2,7 @@
 import { sharedKey } from 'stubworks/keys';
 import { openSound as openGate } from 'stubworks/sound';
 import { openChoice } from './choice.js';
+import { make } from './elements.js';
 import { DEATH_CAUSE, STEP } from './engine.js';
 import { SONGS } from './level.js';
 import { timeOnReplay } from './replay.js';
@@ -73,12 +74,9 @@ function savedSettings() {
 // browser remembers them. M silences both, or brings back what it silenced, and `onSilence` hears which. Using another window
 // or tab silences the page as well, unless the player asked to hear it there.
 export function openSound({ onSilence = () => {} } = {}) {
-  const settings = savedSettings(), played = new Map(), loops = new Map(), controls = document.createElement('div'), panel = document.createElement('div');
-  controls.className = 'sound';
-  controls.innerHTML = '<button type="button" class="quiet square" aria-label="Sound" aria-keyshortcuts="M" popovertarget="sound-panel"></button>';
-  Object.assign(panel, { id: 'sound-panel', className: 'menu sound-panel', popover: 'auto' });
-  controls.append(panel);
-  const opener = controls.firstElementChild;
+  const settings = savedSettings(), played = new Map(), loops = new Map();
+  const panel = make('div', { id: 'sound-panel', className: 'menu sound-panel', popover: 'auto' });
+  const opener = make('button', { type: 'button', className: 'quiet square', ariaLabel: 'Sound', ariaKeyShortcuts: 'M', popoverTargetElement: panel }), controls = make('div', { className: 'sound' }, opener, panel);
   panel.addEventListener('toggle', event => {
     if (event.newState !== 'open') { opener.blur(); return; }
     const { bottom, right } = opener.getBoundingClientRect();
@@ -168,14 +166,13 @@ export function openSound({ onSilence = () => {} } = {}) {
   window.addEventListener('keydown', event => { if (sharedKey(event) === 'mute') silence(); }, true);
 
   function addControl(kind) {
-    const { label, on, off } = KINDS[kind], box = document.createElement('div');
-    box.innerHTML = `<button type="button"></button><input type="range" min="0" max="100" step="5" aria-label="${label[0].toUpperCase()}${label.slice(1)} volume">`;
-    const [button, slider] = box.children;
+    const { label, on, off } = KINDS[kind], button = make('button', { type: 'button' });
+    const slider = make('input', { type: 'range', min: 0, max: 100, step: 5, ariaLabel: `${label[0].toUpperCase()}${label.slice(1)} volume` });
     function show() {
       const volume = volumeOf(kind);
       button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${volume ? on : off}</svg>`;
       button.title = volume ? `Mute ${label}` : `Turn ${label} on`;
-      button.setAttribute('aria-label', button.title);
+      button.ariaLabel = button.title;
       slider.value = volume;
       opener.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${KINDS.effects[audible() ? 'on' : 'off']}</svg>`;
     }
@@ -192,7 +189,7 @@ export function openSound({ onSilence = () => {} } = {}) {
     });
     slider.addEventListener('input', () => set({ volume: slider.valueAsNumber, muted: false }));
     slider.addEventListener('pointerup', () => slider.blur());
-    shows.push(show); show(); panel.append(box);
+    shows.push(show); show(); panel.append(make('div', {}, button, slider));
   }
   Object.keys(KINDS).forEach(addControl);
   panel.append(inBackground.row(() => follow()));

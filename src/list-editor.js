@@ -2,13 +2,13 @@
 import { failed } from './analytics.js';
 import { addTool, mapCard } from './cards.js';
 import { errorText, searchMaps } from './cloud.js';
+import { $, ask, make } from './elements.js';
 import { sortByDragging } from './sorting.js';
 
-const $ = id => document.getElementById(id);
 
 // `own` is what the database tells only the maker, and `mine` sends it changes. `card` makes the card of a map in the list.
 export function openListEditor({ list, own, mine, cards, card, showAbout, showPlay, editing }) {
-  const form = $('details'), publishing = $('publish-dialog'), deleting = $('delete-dialog'), found = $('found');
+  const form = $('details'), publishing = $('publish-dialog'), found = $('found');
   const { address } = list;
   let saving = Promise.resolve(), busy = false;
 
@@ -68,8 +68,7 @@ export function openListEditor({ list, own, mine, cards, card, showAbout, showPl
       (next?.querySelector('.tools button:last-child') ?? $('search')).focus();
     })).classList.add('danger');
     // Dragging does the same as the buttons, so it needs no name of its own.
-    const grip = Object.assign(document.createElement('span'), { className: 'grip', textContent: '⠿', title: 'Drag to move', ariaHidden: 'true' });
-    item.querySelector('.tools').prepend(grip);
+    item.querySelector('.tools').prepend(make('span', { className: 'grip', title: 'Drag to move', ariaHidden: 'true' }, '⠿'));
   }
   sortByDragging(cards, {
     ready: () => !form.hidden && !busy,
@@ -144,9 +143,8 @@ export function openListEditor({ list, own, mine, cards, card, showAbout, showPl
       showState();
     }, { status: $('publish-status') });
   });
-  $('delete').addEventListener('click', () => { deleting.returnValue = ''; deleting.showModal(); });
-  deleting.addEventListener('close', () => {
-    if (deleting.returnValue === 'delete') change('remove', () => ({}), () => location.assign('/me?view=lists'));
+  $('delete').addEventListener('click', async () => {
+    if (await ask($('delete-dialog')) === 'delete') change('remove', () => ({}), () => location.assign('/me?view=lists'));
   });
 
   showState();

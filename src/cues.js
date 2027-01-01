@@ -1,6 +1,7 @@
 import { SPEED_PRESETS, MIN_SPEED, MAX_SPEED, DEFAULT_SPEED, isMovable, targetSpeed, triggers, triggerItemKey } from './level.js';
 import { connectionIndex, triggerConnections } from './selection.js';
 import { drawBrushIcon } from './draw.js';
+import { $, make, makeButton } from './elements.js';
 
 // Seconds across the whole ruler. Each splits into four round marks.
 const TIME_SCALES = [.2, .4, .8, 2, 4, 8, 20, 40, 80, 200, 400];
@@ -8,17 +9,6 @@ const SNAP_PIXELS = 5;
 const clampSpeed = speed => Math.min(MAX_SPEED, Math.max(MIN_SPEED, Math.round(speed)));
 const tileDistance = ({ target, origin }) => Math.hypot(target.x - origin.x, target.y - origin.y);
 const seconds = time => `${time < 1 ? Math.max(.01, time).toFixed(2) : time.toFixed(1)}s`;
-
-function el(tag, props = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [name, value] of Object.entries(props)) {
-    if (name.startsWith('aria-') || name === 'role') node.setAttribute(name, value);
-    else node[name] = value;
-  }
-  node.append(...children);
-  return node;
-}
-const button = (className, onclick, ...children) => el('button', { type: 'button', className, onclick }, ...children);
 
 // Elements stay in place while their order is unchanged, so an edit never replaces the control in use.
 function arrange(parent, nodes) {
@@ -29,7 +19,7 @@ function arrange(parent, nodes) {
 }
 
 function numberField(label, commit, props) {
-  const input = el('input', { type: 'number', step: 1, inputMode: 'numeric', 'aria-label': label, ...props });
+  const input = make('input', { type: 'number', step: 1, inputMode: 'numeric', ariaLabel: label, ...props });
   let current = null;
   const show = value => { current = value; input.value = value ?? ''; input.placeholder = value === null ? 'Mixed' : ''; };
   input.addEventListener('focus', () => input.select());
@@ -42,17 +32,15 @@ function numberField(label, commit, props) {
 // `point` gets the key of the highlighted item, or null when there is none.
 function createPicker(id, label, { pick, point }) {
   let items = [], matches = [], active = 0;
-  const input = el('input', { type: 'text', autofocus: true, autocomplete: 'off', spellcheck: false, placeholder: 'Type to filter…',
-    role: 'combobox', 'aria-label': label, 'aria-autocomplete': 'list', 'aria-controls': id });
-  const list = el('div', { id, role: 'listbox', 'aria-label': 'Items' }), status = el('p', { role: 'status' });
-  const panel = el('div', { className: 'context-menu picker', popover: 'auto' }, input, status, list);
-  const open = button('add', null, `＋ ${label}…`);
-  open.popoverTargetElement = panel;
-  open.setAttribute('aria-label', label);
+  const input = make('input', { type: 'text', autofocus: true, autocomplete: 'off', spellcheck: false, placeholder: 'Type to filter…',
+    role: 'combobox', ariaLabel: label, 'aria-autocomplete': 'list', 'aria-controls': id });
+  const list = make('div', { id, role: 'listbox', ariaLabel: 'Items' }), status = make('p', { role: 'status' });
+  const panel = make('div', { className: 'context-menu picker', popover: 'auto' }, input, status, list);
+  const open = makeButton(`＋ ${label}…`, null, { className: 'add', popoverTargetElement: panel, ariaLabel: label });
 
   function highlight(index) {
     active = index;
-    [...list.children].forEach((option, at) => option.setAttribute('aria-selected', String(at === active)));
+    [...list.children].forEach((option, at) => { option.ariaSelected = at === active; });
     const option = list.children[active];
     if (option) input.setAttribute('aria-activedescendant', option.id);
     else input.removeAttribute('aria-activedescendant');
@@ -62,15 +50,11 @@ function createPicker(id, label, { pick, point }) {
   function filter(index = 0) {
     const text = input.value.trim().toLowerCase(), { scrollTop } = list;
     matches = items.filter(({ name }) => name.toLowerCase().includes(text));
-    list.replaceChildren(...matches.map(({ key, name }, at) => {
-      const option = button('', () => choose(key), name);
-      option.id = `${id}-${at}`; option.tabIndex = -1; option.setAttribute('role', 'option');
-      return option;
-    }));
+    list.replaceChildren(...matches.map(({ key, name }, at) => makeButton(name, () => choose(key), { id: `${id}-${at}`, tabIndex: -1, role: 'option' })));
     list.scrollTop = scrollTop;
     status.textContent = matches.length ? `${matches.length} ${matches.length === 1 ? 'match' : 'matches'}` : 'No items match';
     status.classList.toggle('sr-only', matches.length > 0);
-    input.setAttribute('aria-expanded', String(matches.length > 0));
+    input.ariaExpanded = matches.length > 0;
     highlight(Math.min(index, matches.length - 1));
   }
   function choose(key) {
@@ -131,42 +115,37 @@ function createPicker(id, label, { pick, point }) {
 
 // Lists every trigger from left to right with the items it moves. Each bar shows how long a move takes. A `locked` sheet can be read but not changed.
 export function createCueSheet({ focusTrigger, preview, setRepeat, connect, disconnect, editConnection, highlightItem, locked = false }) {
-  const sheet = document.getElementById('cue-sheet'), list = document.getElementById('cue-list'), ruler = document.getElementById('cue-axis');
+  const list = $('cue-list'), ruler = $('cue-axis');
   const cues = new Map();
   let timeScale = 1, shown = '';
 
   function createRow(triggerId, itemKey) {
     let connection, distance = 0, dragged = null, look;
     const setSpeed = speed => editConnection(connection, 'speed', speed);
-    const icon = el('canvas', { width: 60, height: 60, className: 'brush-icon', 'aria-hidden': 'true' }), name = el('span');
-    const select = button('cue-item', () => focusTrigger(triggerId, itemKey), icon, name);
+    const icon = make('canvas', { width: 60, height: 60, className: 'brush-icon', ariaHidden: 'true' }), name = make('span');
+    const select = make('button', { type: 'button', className: 'cue-item', onclick: () => focusTrigger(triggerId, itemKey) }, icon, name);
 
     const offset = (field, label, [less, more, none]) => {
-      const arrow = el('span', { 'aria-hidden': 'true' });
+      const arrow = make('span', { ariaHidden: 'true' });
       const { input, show } = numberField(label, value => editConnection(connection, field, value));
-      return { node: el('label', { className: 'offset' }, arrow, input), show(value) { show(value); arrow.textContent = value < 0 ? less : value > 0 ? more : none; } };
+      return { node: make('label', { className: 'offset' }, arrow, input), show(value) { show(value); arrow.textContent = value < 0 ? less : value > 0 ? more : none; } };
     };
     const across = offset('x', 'Horizontal offset', ['←', '→', '↔']), down = offset('y', 'Vertical offset', ['↑', '↓', '↕']);
 
-    const ways = [['Slide', 'Stays flat on the page and hits what is in its way'], ['Lift', 'Comes up off the page and passes over everything until it lands']].map(([name, title], lift) => {
-      const way = button('', () => editConnection(connection, 'lift', !!lift), name);
-      way.title = title;
-      return way;
-    });
+    const ways = [['Slide', 'Stays flat on the page and hits what is in its way'], ['Lift', 'Comes up off the page and passes over everything until it lands']].map(([name, title], lift) =>
+      makeButton(name, () => editConnection(connection, 'lift', !!lift), { title }));
 
     const presets = SPEED_PRESETS.map(([speed, title]) => {
       const label = `${title}, ${speed} cells per second${speed === DEFAULT_SPEED ? ' (default)' : ''}`;
-      const preset = button(speed === DEFAULT_SPEED ? 'default' : '', () => setSpeed(speed), String(speed));
-      preset.title = label; preset.setAttribute('aria-label', label);
-      return preset;
+      return makeButton(String(speed), () => setSpeed(speed), { title: label, ariaLabel: label, className: speed === DEFAULT_SPEED ? 'default' : '' });
     });
     const number = numberField('Speed (cells/s)', setSpeed, { min: MIN_SPEED, max: MAX_SPEED });
 
-    const bar = el('div', { className: 'bar' }, el('span', { className: 'grip' })), time = el('output', { className: 'bar-time' });
-    const lane = el('div', { className: 'lane', 'aria-hidden': 'true' });
+    const bar = make('div', { className: 'bar' }, make('span', { className: 'grip' })), time = make('output', { className: 'bar-time' });
+    const lane = make('div', { className: 'lane', ariaHidden: 'true' });
     function showSpeed(speed, duration) {
       number.show(speed);
-      SPEED_PRESETS.forEach(([value], index) => presets[index].setAttribute('aria-pressed', String(speed === value)));
+      SPEED_PRESETS.forEach(([value], index) => { presets[index].ariaPressed = speed === value; });
       const end = `${Math.min(100, duration / timeScale * 100)}%`;
       bar.style.width = time.style.left = end;
       time.textContent = seconds(duration);
@@ -195,12 +174,11 @@ export function createCueSheet({ focusTrigger, preview, setRepeat, connect, disc
     });
     lane.addEventListener('pointercancel', () => { dragged = null; showSpeed(connection.speed, connection.duration); });
 
-    const remove = button('remove', () => disconnect(triggerId, connection), '×');
-    remove.hidden = locked;
-    const node = el('div', { className: 'cue-row' }, select,
-      el('div', { className: 'cue-presets cue-way', role: 'group', 'aria-label': 'How it moves' }, ...ways),
-      el('div', { className: 'cue-move' }, across.node, down.node),
-      el('div', { className: 'cue-speed' }, el('div', { className: 'cue-presets', role: 'group', 'aria-label': 'Common speeds' }, ...presets), number.input),
+    const remove = makeButton('×', () => disconnect(triggerId, connection), { className: 'remove', title: 'Remove', hidden: locked });
+    const node = make('div', { className: 'cue-row' }, select,
+      make('div', { className: 'cue-presets cue-way', role: 'group', ariaLabel: 'How it moves' }, ...ways),
+      make('div', { className: 'cue-move' }, across.node, down.node),
+      make('div', { className: 'cue-speed' }, make('div', { className: 'cue-presets', role: 'group', ariaLabel: 'Common speeds' }, ...presets), number.input),
       lane, remove);
 
     function update(next, chosen) {
@@ -208,22 +186,21 @@ export function createCueSheet({ focusTrigger, preview, setRepeat, connect, disc
       const { item } = connection, [tile] = item.tiles;
       distance = Math.max(...connection.tiles.map(tileDistance));
       name.textContent = select.title = item.name;
-      select.setAttribute('aria-label', `Edit connection to ${item.name}`);
-      remove.title = 'Remove';
-      remove.setAttribute('aria-label', `Remove connection to ${item.name}`);
+      select.ariaLabel = `Edit connection to ${item.name}`;
+      remove.ariaLabel = `Remove connection to ${item.name}`;
       const looks = [tile.type, tile.color, drawnFor.theme].join();
       if (looks !== look) { look = looks; drawBrushIcon(icon, tile.type, undefined, { level: drawnFor, color: tile.color }); }
       across.show(connection.dx); down.show(connection.dy);
-      ways.forEach((way, lift) => way.setAttribute('aria-pressed', String(connection.lift === !!lift)));
+      ways.forEach((way, lift) => { way.ariaPressed = connection.lift === !!lift; });
       showSpeed(connection.speed, connection.duration);
       node.classList.toggle('chosen', chosen);
-      select.setAttribute('aria-pressed', String(chosen));
+      select.ariaPressed = chosen;
       if (distance) lane.replaceChildren(...SPEED_PRESETS.filter(([speed]) => distance / speed <= timeScale).map(([speed]) => {
-        const tick = el('i', { className: 'tick' });
+        const tick = make('i', { className: 'tick' });
         tick.style.left = `${distance / speed / timeScale * 100}%`;
         return tick;
       }), bar, time);
-      else lane.replaceChildren(el('span', { className: 'lane-empty' }, locked ? 'Stays where it is' : 'Drag it on the page to set where it goes'));
+      else lane.replaceChildren(make('span', { className: 'lane-empty' }, locked ? 'Stays where it is' : 'Drag it on the page to set where it goes'));
       lane.classList.toggle('empty', !distance);
     }
     function playhead(elapsed) {
@@ -237,9 +214,9 @@ export function createCueSheet({ focusTrigger, preview, setRepeat, connect, disc
   function createCue(id) {
     const rows = new Map();
     let trigger;
-    const title = el('span'), select = button('cue-name', () => focusTrigger(id), el('i', { 'aria-hidden': 'true' }, 'ϟ'), title);
-    const play = button('', () => preview(trigger), '▶ Preview');
-    const repeat = el('input', { type: 'checkbox', onchange: () => setRepeat(trigger, repeat.checked) });
+    const title = make('span'), select = make('button', { type: 'button', className: 'cue-name', onclick: () => focusTrigger(id) }, make('i', { ariaHidden: 'true' }, 'ϟ'), title);
+    const play = makeButton('▶ Preview', () => preview(trigger));
+    const repeat = make('input', { type: 'checkbox', onchange: () => setRepeat(trigger, repeat.checked) });
     const add = createPicker(`add-connection-${id}`, 'Add connection', {
       pick(key) {
         connect(trigger, key);
@@ -248,18 +225,18 @@ export function createCueSheet({ focusTrigger, preview, setRepeat, connect, disc
       point: highlightItem,
     });
     add.open.hidden = locked;
-    const body = el('div'), node = el('section', { className: 'cue' },
-      el('header', {}, select, play, el('label', { className: 'check' }, repeat, 'Repeatable'), add.open), add.panel, body);
+    const body = make('div'), node = make('section', { className: 'cue' },
+      make('header', {}, select, play, make('label', { className: 'check' }, repeat, 'Repeatable'), add.open), add.panel, body);
 
     function update({ trigger: next, name, connections }, items, active, selection) {
       trigger = next;
       title.textContent = name;
-      node.setAttribute('aria-label', name);
-      play.setAttribute('aria-label', `Preview ${name}`);
+      node.ariaLabel = name;
+      play.ariaLabel = `Preview ${name}`;
       play.disabled = !connections.some(({ duration }) => duration);
       repeat.checked = trigger.repeat;
       node.classList.toggle('active', active);
-      select.setAttribute('aria-pressed', String(active));
+      select.ariaPressed = active;
 
       const targeted = new Set(trigger.targets.map(target => target.id));
       add.update(items.filter(item => item.tiles.some(tile => isMovable(tile.type) && !targeted.has(tile.id))).map(({ key, name }) => ({ key, name })));
@@ -278,7 +255,7 @@ export function createCueSheet({ focusTrigger, preview, setRepeat, connect, disc
   }
 
   let drawnFor;
-  const empty = el('p', { className: 'cue-empty' }, locked ? 'This level has no triggers.' : 'No cues yet. Draw a Trigger on the page, then add what it should move.');
+  const empty = make('p', { className: 'cue-empty' }, locked ? 'This level has no triggers.' : 'No cues yet. Draw a Trigger on the page, then add what it should move.');
 
   function render(level, items, activeId, selection) {
     drawnFor = level;
@@ -295,7 +272,7 @@ export function createCueSheet({ focusTrigger, preview, setRepeat, connect, disc
     const longest = Math.max(0, ...next.flatMap(cue => cue.connections.map(({ duration }) => duration)));
     timeScale = TIME_SCALES.find(scale => scale >= longest * 1.05);
     ruler.replaceChildren(...[0, .25, .5, .75, 1].map(part => {
-      const mark = el('span', {}, part ? `${+(timeScale * part).toFixed(2)}s` : 'Touch');
+      const mark = make('span', {}, part ? `${+(timeScale * part).toFixed(2)}s` : 'Touch');
       mark.style.left = `${part * 100}%`;
       return mark;
     }));

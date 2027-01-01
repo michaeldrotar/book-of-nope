@@ -2,6 +2,7 @@
 // version log, on the badge of a level with older rules and in the owner's reference.
 import { addPlayer } from './demo-player.js';
 import { drawPage } from './draw.js';
+import { make } from './elements.js';
 import { STEP, playOn, startGame, stepGame } from './engine.js';
 import { TYPES, emptyLevel, paintObject, paintTrigger } from './level.js';
 import { drawShapes, drawTriggers } from './shapes.js';
@@ -98,7 +99,6 @@ export const MOMENTS = {
 export const SLIDE_OR_LIFT = [{ name: 'Slide', rules: 2 }, { name: 'Lift', rules: 2, lift: true }], LOOKS = [{ name: 'Before', picture: '/pencil-look.webp' }, { name: 'Now', rules: 2 }], DARK = [{ name: 'Night', rules: 2, theme: 'night' }, { name: 'Volcano', rules: 2, theme: 'volcano' }];
 export const BOTH_RULES = [{ name: 'Before', rules: 1 }, { name: 'Now', rules: 2 }], NEW_RULES = [{ rules: 2 }];
 
-const make = (tag, properties, ...children) => { const node = Object.assign(document.createElement(tag), properties); node.append(...children); return node; };
 function begin(moment, column) {
   const level = moment.level(column); level.rules = column.rules;
   if (column.theme) level.theme = column.theme;

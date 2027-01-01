@@ -3,6 +3,7 @@ import demoFile from './demo.moe-replay?url';
 import { addPlayer } from './demo-player.js';
 import { ONE_TAPE, dress, tapeOn } from './craft.js';
 import { showColors } from './color-cards.js';
+import { make } from './elements.js';
 import { RULES } from './level.js';
 import * as shown from './moments.js';
 import { showIdles } from './poses.js';
@@ -15,7 +16,6 @@ import { UPDATES, dateOf, updateAddress, updateAt } from './updates.js';
 
 const { MOMENTS, showMoments } = shown;
 showSite();
-const make = (tag, properties, ...children) => { const node = Object.assign(document.createElement(tag), properties); node.append(...children); return node; };
 const $ = id => document.getElementById(id), place = $('updates'), update = updateAt(location);
 
 // Every scene is cut from paper and taped to the page.

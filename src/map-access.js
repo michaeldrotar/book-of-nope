@@ -1,15 +1,14 @@
 import { errorText, playerLink } from './cloud.js';
+import { $, make, makeButton } from './elements.js';
 import { findPlayers } from './player-search.js';
 import { roles } from './roles.js';
 
-const $ = id => document.getElementById(id);
 const dialog = $('access-dialog'), status = $('access-status');
 const descriptions = {
   player: 'Play the draft and make a private copy.',
   editor: 'Also edit the original draft.',
   owner: 'Also publish, trash, restore, credit people and change anyone’s access, including yours.',
 };
-const make = (tag, properties) => Object.assign(document.createElement(tag), properties);
 const choices = selected => Object.keys(roles).map(value => new Option(roles[value], value, false, value === selected));
 let current;
 
@@ -33,24 +32,18 @@ async function change(person, changes) {
 }
 
 function member(person, credit = false) {
-  const { role, you, name, address } = person, row = document.createElement('li');
-  const label = name ? make('a', { textContent: name, href: playerLink(address), target: '_blank', rel: 'noopener' }) : make('span', { textContent: 'Unnamed player' });
+  const { role, you, name, address } = person;
+  const label = name ? make('a', { href: playerLink(address), target: '_blank', rel: 'noopener' }, name) : make('span', {}, 'Unnamed player');
   if (you) label.append(' (you)');
-  row.append(label);
-  if (credit) {
-    row.append(make('button', { type: 'button', textContent: 'Remove', ariaLabel: `Remove credit for ${name}`, onclick: () => change(person, { credited: false }) }));
-    return row;
-  }
-  const options = make('select', { ariaLabel: `Role for ${name || 'unnamed player'}` });
-  options.append(...choices(role), new Option(you ? 'Leave level…' : 'Remove access…', 'remove'));
+  if (credit) return make('li', {}, label, makeButton('Remove', () => change(person, { credited: false }), { ariaLabel: `Remove credit for ${name}` }));
+  const options = make('select', { ariaLabel: `Role for ${name || 'unnamed player'}` }, ...choices(role), new Option(you ? 'Leave level…' : 'Remove access…', 'remove'));
   options.disabled = you && current.people.filter(entry => entry.role === 'owner').length === 1;
   options.onchange = () => {
     const next = options.value;
     options.value = role;
     change(person, { role: next === 'remove' ? null : next });
   };
-  row.append(options);
-  return row;
+  return make('li', {}, label, options);
 }
 
 for (const field of ['invite', 'credit']) {
@@ -58,9 +51,7 @@ for (const field of ['invite', 'credit']) {
     const credit = field === 'credit';
     const exists = (credit ? current.credits : current.people).some(({ address }) => address === person.address);
     const action = credit ? 'Credit' : 'Share with';
-    const button = make('button', { type: 'button', disabled: exists, textContent: exists ? `${person.name} · Already added` : `${action} ${person.name}` });
-    button.onclick = () => change(person, credit ? { credited: true } : { role: $('invite-role').value });
-    return button;
+    return makeButton(exists ? `${person.name} · Already added` : `${action} ${person.name}`, () => change(person, credit ? { credited: true } : { role: $('invite-role').value }), { disabled: exists });
   });
 }
 

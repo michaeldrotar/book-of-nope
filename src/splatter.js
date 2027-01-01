@@ -493,7 +493,7 @@ function inSeam(ink, bead, now) {
   bead.hidden = false; bead.vx = gap === 'x' ? fast : (r(10) - .5) * 3; bead.vy = gap === 'x' ? up : fast;
 }
 function stepBody(ink, coins) {
-  const { body } = ink, now = ink.ticks * STEP, { beads, saw, seed } = body, free = beads.filter(bead => !bead.caught && !bead.hidden && !bead.gone && !bead.leaves), { width, height } = ink.level;
+  const { body } = ink, now = ink.ticks * STEP, { beads, saw } = body, free = beads.filter(bead => !bead.caught && !bead.hidden && !bead.gone && !bead.leaves), { width, height } = ink.level;
   // A saw pulls him in at first.
   if (saw && now - body.at < GRABS) for (const bead of free) { const dx = saw.x + .5 - bead.x, dy = saw.y + .5 - bead.y, far = Math.hypot(dx, dy) || 1; bead.vx += dx / far * DRAWS * STEP; bead.vy += dy / far * DRAWS * STEP; }
   flow(free, STEP, PULL);

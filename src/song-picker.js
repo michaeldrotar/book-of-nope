@@ -1,5 +1,6 @@
 // The music picker of the editor, to try on a page. He dances to the song that plays.
 import { dress } from './craft.js';
+import { make } from './elements.js';
 import { drawInk } from './ink.js';
 import { SONGS } from './level.js';
 import { breathing, idles } from './moves.js';
@@ -7,7 +8,6 @@ import { songArt } from './song-art.js';
 import { MUSIC } from './soundtrack.js';
 import { DEFAULT_THEME, THEMES } from './themes.js';
 
-const make = (tag, properties, ...children) => { const node = Object.assign(document.createElement(tag), properties); node.append(...children); return node; };
 const RATE = 32000, VOLUME = .3, FADE = .12, still = matchMedia('(prefers-reduced-motion: reduce)');
 // The part of his dance that repeats, in seconds.
 const STEPS = { from: .7, long: 1.6 };

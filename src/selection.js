@@ -1,6 +1,6 @@
 import {
   TYPE_NAMES, MAX_LAYERS, objects, cloneLevel, nextId, layerById, cellKey, objectKey,
-  triggerKey, triggerItemKey, isMovable, isUnique, targetSpeed, inside, validDestination, validPlacement, removeSelection, splitTrigger,
+  triggerKey, triggerItemKey, isMovable, isUnique, nameItem, targetSpeed, inside, validDestination, validPlacement, removeSelection, splitTrigger,
 } from './level.js';
 
 export function itemsOnLayers(layers) {
@@ -133,7 +133,7 @@ export function regroup(level, items, existingGroup) {
   const group = existingGroup ?? nextId(level), key = objectKey(group), selection = new Set();
   const name = level.names?.[key] ?? items.map(item => level.names?.[item.key]).find(Boolean);
   for (const item of items) {
-    if (level.names) delete level.names[item.key];
+    nameItem(level, item.key);
     for (const tile of item.tiles) {
       tile.group = action === 'Group' ? group : tile.id;
       selection.add(objectKey(tile.group));
@@ -145,8 +145,7 @@ export function regroup(level, items, existingGroup) {
     }
   }
   if (action === 'Group') followGroup(level, items.flatMap(item => item.tiles));
-  if (name && action === 'Group') level.names[key] = name;
-  if (level.names && !Object.keys(level.names).length) delete level.names;
+  if (name && action === 'Group') nameItem(level, key, name);
   return selection;
 }
 

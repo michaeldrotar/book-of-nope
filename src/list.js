@@ -3,6 +3,7 @@ import { keyIn } from './addresses.js';
 import { failed } from './analytics.js';
 import { mapCard, showListing } from './cards.js';
 import { cloudReady, listLink, mapLink, playerLink } from './cloud.js';
+import { $ } from './elements.js';
 import { loadList, openMyLists } from './list-data.js';
 import { openListEditor } from './list-editor.js';
 import { shareLink } from './menu.js';
@@ -11,7 +12,6 @@ import { listAt } from './routes.js';
 import { followUser, openSession } from './session.js';
 import { showSite } from './site.js';
 
-const $ = id => document.getElementById(id);
 const here = listAt(location), key = keyIn(here), cards = $('maps'), params = new URLSearchParams(location.search);
 let list, editor;
 

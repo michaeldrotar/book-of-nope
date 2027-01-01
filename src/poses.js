@@ -1,10 +1,10 @@
 // Pictures of the blob on his own, one move in each.
 import { addPlayer } from './demo-player.js';
+import { make } from './elements.js';
 import { drawInk } from './ink.js';
 import { idles } from './moves.js';
 import { DEFAULT_THEME, THEMES } from './themes.js';
 
-const make = (tag, properties, ...children) => { const node = Object.assign(document.createElement(tag), properties); node.append(...children); return node; };
 export const IDLES = { ears: 'Hears something', drop: 'Plays with a drop', peek: 'Looks over', doze: 'Nods off', hops: 'Two hops', cool: 'Plays it cool', toss: 'Catches it', dance: 'Little dance' };
 const SCALE = .85, FLOOR = 138, PAUSE = .8, { page: PAPER, block: GROUND, other: WALL } = THEMES[DEFAULT_THEME];
 export function addPose(place, title, length, pose, { x = 100, wall, air } = {}) {
