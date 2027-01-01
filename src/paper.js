@@ -7,7 +7,7 @@ import { LEDGE, SHAPES, bent, colorOf, cutOut, cutsOf, facets, nameOf, outlines,
 import { TYPES, brushType, canRotateTile, isSpike, isSpring, rotation } from './level.js';
 import { sawLook } from './gaze.js';
 import { blend, breathing, clamp, flying, idles, pushing, running } from './moves.js';
-import { SAW_REST, THING, drawDrops, drawHoles, drawSoaked, dyed, inkOn, looseInkOn, soakPage, triesOf } from './paper-ink.js';
+import { SAW_REST, THING, drawDrops, drawHoles, drawSoaked, dryPage, dyed, inkOn, looseInkOn, soakPage, triesOf } from './paper-ink.js';
 import { hash } from './hash.js';
 import { FIRST_WAIT, doorway, flexed, mood, popAge, recoil, sinceBounce, sinceLanding, sprung } from './stage.js';
 import { SPINS } from './splatter.js';
@@ -572,7 +572,7 @@ export function drawPaperPage(ctx, level, theme, { game, stage, recap, ending, b
 // The paper of the page in the editor, and its words.
 export function openPaperEditor(ctx, level, theme) {
   const page = openPage(ctx, level, theme);
-  ctx.save(); drawBackground(page); ctx.restore();
+  dryPage(ctx.canvas); ctx.save(); drawBackground(page); ctx.restore();
   return page;
 }
 // Draws some of what is on a page in the editor.

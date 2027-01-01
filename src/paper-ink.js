@@ -146,10 +146,12 @@ function paint(part, { him, stains }, time, before, line, clock) {
 
 const pages = new WeakMap(), kinds = new WeakMap();
 const objectsOf = level => { if (!kinds.has(level)) kinds.set(level, new Map(level.layers.flatMap(({ objects }) => objects.map(object => [object.id, object])))); return kinds.get(level); };
-// Going back in time, or showing something else, starts with a clean page.
+const goesOn = (page, key, tries) => page?.key === key && page.owner === tries[0]?.owner && tries.every(({ index, time }) => !(page.seen.get(index)?.time > time + 1e-6));
+// Going back in time, or showing something else, starts with a clean page. No function in here may use `before`, or each page would keep
+// the one before it, and all its pictures, for good.
 function openPage({ ctx: { canvas }, cell, name, level }, tries) {
   const key = [name, cell, canvas.width, canvas.height].join(), before = pages.get(canvas);
-  if (before?.key === key && before.owner === tries[0]?.owner && tries.every(({ index, time }) => !(before.seen.get(index)?.time > time + 1e-6))) return before;
+  if (goesOn(before, key, tries)) return before;
   const objects = level.layers.flatMap(layer => layer.objects), blocks = objects.filter(({ type }) => type === TYPES.BLOCK);
   let paper, shown;
   const made = { key, owner: tries[0]?.owner, cell, level, page: null, blocks: null, things: new Map(), seen: new Map(), touched: new Set(objects.map(object => `${object.type}:${nameOf(object)}`)),
@@ -159,6 +161,8 @@ function openPage({ ctx: { canvas }, cell, name, level }, tries) {
   pages.set(canvas, made);
   return made;
 }
+// Lets go of the ink on a canvas that shows none now.
+export const dryPage = canvas => pages.delete(canvas);
 // A picture as big as the page. `fixed` are the blocks it is for.
 function openWhole({ level: { width, height }, cell, touched, paper, shown }, fixed) {
   const scale = width * height * cell * cell > MOST ? Math.floor(Math.sqrt(MOST / (width * height))) : cell, canvas = canvasOf(Math.round(width * scale), Math.round(height * scale)), ctx = canvas.getContext('2d');
