@@ -81,6 +81,7 @@ test('the admin page leads to everything the game is made of, and back', async (
 for (const [who, user] of [['a guest', null], ['another player', { id: 'user_ada' }]]) test(`${who} finds nothing there`, async ({ page, context }) => {
   const live = 'https://bookofnope.stayputgames.com';
   await context.route(`${live}/**`, async route => route.fulfill({ response: await route.fetch({ url: route.request().url().replace(live, site()) }) }));
+  await context.route('https://marginoferror.stayputgames.com/**', route => route.abort());
   await context.route('https://clerk.stayputgames.com/**', route => route.fulfill({ contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' }, body: `window.Clerk = {
     user: ${JSON.stringify(user)}, session: ${user && "{ getToken: async () => 'e30.e30.e30' }"}, async load() {}, addListener() {}, mountUserButton() {},
   };` }));
