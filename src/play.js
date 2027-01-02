@@ -1,5 +1,4 @@
 // The page at `/play`: a drawn world that the blob travels across to reach the main game's maps.
-import '@fontsource/caveat/latin-700.css';
 import './play.css';
 import { sharedKey } from 'stubworks/keys';
 import { openLoop } from 'stubworks/loop';

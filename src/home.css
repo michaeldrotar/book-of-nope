@@ -1,5 +1,6 @@
 /* The homepage and every page of maps, lists and players. */
 @import './ui.css';
+@import './tear.css';
 
 body{min-height:100vh;background:var(--ruled)}
 /* At least as tall as the screen, so that the footer doesn't jump when maps arrive. */

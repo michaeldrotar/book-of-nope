@@ -1,6 +1,4 @@
-import '@fontsource/caveat/latin-700.css';
 import './style.css';
-import './tear.css';
 import { sharedKey } from 'stubworks/keys';
 import { openLoop } from 'stubworks/loop';
 import { BUTTON, buttonsOf, openPads } from 'stubworks/pad';
