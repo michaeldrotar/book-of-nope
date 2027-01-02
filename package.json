@@ -13,6 +13,7 @@
   "devDependencies": {
     "@playwright/test": "^1.66.1",
     "convex-test": "^0.0.76",
+    "stay-put-games": "https://github.com/michaeldrotar/stay-put-games/archive/b5b139a8c5ff61646bf08f2526312eec7ae99fa6.tar.gz",
     "vite": "^8.4.2"
   },
   "dependencies": {

@@ -1,3 +1,4 @@
+import { studio } from 'stay-put-games/local';
 import { offline } from 'stubworks/offline';
 import { defineConfig } from 'vite';
 import { NOW as siteUrl } from './src/first-visit.js';
@@ -122,6 +123,6 @@ const OFFLINE = {
 };
 
 export default defineConfig({
-  plugins: [sharedPartsPlugin, crawlerFilesPlugin, pageFilesPlugin, oldLinksPlugin, offline({ pages: OFFLINE })],
+  plugins: [studio(), sharedPartsPlugin, crawlerFilesPlugin, pageFilesPlugin, oldLinksPlugin, offline({ pages: OFFLINE })],
   build: { rollupOptions: { input: PAGE_FILES.map(name => `${name}.html`) } },
 });
