@@ -22,7 +22,6 @@ const PARTS = {
   <meta name="twitter:card" content="summary_large_image">`,
   // The game and the map bring their own styles.
   PAGE_STYLE: `<link rel="preload" as="font" type="font/woff2" href="/node_modules/@fontsource/caveat/files/caveat-latin-700-normal.woff2" crossorigin>
-  <link rel="stylesheet" href="/node_modules/@fontsource/caveat/latin-700.css">
   <link rel="stylesheet" href="/src/home.css">
   ${HEADER_STYLE}`,
   HEADER_STYLE,
@@ -105,7 +104,6 @@ const oldLinksPlugin = {
 // players from the old addresses has to stay out, or those addresses would keep a copy too.
 const OFFLINE = {
   '/play': 'play.html',
-  ...Object.fromEntries(Object.keys(PAGES).filter(path => PAGES[path] === 'level').map(path => [path, `${path.slice(1)}.html`])),
   '/play/*': 'level.html',
   '/editor': 'editor.html',
   '/editor/*': 'map.html',
@@ -124,5 +122,8 @@ const OFFLINE = {
 
 export default defineConfig({
   plugins: [studio(), sharedPartsPlugin, crawlerFilesPlugin, pageFilesPlugin, oldLinksPlugin, offline({ pages: OFFLINE })],
-  build: { rollupOptions: { input: PAGE_FILES.map(name => `${name}.html`) } },
+  build: {
+    // Scripts that several pages use are in one file, since every file is a request.
+    rollupOptions: { input: PAGE_FILES.map(name => `${name}.html`), output: { strictExecutionOrder: true, codeSplitting: { groups: [{ name: 'shared', test: /\.(js|json)$/, minShareCount: 2 }] } } },
+  },
 });

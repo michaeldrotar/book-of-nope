@@ -1,4 +1,5 @@
 /* What every page shares: colors, paper, the header and footer, buttons, fields, menus and dialogs. Pages are ruled paper, and the game and the editor lie on a desk. */
+@import '@fontsource/caveat/latin-700.css';
 :root{
   --paper:#f7f0db;--desk:#eee5d6;--bar:#f3ebdc;--surface:#fbf5e6;--field:#fffaf0;--well:#e9dfcb;--ink:#29232a;--muted:#5d544c;--line:#d5c9b4;--line-strong:#968875;
   --blue:#345f87;--blue-wash:#dce5e9;--red:#a94a40;--red-wash:#f3ddd3;--green:#2f6b4c;

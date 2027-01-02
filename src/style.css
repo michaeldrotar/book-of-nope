@@ -1,5 +1,6 @@
 /* The editor, and the screen that plays a map. */
 @import './ui.css';
+@import './tear.css';
 :root{--mono:ui-monospace,SFMono-Regular,Consolas,monospace;--text:400 15px/1.5 var(--sans);--control:600 14px/1.2 var(--sans);--entry:400 15px/1.4 var(--sans);--note:14px}
 body{min-height:100dvh}
 /* A smaller font makes phones zoom in on a field. */

@@ -1,4 +1,3 @@
-import './tear.css';
 import { openLoop } from 'stubworks/loop';
 import demoFile from './demo.moe-replay?url';
 import { drawBrushIcon } from './draw.js';
