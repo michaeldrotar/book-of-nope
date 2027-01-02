@@ -435,21 +435,41 @@ function drawBlob(page, ride) {
 // ---------- the replay ----------
 // Each attempt has an ink of its own, so its blob, its stain and its words go together.
 const inkFor = ({ inks, him }, { index }) => ({ ...him, ink: inks[index % inks.length] });
+// Where things were in the attempts that didn't make it is in the ink of the attempt. What is somewhere else in the winning one is see-through.
+const IN_OTHERS = .6, SEE_THROUGH = .3;
+function inInk(page, index) {
+  const ink = page.inks[index], { theme } = page;
+  return { ...page, soaked: null, cast: false, out: null, alpha: IN_OTHERS, theme: { ...theme, name: `${theme.name}:${ink}`, block: ink, other: ink, helper: ink, danger: ink, coin: ink } };
+}
 function drawAttempts(page, lists, { terrain, sheetCount, ghosts, tries = [] }) {
-  const { ctx } = page, winner = sheetCount - 1, faded = [];
-  const settled = lists.map(list => list.map(object => {
+  const { ctx } = page, winner = sheetCount - 1, elsewhere = new Map(), unsure = [], going = new Set(ghosts.map(({ index }) => index));
+  const settled = lists.map((list, layer) => list.flatMap(object => {
     const poses = terrain.get(object.id);
-    if (!poses) return object;
-    const at = poses.get(winner) ?? object, seen = new Set([nameOf(at)]);
-    // Where it was in the other attempts shows faintly behind.
-    for (let i = 0; i < winner; i++) { const spot = poses.get(i) ?? object; if (!seen.has(nameOf(spot))) { seen.add(nameOf(spot)); faded.push({ ...object, home: object, x: spot.x, y: spot.y }); } }
-    return { ...object, home: object, x: at.x, y: at.y, up: at.up, turn: at.turn, moved: true };
+    if (!poses) return [object];
+    const at = poses.get(winner) ?? object, seen = new Set([nameOf(at)]), mine = { ...object, home: object, x: at.x, y: at.y, up: at.up, turn: at.turn, moved: true };
+    for (let i = 0; i < winner; i++) {
+      // What an attempt never moved doesn't matter any more once it is over.
+      const spot = poses.get(i) ?? (going.has(i) ? object : null);
+      if (!spot || seen.has(nameOf(spot))) continue;
+      seen.add(nameOf(spot));
+      // Attempts share a few inks, and what has the same one is drawn together.
+      const ink = i % page.inks.length; if (!elsewhere.has(ink)) elsewhere.set(ink, []);
+      elsewhere.get(ink).push({ ...object, home: object, x: spot.x, y: spot.y, up: spot.up, turn: spot.turn, layer });
+    }
+    // He goes through the door in the end, so that one stays solid.
+    if (seen.size === 1 || object.type === TYPES.EXIT) return [mine];
+    unsure.push(mine); return [];
   }));
   // Things wear the ink of every attempt.
   soakPage(page, triesOf(tries, page.level, index => index === winner ? page.him : inkFor(page, { index })), BLOB);
   drawSoaked(page, 'page');
-  page.alpha = ctx.globalAlpha = .3; drawThings(page, faded); page.alpha = ctx.globalAlpha = 1;
-  const { lifted } = drawLayers(page, settled);
+  page.alpha = ctx.globalAlpha = SEE_THROUGH; drawThings(page, unsure.filter(o => !o.up)); page.alpha = ctx.globalAlpha = 1;
+  const { lifted } = drawLayers(page, settled), { aboves } = arrangementOf(page, settled).blocks;
+  for (const [index, things] of elsewhere) {
+    const inked = inInk(page, index), shown = things.map(o => [o, o.up ? 1 : outOf(aboves[o.layer], o).much]);
+    for (const much of new Set(shown.map(([, much]) => much))) if (much) { inked.alpha = ctx.globalAlpha = IN_OTHERS * much; drawThings(inked, shown.filter(([o, each]) => each === much && !o.up).map(([o]) => o)); }
+  }
+  ctx.globalAlpha = 1;
   drawDrops(page, BLOB);
   const ghostOf = ghost => { const ink = inkFor(page, ghost); return picture(page, `ghost:${ink.ink}:${ink.rim}`, { x: -.8, y: -1.1, w: 1.6, h: 1.4 }, (ctx, cell) => { ctx.scale(BLOB * cell, BLOB * cell); drawInk(ctx, { look: [.3, .05] }, ink); }); };
   const foot = ({ x, y, w, h }) => [x + w / 2, y + h];
@@ -460,6 +480,8 @@ function drawAttempts(page, lists, { terrain, sheetCount, ghosts, tries = [] }) 
     const [x, y] = foot(ghost), [step, pose] = standing((tries.find(({ index }) => index === ghost.index)?.time ?? 0) - ghost.t, y, stepOf(settled.flat()), acting({ body: ghost.sway, time: Math.max(1, ghost.t), run: ghost.run, rest: 0, push: 0 }, ghost));
     inkAt(page, x, step, ghost.facing, pose);
   }
+  for (const [index, things] of elsewhere) { ctx.globalAlpha = IN_OTHERS; drawLifted(inInk(page, index), things.filter(({ up }) => up)); }
+  ctx.globalAlpha = SEE_THROUGH; drawLifted(page, unsure.filter(({ up }) => up)); ctx.globalAlpha = 1;
   drawLifted(page, lifted);
 }
 
