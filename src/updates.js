@@ -18,6 +18,9 @@ export const UPDATES = [
       { title: 'Your levels come along', text: 'Whatever you drew before signing in goes into your account now. You don’t have to add anything yourself.' },
       { title: 'You’ll know if something’s stuck', text: 'If your progress can’t get to your account, the map tells you. It’s safe where it is, and gets there by itself.' },
     ] },
+    { id: 'replays', title: 'When you watch a replay', changes: [
+      { title: 'Big messes run smoother', text: 'A replay with lots of tries in it stutters a lot less when they all burst at once. Go ahead, fail more.' },
+    ] },
   ] },
   { id: 'construction-paper', date: '2027-01-01', title: 'Construction paper', line: 'The whole game is cut out of paper now. The blob has already made a mess of it.', picture: 'tour', parts: [
     { id: 'look', title: 'The new look', changes: [
