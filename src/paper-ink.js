@@ -54,23 +54,57 @@ function openBox(soaked, object) {
 
 // ---------- his body ----------
 // The beads that his body came apart into, each joined to the ones close to it. What lies on a floor is a flat pool, and what flies is drawn out.
-const JOINS = .185, RUNS_ON = .32, POOLS = .95, SINKS = .16;
-function bodyPath(spots, more) {
-  const path = new Path2D();
-  for (const [i, [x, y, size, lies = 0, way = 0, fast = 0]] of spots.entries()) {
-    const long = size * (1 + POOLS * lies + fast) + more, thin = size * (1 - SINKS * lies) / Math.sqrt(1 + fast) + more, turn = lies ? 0 : way;
+const JOINS = .185, RUNS_ON = .32, PACKED = .1, POOLS = .95, SINKS = .16;
+// Most joins lie under shorter ones, and those are left out. Browsers measure all of a path each time a part of it is closed, so its parts are
+// left open. A filled one closes by itself, and a `closed` one goes back to where it began, which is what its line needs.
+let room = -1, xs, ys, sizes, flats, thins, near, joins, ends;
+function bodyPath(spots, more, closed = false) {
+  const path = new Path2D(), n = spots.length;
+  if (n > room) { room = n; [xs, ys, sizes, flats, thins] = Array.from({ length: 5 }, () => new Float64Array(n)); near = new Float64Array(n * n); joins = new Uint16Array(n * n); ends = new Uint16Array(n); }
+  near.fill(0, 0, n * n);
+  for (let i = 0; i < n; i++) {
+    const [x, y, size, lies = 0, way = 0, fast = 0] = spots[i], long = size * (1 + POOLS * lies + fast) + more, thin = size * (1 - SINKS * lies) / Math.sqrt(1 + fast) + more, turn = lies ? 0 : way;
     path.moveTo(x + Math.cos(turn) * long, y + Math.sin(turn) * long); path.ellipse(x, y, long, thin, turn, 0, TAU);
-    for (let j = i + 1; j < spots.length; j++) {
-      const [ox, oy, other, flat = 0] = spots[j], dx = ox - x, dy = oy - y, far = Math.hypot(dx, dy);
-      const reach = lies > .5 && flat > .5 && Math.abs(dy) < .05 ? RUNS_ON : JOINS;
-      if (far > reach || far < .01) continue;
-      // The further apart, the thinner what joins them.
-      const much = (1 - .62 * (far / reach) ** 2.5) * (1 - SINKS * Math.max(lies, flat)), nx = -dy / far, ny = dx / far, a = size * much + more, b = other * much + more;
-      path.moveTo(x - nx * a, y - ny * a); path.lineTo(ox - nx * b, oy - ny * b); path.lineTo(ox + nx * b, oy + ny * b); path.lineTo(x + nx * a, y + ny * a); path.closePath();
+    xs[i] = x; ys[i] = y; sizes[i] = size; flats[i] = lies; thins[i] = thin; ends[i] = 0;
+  }
+  // How thick the join of each two is, as a part of their sizes. The further apart, the thinner.
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    const dx = xs[j] - xs[i];
+    if (dx > RUNS_ON || dx < -RUNS_ON) continue;
+    const dy = ys[j] - ys[i], far = Math.sqrt(dx * dx + dy * dy), reach = flats[i] > .5 && flats[j] > .5 && Math.abs(dy) < .05 ? RUNS_ON : JOINS;
+    if (far > reach || far < .01) continue;
+    const part = far / reach;
+    near[i * n + j] = near[j * n + i] = (1 - .62 * part * part * Math.sqrt(part)) * (1 - SINKS * Math.max(flats[i], flats[j]));
+    joins[i * n + ends[i]++] = j; joins[j * n + ends[j]++] = i;
+  }
+  for (let i = 0; i < n; i++) for (let e = 0; e < ends[i]; e++) {
+    const j = joins[i * n + e];
+    if (j < i) continue;
+    const dx = xs[j] - xs[i], dy = ys[j] - ys[i], all = dx * dx + dy * dy, far = Math.sqrt(all), nx = -dy / far, ny = dx / far, much = near[i * n + j], a = sizes[i] * much + more, b = sizes[j] * much + more;
+    // What goes from one end to the other by way of a bead in between covers all that lies between its two edges. A join that is covered on both
+    // sides of its middle doesn't show. Nothing is between beads that are `PACKED`.
+    let over = 0, under = 0, hidden = false;
+    for (let f = far > PACKED ? 0 : ends[i]; f < ends[i]; f++) {
+      const k = joins[i * n + f], one = near[i * n + k], two = near[j * n + k];
+      if (one < much || two < much || k === j) continue;
+      const kx = xs[k] - xs[i], ky = ys[k] - ys[i], along = (kx * dx + ky * dy) / all;
+      if (along <= 0 || along >= 1) continue;
+      const off = kx * nx + ky * ny, wide = sizes[k] * Math.min(one, two) + more, half = a + (b - a) * along;
+      if (off > wide || off < -wide) continue;
+      const fits = a <= thins[i] && b <= thins[j], turns = half - Math.abs(off) <= thins[k];
+      if (off + wide >= half && (off > 0 ? turns : fits)) over = 1;
+      if (wide - off >= half && (off < 0 ? turns : fits)) under = 1;
+      if (over && under) { hidden = true; break; }
     }
+    if (hidden) continue;
+    const ox = xs[j], oy = ys[j], x = xs[i], y = ys[i];
+    path.moveTo(x - nx * a, y - ny * a); path.lineTo(ox - nx * b, oy - ny * b); path.lineTo(ox + nx * b, oy + ny * b); path.lineTo(x + nx * a, y + ny * a); if (closed) path.lineTo(x - nx * a, y - ny * a);
   }
   return path;
 }
+// The last body that lay still. His ink is on many things, and each of them takes the same shape.
+let still = {};
+function stillPath(spots, more, closed) { const key = `${more}:${closed}`; if (still.spots !== spots) still = { spots }; return still[key] ??= bodyPath(spots, more, closed); }
 // Where the beads are at a moment.
 function beadsAt({ at, frames }, time) {
   const along = clamp((time - at) / STEP / EVERY, 0, frames.length - 1), i = Math.floor(along), u = along - i, a = frames[i], b = frames[Math.min(frames.length - 1, i + 1)], spots = [];
@@ -84,6 +118,8 @@ function beadsAt({ at, frames }, time) {
 // ---------- painting ----------
 // A blot spreads as it lands, and a run makes its way down. Of a run, only what is new since `before` is traced, because painting an edge
 // again makes it thicker. `more` makes all of it that much bigger.
+// The cosines and sines of one, two, three and five times each angle around a blot, in that order.
+const ANGLES = [36, 14].map(around => Float64Array.from(Array.from({ length: around + 1 }, (_, i) => [1, 2, 3, 5].flatMap(k => [Math.cos(k * i / around * TAU), Math.sin(k * i / around * TAU)])).flat()));
 const doneAt = ({ at, until }, time) => until > at ? clamp((time - at) / (until - at)) : 1, BROW = .17;
 function trace(ctx, stain, time, before, more = 0) {
   const done = doneAt(stain, time);
@@ -91,15 +127,18 @@ function trace(ctx, stain, time, before, more = 0) {
     const { x, w, from, start, to, head, fade = 0, thins } = stain, fresh = before < stain.at, top = fresh ? from : start + (to - start) * doneAt(stain, before), end = start + (to - start) * done;
     const wideAt = y => w * (1 - fade * Math.max(0, y - thins || 0)) + more, a = wideAt(top), b = wideAt(end);
     if (fresh && head) { const wide = a * HEAD; ctx.moveTo(x + wide, top); ctx.ellipse(x, top, wide, Math.min(wide, BROW), 0, 0, TAU); }
-    ctx.moveTo(x - a, top); ctx.lineTo(x + a, top); ctx.lineTo(x + b, end); ctx.arc(x, end, b, 0, Math.PI);
-    ctx.closePath();
+    ctx.moveTo(x - a, top); ctx.lineTo(x + a, top); ctx.lineTo(x + b, end); ctx.arc(x, end, b, 0, Math.PI); ctx.lineTo(x - a, top);
     return;
   }
   // Paper drinks unevenly, so a blot is never quite round.
   const size = .4 + .6 * done, { x, y, bump, tilt = 0 } = stain, c = Math.cos(tilt), s = Math.sin(tilt), w = stain.w * size + more, h = stain.h * size + more, turn = bump * 40;
-  const around = w + h > .3 ? 36 : 14;
-  for (let i = 0; i <= around; i++) { const a = i / around * TAU, far = 1 + .1 * Math.sin(2 * a + turn) + .08 * Math.sin(3 * a - turn * 1.7) + .05 * Math.sin(5 * a + turn * 2.3), px = Math.cos(a) * w * far, py = Math.sin(a) * h * far; if (i) ctx.lineTo(x + px * c - py * s, y + px * s + py * c); else ctx.moveTo(x + px * c - py * s, y + px * s + py * c); }
-  ctx.closePath();
+  // The sines of sums, taken apart so that the slow half of each is worked out once.
+  const s2 = .1 * Math.sin(turn), c2 = .1 * Math.cos(turn), s3 = .08 * Math.sin(-turn * 1.7), c3 = .08 * Math.cos(-turn * 1.7), s5 = .05 * Math.sin(turn * 2.3), c5 = .05 * Math.cos(turn * 2.3);
+  const angles = ANGLES[w + h > .3 ? 0 : 1];
+  for (let i = 0; i < angles.length; i += 8) {
+    const far = 1 + angles[i + 3] * c2 + angles[i + 2] * s2 + angles[i + 5] * c3 + angles[i + 4] * s3 + angles[i + 7] * c5 + angles[i + 6] * s5, px = angles[i] * w * far, py = angles[i + 1] * h * far;
+    if (i) ctx.lineTo(x + px * c - py * s, y + px * s + py * c); else ctx.moveTo(x + px * c - py * s, y + px * s + py * c);
+  }
 }
 // Ink creeps a little further into paper as it dries. On a dark page, a pale line goes around it instead, and where the ink gets to the
 // edge of a thing the line runs along that.
@@ -122,16 +161,16 @@ function paint(part, { him, stains }, time, before, line, clock) {
   const small = stains.filter(({ splat }) => splat === undefined), big = stains.filter(({ splat }) => splat !== undefined), blade = part.name === 'blade';
   const placed = (stain, draw) => { if (!blade) { draw(); return; } if (!spun.has(stain)) spun.set(stain, clock * SPINS); ctx.save(); ctx.translate(.5, .5); ctx.rotate(-spun.get(stain)); ctx.translate(-.5, -.5); draw(); ctx.restore(); };
   const all = (stains, from, more = 0) => { ctx.beginPath(); for (const stain of stains) placed(stain, () => trace(ctx, stain, time, from, more * (stain.creep ?? 1))); };
-  const alone = (stain, more, draw) => placed(stain, () => { ctx.translate(stain.x, stain.y); draw(bodyPath(stain.spots, more)); ctx.translate(-stain.x, -stain.y); });
+  const alone = (stain, more, draw, closed) => placed(stain, () => { ctx.translate(stain.x, stain.y); draw(stillPath(stain.spots, more, closed)); ctx.translate(-stain.x, -stain.y); });
   const fill = path => ctx.fill(path);
   ctx.fillStyle = him.ink; ctx.globalCompositeOperation = 'source-over';
   if (small.length) { all(small, before); ctx.fill(); }
   for (const stain of big) alone(stain, 0, fill);
   ctx.globalCompositeOperation = 'destination-over';
   if (line) {
-    ctx.strokeStyle = CREAM; ctx.lineWidth = 2 * line; ctx.lineJoin = 'round';
+    ctx.strokeStyle = CREAM; ctx.lineWidth = 2 * line; ctx.lineJoin = ctx.lineCap = 'round';
     if (small.length) { all(small, before); ctx.stroke(); }
-    for (const stain of big) alone(stain, 0, path => ctx.stroke(path));
+    for (const stain of big) alone(stain, 0, path => ctx.stroke(path), true);
     if (edge) { ctx.save(); ctx.globalCompositeOperation = 'source-atop'; ctx.clip(around(stains, line, ctx)); ctx.setTransform(edge.at); ctx.stroke(edge.path); ctx.restore(); }
     return;
   }
@@ -242,10 +281,14 @@ const DRIES = .3;
 // The drops that are in the air, and his body once it is ink.
 export function drawDrops({ ctx, cell, x: px, y: py, him: { rim }, soaked }, unit) {
   ctx.setTransform(cell, 0, 0, cell, px, py);
-  for (const under of rim ? [true, false] : [false]) for (const { flying, body, time, him } of soaked.seen.values()) {
-    // What he came apart into, until it has dried.
-    const left = body && time >= body.at ? 1 - clamp((time - body.until) / DRIES) : 0;
-    if (left) { ctx.globalAlpha = left; ctx.fillStyle = under ? CREAM : him.ink; ctx.fill(bodyPath(beadsAt(body, time), under ? rim * unit : 0)); ctx.globalAlpha = 1; }
+  for (const under of rim ? [true, false] : [false]) for (const seen of soaked.seen.values()) {
+    const { flying, body, time, him } = seen;
+    // What he came apart into, until it has dried. While it dries it lies still.
+    const left = body && time >= body.at ? 1 - clamp((time - body.until) / DRIES) : 0, more = under ? rim * unit : 0;
+    if (left) {
+      const path = time < body.until ? bodyPath(beadsAt(body, time), more) : (seen.drying ??= {})[more] ??= bodyPath(beadsAt(body, time), more);
+      ctx.globalAlpha = left; ctx.fillStyle = under ? CREAM : him.ink; ctx.fill(path); ctx.globalAlpha = 1;
+    } else seen.drying = null;
     if (!flying.length) continue;
     ctx.beginPath();
     for (const drop of flying) {
