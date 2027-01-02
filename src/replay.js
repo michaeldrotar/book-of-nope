@@ -1,4 +1,5 @@
-import { DEATH_CAUSE, PLAYER, STEP, overlaps, startGame, stepGame } from './engine.js';
+import { DEATHS, openEar } from './ear.js';
+import { DEATH_CAUSE, PLAYER, STEP, overlaps, playOn, startGame, stepGame } from './engine.js';
 import { layoutHandwriting } from './handwriting.js';
 import { jelly, sway } from './jelly.js';
 import { triggers } from './level.js';
@@ -31,6 +32,9 @@ const playerCenter = player => ({ x: player.x + player.w / 2, y: player.y + play
 
 // The ink of every attempt. It isn't kept with a saved replay, because the pressed keys give it again.
 const spilled = new WeakMap();
+// What could be heard in every attempt, which the keys give again as well.
+const heard = new WeakMap();
+const PLAYS_ON = 4;
 export function beginAttempt(game) {
   const { player, level, objects } = game;
   const ids = new Set();
@@ -39,7 +43,7 @@ export function beginAttempt(game) {
     const object = objects.get(id);
     return { object, x: object.x, y: object.y, frames: [], flight: null, air: [] };
   });
-  return { ticks: 0, frames: pose(0, player), tracks, coinPickups: [], triggerHits: [], ink: openInk(game), reaction: null, player: { ...player }, inputs: [] };
+  return { ticks: 0, frames: pose(0, player), tracks, coinPickups: [], triggerHits: [], ink: openInk(game), reaction: null, player: { ...player }, inputs: [], ear: openEar(level), heard: [] };
 }
 
 // Each entry holds the pressed keys, coded 0–5, and how many ticks they were held.
@@ -49,10 +53,11 @@ function recordInput(inputs, { left, right, jump }) {
   else inputs.push([pressed, 1]);
 }
 
+// Gives what can be heard of this step.
 export function recordAttempt(attempt, game, input) {
   const { player, status, events = [] } = game, previous = attempt.player;
   const landedHard = player.grounded && previous.vy >= HARD_LANDING_SPEED;
-  const pickups = events.filter(event => event.type === 'coin');
+  const pickups = events.filter(event => event.type === 'coin'), sounds = attempt.ear.hear(game, previous);
   attempt.player = { ...player };
   const changed = player.x !== previous.x || player.y !== previous.y || landedHard || pickups.length || status === 'won' || status === 'dead' ||
     attempt.tracks.some(track => track.x !== track.object.x || track.y !== track.object.y || track.object.motion?.lift);
@@ -62,8 +67,10 @@ export function recordAttempt(attempt, game, input) {
   for (const { type, id } of events) {
     if (type === 'trigger' && !attempt.triggerHits.some(([hit]) => hit === id)) attempt.triggerHits.push([id, attempt.ticks]);
   }
-  if (!changed) return;
-  if (++attempt.ticks % EVERY === 0) attempt.frames.push(...pose(attempt.ticks, player));
+  if (changed) attempt.ticks++;
+  for (const sound of sounds) attempt.heard.push({ ...sound, tick: attempt.ticks });
+  if (!changed) return sounds;
+  if (attempt.ticks % EVERY === 0) attempt.frames.push(...pose(attempt.ticks, player));
   for (const { id } of pickups) attempt.coinPickups.push([id, attempt.ticks]);
   const nearby = {
     x: player.x - TRAP_REACH,
@@ -76,6 +83,7 @@ export function recordAttempt(attempt, game, input) {
   if (!attempt.reaction && (landedHard || nearTrap)) {
     attempt.reaction = { text: landedHard ? 'Oof!' : 'Yikes!', time: attempt.ticks * STEP, ...playerCenter(player) };
   }
+  return sounds;
 }
 // Keeps where everything that moves is at a tick. Returns whether something that moved is `near`.
 function trackMovers({ tracks }, tick, near = () => false) {
@@ -116,6 +124,19 @@ function playOut(attempt, game) {
   };
 }
 
+// What can still be heard after a death, of what was on its way. It waits until someone listens, and has its own copy of what moves.
+function hearRest({ ear, heard, ticks }, game) {
+  if (game.status !== 'dead' || ![...game.objects.values()].some(({ motion }) => motion)) return () => heard;
+  const { hear } = ear.copy(), rest = { ...game, objects: new Map(Array.from(game.objects, ([id, object]) => [id, object.motion ? { ...object, motion: { ...object.motion } } : object])) };
+  return () => {
+    const after = [];
+    for (let tick = ticks + 1; tick < ticks + PLAYS_ON / STEP && [...rest.objects.values()].some(({ motion }) => motion); tick++) {
+      playOn(rest); for (const sound of hear(rest)) after.push({ ...sound, tick });
+    }
+    return [...heard, ...after];
+  };
+}
+
 // `splat` picks the shape of the spill a death leaves.
 export function finishAttempt(attempt, game, outcome, index, splat = index + 20) {
   const { player, level, deathCause } = game;
@@ -131,7 +152,7 @@ export function finishAttempt(attempt, game, outcome, index, splat = index + 20)
     ...(attempt.coinPickups.length ? { coinPickups: attempt.coinPickups } : {}),
     ...(attempt.triggerHits.length ? { triggerHits: attempt.triggerHits } : {}),
     ...(attempt.inputs.length ? { inputs: attempt.inputs } : {}) };
-  spilled.set(run, playOut(attempt, game));
+  spilled.set(run, playOut(attempt, game)); heard.set(run, hearRest(attempt, game));
   return run;
 }
 
@@ -152,12 +173,32 @@ export function rerunAttempt(level, inputs, index, splat) {
   }
   return finishAttempt(attempt, game, game.status === 'playing' ? 'aborted' : game.status, index, splat);
 }
+// Plays an attempt again for what isn't kept with a saved replay.
+function recall(run, level) {
+  const again = rerunAttempt(level, run.inputs, 0);
+  for (const kept of [spilled, heard]) if (!kept.has(run)) kept.set(run, kept.get(again));
+}
+// What could be heard in an attempt, with the `tick` of each, or null when it isn't worked out yet and there `may` be no time for that. One without
+// its keys only has its coins and its end.
+export function heardIn(run, level, may = true) {
+  if (!heard.has(run)) {
+    const { ending, outcome, coinPickups = [], inputs } = run, key = outcome === 'won' ? 'door' : DEATHS[ending?.cause];
+    if (!inputs) heard.set(run, () => [...coinPickups.map(([id, tick]) => ({ key: 'coin', id, tick })), ...(key ? [{ key, tick: run.duration / STEP, x: ending.x, y: ending.y }] : [])]);
+    else if (may) recall(run, level);
+    else return null;
+  }
+  const sounds = heard.get(run);
+  if (typeof sounds !== 'function') return sounds;
+  if (!may) return null;
+  heard.set(run, sounds());
+  return heard.get(run);
+}
 // The ink of an attempt, or null when it isn't worked out yet. That takes a moment, so `may` tells whether there is time.
 const DRY = { drops: [], stains: [] };
 export function inkOf(run, level, may = true) {
   if (!spilled.has(run)) {
     if (!run.inputs) spilled.set(run, run.stain ? spill(startGame(level), run.stain, run.duration, run.ending?.cause) : DRY);
-    else if (may) spilled.set(run, spilled.get(rerunAttempt(level, run.inputs, 0)));
+    else if (may) recall(run, level);
   }
   const ink = spilled.get(run);
   if (typeof ink !== 'function') return ink ?? null;

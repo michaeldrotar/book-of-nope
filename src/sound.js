@@ -3,57 +3,26 @@ import { sharedKey } from 'stubworks/keys';
 import { openSound as openGate } from 'stubworks/sound';
 import { openChoice } from './choice.js';
 import { make } from './elements.js';
-import { DEATH_CAUSE, STEP } from './engine.js';
+import { DEATHS, MOVES } from './ear.js';
+import { EFFECTS, samplesOf } from './effects.js';
+import { RATE, fromDecibels } from './foley.js';
 import { SONGS } from './level.js';
-import { timeOnReplay } from './replay.js';
-import { MUSIC, SOUNDS } from './soundtrack.js';
-
-const DEATH_SOUNDS = {
-  [DEATH_CAUSE.FALL]: 'fall',
-  [DEATH_CAUSE.EDGE]: 'fall',
-  [DEATH_CAUSE.CRUSH]: 'crush',
-  [DEATH_CAUSE.SPIKE]: 'spike',
-  [DEATH_CAUSE.BUZZSAW]: 'buzzsaw',
-};
-const EVENT_SOUNDS = { jump: () => 'jump', bounce: () => 'bounce', coin: () => 'coin', trigger: () => 'trigger', dead: game => DEATH_SOUNDS[game.deathCause] };
-
-// The sounds of the engine's latest step.
-export const stepSounds = game => game.events.map(({ type }) => EVENT_SOUNDS[type]?.(game)).filter(Boolean);
-
-const REPLAY_GAP = .14;
-
-// What to hear while every attempt replays at once: each trigger the first time an attempt trips it, then each death with
-// a handwritten note and the coins that leave the page wherever there is room. Deaths and coins that would crowd another
-// are left out.
-export function replayCues({ runs, timings, notes, intro }) {
-  const tripped = new Map(), at = (index, tick) => intro + timeOnReplay(runs[index], timings[index], tick * STEP);
-  for (const [index, { triggerHits = [] }] of runs.entries()) {
-    for (const [id, tick] of triggerHits) tripped.set(id, Math.min(at(index, tick), tripped.get(id) ?? Infinity));
-  }
-  const last = runs.length - 1, cues = [];
-  const deaths = notes.filter(note => note.cause).map(note => ({ sound: DEATH_SOUNDS[note.cause], time: intro + note.time }));
-  const coins = (runs[last].coinPickups ?? []).map(([, tick]) => ({ sound: 'coin', time: at(last, tick) }));
-  for (const cue of [...deaths, ...coins]) {
-    if (cues.every(({ time }) => Math.abs(time - cue.time) >= REPLAY_GAP)) cues.push(cue);
-  }
-  return [...cues, ...Array.from(tripped.values(), time => ({ sound: 'trigger', time }))];
-}
-
-// Where sounds go in on their way to `out`. `volumes` are the player's two volume settings, and `replays` is for the
-// attempts that replay together, at half volume.
-function openMixer(context, out) {
-  const channel = (gain, to) => { const node = new GainNode(context, { gain }); node.connect(to); return node; };
-  const music = channel(1, out), effects = channel(1, out);
-  return { volumes: { music, effects }, music: channel(.35, music), effects, replays: channel(.5, effects) };
-}
-export const slightPitch = () => 1 + (Math.random() - .5) * .08;
+import { MUSIC } from './soundtrack.js';
 
 const SETTINGS = 'margin-of-error:sound:v1';
 export const DEFAULT_VOLUME = 65;
-const MUSIC_RATE = 32000, REPEAT_GAP = .04;
+const MUSIC_RATE = 32000, MUSIC_LEVEL = .35, REPEAT_GAP = .04;
+// Every effect has a few versions, so that it never sounds the same twice in a row. Slides of up to these times, in seconds, differ,
+// and most things are held this long before they are torn loose.
+const VERSIONS = 4, SLIDES = [.12, .16, .2, .24], HELD = .08;
+// The most effects at once, and the time between making two of them ahead, in milliseconds.
+const MOST = 200, PREPARE_EVERY = 40;
+const ENDS = new Set(Object.values(DEATHS));
+// Each death in a row is this much quieter, in decibels, down to the least, until he lives for a while, in seconds.
+const SOFTER = 1, LEAST = 6, FORGETS = 20;
 // How long it takes, in seconds, for a song to fade in, for one that was muted to come back, for the longest sound to end, and for a
 // sample to stop.
-const SONG_FADE = 1.5, UNMUTE_FADE = .15, LAST_SOUND = 1, SAMPLE_ENDS = .12;
+const SONG_FADE = 1.5, UNMUTE_FADE = .15, LAST_SOUND = 1.6, SAMPLE_ENDS = .12;
 const SPEAKER = '<path d="M3 9.4 7.2 9l5-4.6.5 15.2L7 15.2l-3.8-.4z"/>';
 const NOTE = '<path d="M9.2 17.6V6.1L19 4v11.4"/><ellipse cx="6.7" cy="17.7" rx="2.6" ry="2.1"/><ellipse cx="16.5" cy="15.6" rx="2.6" ry="2.1"/>';
 const KINDS = {
@@ -74,7 +43,7 @@ function savedSettings() {
 // browser remembers them. M silences both, or brings back what it silenced, and `onSilence` hears which. Using another window
 // or tab silences the page as well, unless the player asked to hear it there.
 export function openSound({ onSilence = () => {} } = {}) {
-  const settings = savedSettings(), played = new Map(), loops = new Map();
+  const settings = savedSettings(), played = new Map(), loops = new Map(), buffers = new Map();
   const panel = make('div', { id: 'sound-panel', className: 'menu sound-panel', popover: 'auto' });
   const opener = make('button', { type: 'button', className: 'quiet square', ariaLabel: 'Sound', ariaKeyShortcuts: 'M', popoverTargetElement: panel }), controls = make('div', { className: 'sound' }, opener, panel);
   panel.addEventListener('toggle', event => {
@@ -82,7 +51,7 @@ export function openSound({ onSilence = () => {} } = {}) {
     const { bottom, right } = opener.getBoundingClientRect();
     panel.style.top = `${bottom + 6}px`; panel.style.left = `${Math.max(8, right - panel.offsetWidth)}px`;
   });
-  let playing = false, song = SONGS[0], context, gate, mixer, current, stopping, sample = null;
+  let playing = false, song = SONGS[0], context, gate, mixer, current, stopping, sample = null, preparing, sounding = 0, deaths = { row: 0, last: -Infinity };
   const volumeOf = kind => settings.silenced || settings[kind].muted ? 0 : settings[kind].volume;
   const audible = () => Object.keys(KINDS).some(volumeOf);
   const inBackground = openChoice('sound-in-background', 'Play sound in background', 'Keeps the sound on while you use another window.');
@@ -98,7 +67,7 @@ export function openSound({ onSilence = () => {} } = {}) {
     if (current?.song === song) {
       if (!unmuted) return;
       current.rise = UNMUTE_FADE;
-      if (current.source) { current.fade.gain.cancelScheduledValues(now); current.fade.gain.setValueAtTime(1, now); }
+      if (current.source) { current.fade.gain.cancelScheduledValues(now); current.fade.gain.setValueAtTime(MUSIC_LEVEL, now); }
       return;
     }
     const mine = { song, fade: new GainNode(context, { gain: 0 }), rise: unmuted ? UNMUTE_FADE : SONG_FADE }, last = current;
@@ -110,7 +79,7 @@ export function openSound({ onSilence = () => {} } = {}) {
       if (current !== mine) return;
       mine.source = new AudioBufferSourceNode(context, { buffer, loop: true });
       mine.fade.gain.setValueAtTime(0, context.currentTime);
-      mine.fade.gain.linearRampToValueAtTime(1, context.currentTime + mine.rise);
+      mine.fade.gain.linearRampToValueAtTime(MUSIC_LEVEL, context.currentTime + mine.rise);
       mine.source.connect(mine.fade).connect(mixer.music); mine.source.start();
     });
   }
@@ -124,27 +93,57 @@ export function openSound({ onSilence = () => {} } = {}) {
       context = new AudioContext();
       // Muted sounds end first, or the rest of them would be heard when the sound comes back.
       gate = openGate(context, { audible: heard, background: () => inBackground.on, linger: () => playing ? LAST_SOUND : .1 });
-      gate.out.connect(context.destination); mixer = openMixer(context, gate.out);
-      for (const kind in KINDS) mixer.volumes[kind].gain.value = volumeOf(kind) / 100;
+      gate.out.connect(context.destination);
+      mixer = Object.fromEntries(Object.keys(KINDS).map(kind => { const volume = new GainNode(context, { gain: volumeOf(kind) / 100 }); volume.connect(gate.out); return [kind, volume]; }));
     }
     gate.follow();
     const now = context.currentTime;
     for (const kind in KINDS) {
-      const { gain } = mixer.volumes[kind], volume = volumeOf(kind) / 100;
+      const { gain } = mixer[kind], volume = volumeOf(kind) / 100;
       // Going silent is as quick as it can be without a click.
       gain.cancelScheduledValues(now);
       gain.setTargetAtTime(volume, now, volume ? UNMUTE_FADE / 5 : .003);
       if (!volume) gain.setValueAtTime(0, now + .015);
     }
     if (playing && volumeOf('music')) playSong(unmuted);
+    if (playing && volumeOf('effects')) preparing ??= setTimeout(prepare, PREPARE_EVERY, upcoming());
   }
 
-  function play(name, { delay = 0, channel = 'effects' } = {}) {
-    // Paused audio would save these up and play them all at once.
-    if (!gate?.open || !volumeOf('effects') || (context.state !== 'running' && context.currentTime > 0)) return;
-    if (context.currentTime - played.get(name) < REPEAT_GAP) return;
-    played.set(name, context.currentTime);
-    SOUNDS[name](context, mixer[channel], context.currentTime + delay, slightPitch());
+  // The samples of a version of an effect. Trips that take about as long share theirs.
+  function bufferOf(key, version, seconds) {
+    const about = key === 'slide' ? SLIDES.find(most => seconds <= most) ?? SLIDES.at(-1) : key === 'tear' ? Math.round(seconds * 25) / 25 : 0, name = `${key} ${version} ${about}`;
+    if (!buffers.has(name)) {
+      const samples = samplesOf(key, version, about), buffer = new AudioBuffer({ length: samples.length, sampleRate: RATE });
+      buffer.copyToChannel(samples, 0); buffers.set(name, buffer);
+    }
+    return buffers.get(name);
+  }
+  // Makes the effects one by one before they are needed, which is too short to notice.
+  function* upcoming() { for (let version = 0; version < VERSIONS; version++) for (const key in EFFECTS) for (const seconds of key === 'slide' ? SLIDES : [HELD]) yield [key, version, seconds]; }
+  function prepare(effects) {
+    const { value, done } = effects.next();
+    if (done) return;
+    bufferOf(...value); setTimeout(prepare, PREPARE_EVERY, effects);
+  }
+  // Plays what an ear heard. What happens in a replay doesn't count as dying again.
+  function play({ key, size = 1, strength = 1, seconds = 0, late = 0, more = 0 }, replay = false) {
+    // Paused audio would save these up and play them all at once. The press that lets a page be heard is a sound already, and audio takes a moment
+    // to say that it runs.
+    if (!gate?.open || !volumeOf('effects') || (context.state !== 'running' && context.currentTime > .1)) return;
+    const now = context.currentTime, last = played.get(key), moves = MOVES.has(key);
+    if (moves ? sounding >= MOST : !replay && now - last?.at < REPEAT_GAP) return;
+    let version = Math.floor(Math.random() * VERSIONS);
+    if (version === last?.version) version = (version + 1) % VERSIONS;
+    played.set(key, { at: now, version });
+    let level = Math.random() * 2 - 1 + more + 9 * (strength - 1) + Math.min(3, .9 * Math.log2(size));
+    if (ENDS.has(key) && !replay) {
+      deaths = { row: now - deaths.last > FORGETS ? 0 : deaths.row + 1, last: now };
+      level -= Math.min(LEAST, SOFTER * deaths.row);
+    }
+    // What is bigger is a little lower.
+    const source = new AudioBufferSourceNode(context, { buffer: bufferOf(key, version, seconds), playbackRate: (1 + (Math.random() - .5) * .07) * size ** -.05 });
+    source.connect(new GainNode(context, { gain: fromDecibels(level) })).connect(mixer.effects);
+    sounding++; source.onended = () => { sounding--; }; source.start(now + late);
   }
 
   const shows = [];
@@ -206,21 +205,20 @@ export function openSound({ onSilence = () => {} } = {}) {
     loopOf(id).then(buffer => {
       if (sample !== mine || !context) return;
       mine.source = new AudioBufferSourceNode(context, { buffer, loop: true });
-      mine.fade = new GainNode(context, { gain: .35 * (settings.music.volume || DEFAULT_VOLUME) / 100 });
+      mine.fade = new GainNode(context, { gain: MUSIC_LEVEL * (settings.music.volume || DEFAULT_VOLUME) / 100 });
       mine.source.connect(mine.fade).connect(gate.out); mine.source.start();
     });
   }
 
   return {
-    controls, play, sample: playSample,
+    controls, sample: playSample,
     get sampling() { return sample?.song; },
     during(on, { song: next = SONGS[0] }) {
       if (on === playing && next === song) return;
       playing = on; song = next; follow();
     },
-    step: game => stepSounds(game).forEach(name => play(name)),
-    replay(cues, from, to) {
-      for (const { sound, time } of cues) if (time >= from && time < to) play(sound, { channel: 'replays' });
-    },
+    // Plays what can be heard at a moment, and `replay` what `soundsOf` gives for a part of the ending.
+    hear(sounds) { for (const sound of sounds) play(sound); },
+    replay(soundsOf, from, to) { if (volumeOf('effects')) for (const sound of soundsOf(from, to)) play(sound, true); },
   };
 }

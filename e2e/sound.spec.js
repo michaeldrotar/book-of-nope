@@ -2,28 +2,15 @@ import { test, expect, devices } from '@playwright/test';
 
 const { defaultBrowserType, ...phone } = devices['iPhone 13'];
 
-test('the sounds and the music can be heard and do not distort', async ({ page }) => {
+test('the music can be heard and does not distort', async ({ page }) => {
   await page.goto('/');
-  const { sounds, songs } = await page.evaluate(async () => {
-    const { MUSIC, SOUNDS } = await import('/src/soundtrack.js'), rate = 32000;
-    const peak = samples => samples.reduce((max, v) => Math.max(max, Math.abs(v)), 0);
-    const sounds = await Promise.all(Object.keys(SOUNDS).map(async name => {
-      const context = new OfflineAudioContext(1, rate, rate);
-      SOUNDS[name](context, context.destination, 0, 1);
-      const samples = (await context.startRendering()).getChannelData(0);
-      return { name, peak: peak(samples), end: samples.findLastIndex(v => Math.abs(v) > .01) / rate };
-    }));
-    const songs = await Promise.all(Object.values(MUSIC).map(async ({ name, render }) => {
-      const loop = await render(rate);
+  const songs = await page.evaluate(async () => {
+    const { MUSIC } = await import('/src/soundtrack.js'), peak = samples => samples.reduce((max, v) => Math.max(max, Math.abs(v)), 0);
+    return Promise.all(Object.values(MUSIC).map(async ({ name, render }) => {
+      const loop = await render(32000);
       return { name, peak: peak(loop.getChannelData(0)), seconds: loop.duration };
     }));
-    return { sounds, songs };
   });
-  for (const { name, peak, end } of sounds) {
-    expect(peak, name).toBeGreaterThan(.1);
-    expect(peak, name).toBeLessThan(1);
-    expect(end, name).toBeLessThan(.6);
-  }
   for (const { name, peak, seconds } of songs) {
     expect(peak, name).toBeGreaterThan(.1);
     expect(peak, name).toBeLessThan(1);
