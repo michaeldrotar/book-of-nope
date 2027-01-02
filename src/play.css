@@ -11,18 +11,21 @@ h1,h2,p,ol{margin:0;padding:0}
 #stops a{position:absolute;left:0;top:0;border-radius:12px;-webkit-tap-highlight-color:transparent}
 #stops a[href]{cursor:pointer}
 .stop{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:4px 22px;min-height:88px;padding:12px max(var(--edge),env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(var(--edge),env(safe-area-inset-left));background:var(--desk)}
-.stop h2{font:700 34px/1.05 var(--hand);letter-spacing:-.02em}
+.stop>div{grid-area:1/1}
+.stop .room{visibility:hidden}
+.stop .room b{display:block}
+.stop :is(h2,.room b){font:700 34px/1.05 var(--hand);letter-spacing:-.02em}
 .stop p{color:var(--muted);font-size:23px;line-height:1.15}
 #tally{white-space:nowrap}
 #play-level{min-width:150px;min-height:56px;font-size:32px}
 @media(max-width:640px){
   .stop{grid-template-columns:minmax(0,1fr) auto;align-content:center;min-height:138px}
   .stop>div{grid-column:1/-1;min-height:58px}
-  .stop h2{font-size:29px}
+  .stop :is(h2,.room b){font-size:29px}
   #play-level{min-width:190px}
 }
 @media(max-height:500px){
   .site-header{min-height:46px}
-  .stop{min-height:58px;padding-block:6px}.stop h2{font-size:25px}.stop p{font-size:20px}
+  .stop{min-height:58px;padding-block:6px}.stop :is(h2,.room b){font-size:25px}.stop p{font-size:20px}
   #play-level{min-height:42px;font-size:26px}
 }

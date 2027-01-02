@@ -50,6 +50,12 @@ const links = new Map(stops.map(stop => {
   return [stop.id, link];
 }));
 
+const lockedBy = ({ title }) => `Finish ${title} to open this door.`;
+// Everything the bar below the map can say is in it, out of sight, so that it never changes size. The map would change size with it.
+for (const stop of stops) for (const [title, note = ''] of [[`${stop.number}. ${stop.title}`, stop.note], [lockedBy(stop)]]) {
+  play.before(make('div', { className: 'room', ariaHidden: true }, make('b', {}, title), make('p', {}, note)));
+}
+
 function invalidate() { dirty = true; loop.wake(); }
 const isOpen = id => open.has(id) && !(reveal && reveal.to === id);
 
@@ -95,7 +101,7 @@ function arrive(id) {
 function rattle(id) {
   const before = beside(id, 'left');
   shake = { id, time: 0 };
-  refresh(isOpen(before) ? `Finish ${stopAt(before).title} to open this door.` : 'That door is still locked.');
+  refresh(isOpen(before) ? lockedBy(stopAt(before)) : 'That door is still locked.');
 }
 function enter() {
   save();
@@ -146,17 +152,18 @@ function place(x, y) {
   view.x = clampView(x, view.width, width); view.y = clampView(y, view.height, height);
 }
 function centre({ x, y }) { place(x - view.width / 2, y - 1 - view.height / 2); }
-// A canvas that changes size is blank until it is drawn again.
-let cleared = false;
 function resize() {
   const { clientWidth: w, clientHeight: h } = stage, scale = Math.min(2, devicePixelRatio || 1);
   if (!w || !h) return;
   // The page is as tall as the screen when that leaves tiles a good size, and the view follows the blob along it.
   cell = Math.max(MIN_CELL, Math.min(MAX_CELL, h / stopAt(at).zone.scenery.height));
   const width = Math.round(w * scale), height = Math.round(h * scale);
-  if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; cleared = true; }
+  let resized = false;
+  if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; resized = true; }
   view.width = w / cell; view.height = canvas.height / canvas.width * view.width;
   centre(blob); invalidate();
+  // A canvas that changes size is blank until it is drawn again.
+  if (resized) draw();
 }
 
 // Plays the game a tick at a time. A long run plays faster, and slows to the game's own speed for its last door.
@@ -218,7 +225,7 @@ function frame(now, draws) {
   if (pad) playWithPad(pad);
   const waiting = inSettings();
   if (!reducedMotion.matches && !waiting) { advance(elapsed); dirty = true; }
-  if (dirty && (draws || cleared)) { dirty = cleared = false; draw(); }
+  if (dirty && draws) { dirty = false; draw(); }
   return dirty || pads.connected || !reducedMotion.matches ? 0 : Infinity;
 }
 for (const type of ['keydown', 'pointerdown', 'gamepadconnected']) window.addEventListener(type, loop.wake, true);
