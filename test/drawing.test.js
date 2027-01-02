@@ -5,6 +5,8 @@ import { hugeLevel } from '../perf/scenes.js';
 import { STEP, startGame, stepGame } from '../src/engine.js';
 import { fromWire } from '../src/format.js';
 import { decodeReplay } from '../src/replay-format.js';
+import { TYPES, emptyLevel, paintObject } from '../src/level.js';
+import { rerunAttempt } from '../src/replay.js';
 import { ZONES } from '../src/routes.js';
 import { beforeStep, openStage, watchStep } from '../src/stage.js';
 import { starterLevel } from '../src/starters.js';
@@ -38,7 +40,7 @@ function newCanvas(width = 300, height = 150) {
 globalThis.document = { createElement: () => newCanvas() };
 globalThis.Path2D = class { rect() {} moveTo() {} lineTo() { points++; } closePath() {} addPath() {} arc() {} ellipse() {} };
 globalThis.DOMMatrix = class {};
-const { drawPage } = await import('../src/draw.js'), { drawWorld } = await import('../src/world-art.js'), { playthrough } = await import('../src/scenes.js');
+const { drawPage } = await import('../src/draw.js'), { drawWorld } = await import('../src/world-art.js'), { playthrough } = await import('../src/scenes.js'), { drawEnding, planEnding } = await import('../src/ending.js');
 
 const FRAME = 1 / 60;
 function level(level) {
@@ -77,4 +79,13 @@ for (const [name, open, most] of [
   for (; frames < 180; frames++) draw(frames * FRAME);
   const each = { draws: draws / 120, points: points / 120 };
   for (const kind in most) assert.ok(each[kind] > 0 && each[kind] <= most[kind], `${each[kind]} ${kind} a frame, and at most ${most[kind]} are fine`);
+});
+
+test('a replay that shows some of the attempts still stamps how many there were', () => {
+  const level = emptyLevel(20, 10), paint = (type, x) => paintObject(level, level.layers[0].id, type, x, 8); paint(TYPES.SPAWN, 2); paint(TYPES.EXIT, 9);
+  const runs = Array.from({ length: 5 }, (_, i) => rerunAttempt(level, [[1, 20 + i]], i)), shown = [runs[1], runs[4]], plan = planEnding(runs, { shown });
+  let drawn;
+  drawEnding(null, level, plan, plan.total, { draw: (ctx, level, options) => { drawn = options; } });
+  assert.equal(drawn.ending.tries, 5);
+  assert.deepEqual(drawn.recap.tries.map(({ run }) => run), shown);
 });

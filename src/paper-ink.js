@@ -3,7 +3,8 @@
 // frame only paints what is new.
 import { SHAPES, cutOut, nameOf, plankCut, restingSheets, spikeSeed } from './cuts.js';
 import { CREAM } from './ink.js';
-import { STEP, dangerSize } from './engine.js';
+import { PLAYER, STEP, dangerSize } from './engine.js';
+import { pour } from './fluid.js';
 import { TYPES, isSpike, isSpring, rotation } from './level.js';
 import { inkOf } from './replay.js';
 import { BEAD_FIELDS, CREEP, EVERY, HEAD, PAGE, SPINS, dropAt } from './splatter.js';
@@ -105,6 +106,11 @@ function bodyPath(spots, more, closed = false) {
 // The last body that lay still. His ink is on many things, and each of them takes the same shape.
 let still = {};
 function stillPath(spots, more, closed) { const key = `${more}:${closed}`; if (still.spots !== spots) still = { spots }; return still[key] ??= bodyPath(spots, more, closed); }
+// Draws some bursting blobs, to find out how long that takes.
+export function drawTrial(ctx, count) {
+  ctx.setTransform(40, 0, 0, 40, 0, 0);
+  for (let i = 0; i < count; i++) ctx.fill(bodyPath(pour({ x: 1 + i % 6 * 2, foot: 2 + Math.floor(i / 6) * 2, w: PLAYER.w, h: PLAYER.h, vx: 0, vy: 0 }).map(({ x, y }) => [x, y, .068]), 0));
+}
 // Where the beads are at a moment.
 function beadsAt({ at, frames }, time) {
   const along = clamp((time - at) / STEP / EVERY, 0, frames.length - 1), i = Math.floor(along), u = along - i, a = frames[i], b = frames[Math.min(frames.length - 1, i + 1)], spots = [];
@@ -303,5 +309,5 @@ export function drawDrops({ ctx, cell, x: px, y: py, him: { rim }, soaked }, uni
 // The attempts of a replay, ready for `soakPage`. A few are worked out at a time, so a long replay doesn't wait for them.
 export function triesOf(tries, level, inkFor) {
   const until = performance.now() + 5, owner = tries[0]?.run;
-  return tries.map(({ index, run, time }) => ({ index, owner, ink: inkOf(run, level, performance.now() < until), time, him: inkFor(index) }));
+  return tries.map(({ index, run, time }) => ({ index, owner, ink: inkOf(run, level, until), time, him: inkFor(index) }));
 }

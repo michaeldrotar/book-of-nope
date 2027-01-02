@@ -25,7 +25,7 @@ const REPLAY_GAP = .14;
 // What to hear while every attempt replays at once: each trigger the first time an attempt trips it, then each death with
 // a handwritten note and the coins that leave the page wherever there is room. Deaths and coins that would crowd another
 // are left out.
-export function replayCues({ runs, timings, notes, intro }) {
+export function replayCues({ shown: runs, timings, notes, intro }) {
   const tripped = new Map(), at = (index, tick) => intro + timeOnReplay(runs[index], timings[index], tick * STEP);
   for (const [index, { triggerHits = [] }] of runs.entries()) {
     for (const [id, tick] of triggerHits) tripped.set(id, Math.min(at(index, tick), tripped.get(id) ?? Infinity));
