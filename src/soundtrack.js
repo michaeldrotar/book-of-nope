@@ -1,4 +1,4 @@
-// What the game sounds like: the effects, the background music and the instruments that make them, all in code.
+// The music of the game and the instruments that play it, all in code.
 
 const noises = new WeakMap();
 function noiseBuffer(context) {
@@ -11,27 +11,23 @@ function noiseBuffer(context) {
 }
 
 // Times are in seconds and pitches in hertz. `glide` is how long a note takes to slide from one pitch to the other.
-function instruments(context, out, start, pitch = 1, loudness = 1) {
+function instruments(context, out) {
   function envelope(at, time, level, attack) {
-    const node = new GainNode(context, { gain: 0 }), begin = start + at;
-    node.gain.setValueAtTime(0, begin);
-    node.gain.linearRampToValueAtTime(level * loudness, begin + attack);
-    node.gain.exponentialRampToValueAtTime(.0008, begin + time);
+    const node = new GainNode(context, { gain: 0 });
+    node.gain.setValueAtTime(0, at);
+    node.gain.linearRampToValueAtTime(level, at + attack);
+    node.gain.exponentialRampToValueAtTime(.0008, at + time);
     return node;
   }
   function slide(param, at, from, to, glide) {
-    param.setValueAtTime(from * pitch, start + at);
-    if (to !== from) param.exponentialRampToValueAtTime(to * pitch, start + at + glide);
+    param.setValueAtTime(from, at);
+    if (to !== from) param.exponentialRampToValueAtTime(to, at + glide);
   }
-  function run(source, at, time, offset) { source.start(start + at, offset); source.stop(start + at + time); return source; }
+  function run(source, at, time, offset) { source.start(at, offset); source.stop(at + time); return source; }
 
-  function tone({ wave = 'sine', from, to = from, at = 0, time, glide = time, level, attack = .003, wobble, depth = .06, through = out }) {
+  function tone({ wave = 'sine', from, to = from, at = 0, time, glide = time, level, attack = .003, through = out }) {
     const source = new OscillatorNode(context, { type: wave });
     slide(source.frequency, at, from, to, glide);
-    if (wobble) {
-      const amount = new GainNode(context, { gain: from * depth * pitch });
-      run(new OscillatorNode(context, { frequency: wobble }), at, time).connect(amount).connect(source.frequency);
-    }
     run(source, at, time).connect(envelope(at, time, level, attack)).connect(through);
   }
   function noise({ filter = 'bandpass', from, to = from, at = 0, time, level, attack = .002, q = 1, through = out }) {
@@ -46,61 +42,6 @@ function instruments(context, out, start, pitch = 1, loudness = 1) {
   }
   return { tone, noise, strike };
 }
-
-// Each sound takes an audio context, where to send the sound, when to start and a pitch close to 1. `loudness` evens out
-// the set.
-const sound = (loudness, write) => (context, out, start, pitch) => write(instruments(context, out, start, pitch, loudness), context, out);
-
-export const SOUNDS = {
-  // A round plop.
-  jump: sound(.6, ({ tone }) => {
-    tone({ from: 340, to: 170, time: .045, level: .5 });
-    tone({ at: .016, from: 215, to: 610, glide: .1, time: .15, level: .62 });
-    tone({ at: .016, wave: 'triangle', from: 430, to: 1220, glide: .1, time: .07, level: .08 });
-  }),
-  bounce: sound(.42, ({ tone }) => {
-    tone({ from: 190, to: 560, glide: .22, time: .38, level: .55, wobble: 15, depth: .16 });
-    for (const [i, from] of [420, 540, 700, 900].entries()) tone({ at: .05 + i * .055, from, to: from * 1.5, time: .075, level: .2 });
-  }),
-  // “Tiing”: a small bell that rings on.
-  coin: sound(.27, ({ strike }) => strike({ from: 620, level: .42, parts: [[1, 1, .75], [1.007, .5, .7], [2.01, .3, .5], [2.76, .2, .32], [5.4, .04, .06]] })),
-  // “Ksh”: a soft catch, then a quick swish that swells and settles.
-  trigger: sound(.4, ({ noise }) => {
-    noise({ from: 1900, time: .015, level: .3, q: 1.2 });
-    noise({ at: .008, from: 4200, to: 2300, time: .31, level: .55, attack: .045, q: .7 });
-    noise({ at: .05, from: 3200, to: 2000, time: .3, level: .3, attack: .06, q: .7 });
-  }),
-  // A bubble stretches and bursts.
-  spike: sound(.59, ({ tone, noise }) => {
-    tone({ from: 420, to: 1500, glide: .045, time: .07, level: .75 });
-    noise({ at: .034, from: 1700, time: .022, level: .6, q: .8 });
-    tone({ at: .036, from: 330, to: 150, time: .07, level: .4 });
-  }),
-  // “Bzz”: a short, muffled buzz that fades as it goes.
-  buzzsaw: sound(.2, ({ tone }, context, out) => {
-    const muffle = new BiquadFilterNode(context, { type: 'lowpass', frequency: 750, Q: .3 });
-    muffle.connect(out);
-    for (const from of [150, 153]) tone({ wave: 'sawtooth', from, time: .3, level: .5, attack: .025, through: muffle });
-  }),
-  // A hand clap: the fingers land just before the palm.
-  crush: sound(.91, ({ tone, noise }) => {
-    noise({ from: 1500, time: .014, level: .7, q: 1 });
-    noise({ at: .011, from: 1150, to: 900, time: .13, level: 1, attack: .001, q: 1.3 });
-    tone({ at: .011, from: 210, to: 130, time: .06, level: .3 });
-  }),
-  fall: sound(.55, ({ tone, noise }) => {
-    tone({ from: 640, to: 200, time: .3, level: .36, attack: .015, wobble: 9, depth: .03 });
-    tone({ at: .27, from: 170, to: 460, glide: .1, time: .16, level: .6 });
-    noise({ at: .27, filter: 'lowpass', from: 1500, to: 500, time: .12, level: .22 });
-  }),
-  // A sheet of paper swept away: a soft whoosh.
-  tear: sound(.65, ({ noise }) => noise({ filter: 'lowpass', from: 420, to: 1500, time: .5, level: .55, attack: .12, q: .1 })),
-  stamp: sound(.46, ({ tone, noise }) => {
-    tone({ from: 230, to: 90, time: .19, level: .75 });
-    noise({ filter: 'lowpass', from: 1100, to: 350, time: .07, level: .5 });
-    tone({ at: .15, from: 340, to: 620, time: .1, level: .22 });
-  }),
-};
 
 const STEPS = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 function hertz(note) {
@@ -125,7 +66,7 @@ const PLAYERS = {
 };
 
 function bandInstruments(context, out) {
-  const basics = instruments(context, out, 0);
+  const basics = instruments(context, out);
   function filtered({ bright, dark, ...note }) {
     const shape = new BiquadFilterNode(context, { type: 'lowpass', Q: .6 });
     shape.frequency.setValueAtTime(bright, note.at); shape.frequency.exponentialRampToValueAtTime(dark, note.at + note.time);

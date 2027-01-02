@@ -1,13 +1,15 @@
 // The owner's page at `/admin/reference`: everything the game is made of, in one place. The studio's script in the page opens it for the owner alone.
 import { showColors } from './color-cards.js';
 import { drawBrushIcon, themeOf } from './draw.js';
+import { EFFECTS, samplesOf } from './effects.js';
 import { $, make } from './elements.js';
+import { RATE } from './foley.js';
 import { SONGS, TYPES } from './level.js';
 import { DARK, MOMENTS, SLIDE_OR_LIFT, showMoments } from './moments.js';
 import { flying, pushing, running, splash } from './moves.js';
 import { addPose, showIdles } from './poses.js';
 import { showSite } from './site.js';
-import { MUSIC, SOUNDS } from './soundtrack.js';
+import { MUSIC } from './soundtrack.js';
 import { DEFAULT_THEME, THEMES } from './themes.js';
 
 showSite();
@@ -56,7 +58,7 @@ const PARTS = { page: 'Page', block: 'Blocks', other: 'Other blocks', helper: 'D
 showColors($('color-list'), { extra: colors => [make('span', { className: 'swatches' }, ...Object.entries(PARTS).map(([part, name]) => { const swatch = make('i', { title: `${name} ${colors[part]}` }); swatch.style.background = colors[part]; return swatch; }))] });
 
 // ---------- sounds ----------
-const NAMES = { tiptoe: 'Tiptoe', 'rainy-desk': 'Rainy desk', 'wind-up-waltz': 'Wind-up waltz' }, RATE = 32000;
+const NAMES = { tiptoe: 'Tiptoe', 'rainy-desk': 'Rainy desk', 'wind-up-waltz': 'Wind-up waltz' };
 let audio, song = null;
 function speaker() {
   if (!audio) { const context = new AudioContext(), out = new GainNode(context, { gain: 0 }); out.connect(context.destination); audio = { context, out }; }
@@ -80,8 +82,12 @@ $('music').append(...SONGS.map(id => {
   });
   return button;
 }));
-$('effects').append(...Object.keys(SOUNDS).map(name => {
-  const button = make('button', { type: 'button' }, name[0].toUpperCase() + name.slice(1));
-  button.addEventListener('click', () => { const { context, out } = speaker(); SOUNDS[name](context, out, context.currentTime + .02, 1); });
+const EFFECT_NAMES = { slide: 'Slides', stop: 'Stops sliding', tear: 'Torn loose', put: 'Put down', pop: 'Pops out', retry: 'Fresh page', land: 'Lands', wall: 'Hits a wall', jump: 'Jumps', spring: 'Spring', coin: 'Coin', door: 'Door', spike: 'Spikes', saw: 'Saw', crush: 'Crushed', fall: 'Falls off', edge: 'Off the side' };
+$('effects').append(...Object.keys(EFFECTS).map(key => {
+  const button = make('button', { type: 'button' }, EFFECT_NAMES[key] ?? key);
+  button.addEventListener('click', () => {
+    const { context, out } = speaker(), samples = samplesOf(key, 0, .2), buffer = new AudioBuffer({ length: samples.length, sampleRate: RATE });
+    buffer.copyToChannel(samples, 0); const source = new AudioBufferSourceNode(context, { buffer }); source.connect(out); source.start();
+  });
   return button;
 }));

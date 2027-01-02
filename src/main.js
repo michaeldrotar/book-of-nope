@@ -17,13 +17,14 @@ import { holdOf, playOn, startGame, stepGame, STEP } from './engine.js';
 import { createCueSheet } from './cues.js';
 import { openFolds } from './folds.js';
 import { createPicker } from './picker.js';
-import { openSound, replayCues } from './sound.js';
+import { openSound } from './sound.js';
 import { MUSIC } from './soundtrack.js';
 import { beforeStep, openStage, trip, waking, watchStep } from './stage.js';
 import { CELL, drawPage, drawBrushIcon, drawLayerThumbnail, endingLayout, sheetTint, themeOf } from './draw.js';
 import { drawEnding, planEnding, progress } from './ending.js';
 import { MAX_SPLAT, beginAttempt, recordAttempt, finishAttempt } from './replay.js';
 import { encodeReplay, REPLAY_EXTENSION, replayLink } from './replay-format.js';
+import { replaySounds } from './replay-sounds.js';
 import { inEditor, listAround, mapAt, pageAt, starterAt } from './routes.js';
 import { cloudReady, errorText, listLink, loadMap, mapLink, openMap, showLink, showMapPeople, viewLink } from './cloud.js';
 import { COMES_BACK, keepTrying, noConnection, offline, tryNow } from './connection.js';
@@ -113,7 +114,7 @@ let marquee = null, layerDrag = null, itemDrag = null, layerRangeAnchor = null, 
 let clickedTrigger = null;
 let canvasView = { x: 0, y: 0, width: level.width, height: level.height };
 let playingReplayMap = false;
-let attempt = null, attempts = [], tear = null, recap = null, replayReturn = null;
+let attempt = null, ear = null, attempts = [], tear = null, recap = null, replayReturn = null;
 let preview = null;
 let sidePanel = 'layers';
 let message = viewing ? 'Select anything to see how it works, or play test it.' : 'Draw a floor, a door and an ink blob, then play test it.', fileBusy = false;
@@ -2129,7 +2130,7 @@ function refreshCoinProgress() {
   }
 }
 function freshPage() {
-  game = startGame(level); attempt = beginAttempt(game); stage = reducedMotion.matches ? undefined : openStage(game); accumulator = 0;
+  game = startGame(level); attempt = beginAttempt(game); ({ ear } = attempt); stage = reducedMotion.matches ? undefined : openStage(game); accumulator = 0;
   refreshCoinProgress();
 }
 function retry() {
@@ -2203,11 +2204,10 @@ function startRecap() {
   showRecap(level, attempts, { own: true, page: activePage().cloud?.id });
   library.remember(recap);
   if (boardPage()) placing.add(boardPage(), level, attempts.at(-1));
-  sound.play('stamp', { delay: recap.stampLands });
 }
 function showRecap(page, runs, source) {
   const quiet = reducedMotion.matches, plan = planEnding(runs, { quiet, stamped: !quiet && !replayReturn });
-  recap = { ...plan, ...source, cues: replayCues(plan), level: page, time: quiet && !replayReturn ? plan.total : 0, circle: 0, holdStartFrame: !!replayReturn };
+  recap = { ...plan, ...source, sounds: replaySounds(plan, page), level: page, time: quiet && !replayReturn ? plan.total : 0, circle: 0, holdStartFrame: !!replayReturn };
   refresh(); placeEndingButtons();
 }
 function openSharedReplay({ level: page, runs, page: id, link, entry, fromLibrary, winner, run }) {
@@ -2396,7 +2396,7 @@ function discardPage() {
   discarded.width = canvas.width; discarded.height = canvas.height;
   discarded.getContext('2d').drawImage(canvas, 0, 0); discarded.hidden = false;
   tear = { phase: 'paper', time: 0 };
-  sound.play('tear');
+  sound.hear([{ key: 'retry' }]);
 }
 // Admins can see more of a level that is played.
 let drawPlayed = drawPage;
@@ -2414,7 +2414,7 @@ function animateTear(elapsed) {
   tear.time += elapsed;
   if (tear.phase === 'splash') {
     // The page plays on while his ink settles.
-    for (accumulator += elapsed; accumulator >= STEP; accumulator -= STEP) { const before = beforeStep(game); playOn(game); if (stage) watchStep(stage, game, before); }
+    for (accumulator += elapsed; accumulator >= STEP; accumulator -= STEP) { const before = beforeStep(game); playOn(game); sound.hear(ear.hear(game)); if (stage) watchStep(stage, game, before); }
     drawPlaytest();
     const pressed = input(), fresh = Object.keys(pressed).some(key => pressed[key] && !tear.pressed?.[key]); tear.pressed = pressed;
     if (tear.time < (fresh && tear.time > HURRY ? 0 : LINGER_TIME)) return;
@@ -2448,7 +2448,7 @@ function frame(now, due) {
         const next = recap.holdStartFrame ? previous : Math.min(recap.total, previous + elapsed);
         recap.holdStartFrame = false;
         recap.time = previous < recap.intro && next >= recap.intro ? recap.intro : next;
-        sound.replay(recap.cues, previous, recap.time);
+        sound.replay(recap.sounds, previous, recap.time);
         if (recap.beats.some(boundary => previous < boundary && recap.time >= boundary)) refreshRecap();
         if (circling) recap.circle = Math.min(1, recap.circle + elapsed / CIRCLE_TIME);
         if (draws) drawRecap();
@@ -2461,9 +2461,8 @@ function frame(now, due) {
       while (accumulator >= STEP && game.status === 'playing') {
         const before = beforeStep(game);
         stepGame(game, current);
-        sound.step(game);
         if (stage) watchStep(stage, game, before, current);
-        recordAttempt(attempt, game, current);
+        sound.hear(recordAttempt(attempt, game, current));
         accumulator -= STEP;
       }
       if (game.coinsRemaining.size !== remainingBefore) {
