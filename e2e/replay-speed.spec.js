@@ -1,11 +1,14 @@
 import { test, expect } from '@playwright/test';
 
-// 120 fps allows 8.3 ms a frame. Test browsers draw without a graphics card, which takes several times longer.
-const FRAME_LIMIT = 40;
+// How many times longer a replay may take to draw than a fixed mix of drawing that is timed right beside each of its frames. A busy
+// computer slows both alike, so this only changes when replays do. It is about 1.75.
+const LIMIT = 1.95;
 
 test('a replay of 1,000 attempts with moving traps stays quick to draw', async ({ page }) => {
+  // A busy computer takes three times as long.
+  test.slow();
   await page.goto('/privacy');
-  const times = await page.evaluate(async () => {
+  const ratio = await page.evaluate(async () => {
     const load = name => import(`/src/${name}.js`);
     const [{ TYPES, emptyLevel, paintObject, paintTrigger }, { rerunAttempt, planReplay, replayFrame }, { drawPage, endingLayout }] = await Promise.all(['level', 'replay', 'draw'].map(load));
     const level = emptyLevel(32, 18), [terrain, events] = level.layers, paint = (type, x, y) => paintObject(level, terrain.id, type, x, y);
@@ -17,18 +20,35 @@ test('a replay of 1,000 attempts with moving traps stays quick to draw', async (
     const RIGHT = 2, RIGHT_JUMP = 5;
     // Every attempt runs and hops at its own times, so no two match.
     const attempt = i => [[RIGHT, 60 + i % 37], ...Array.from({ length: 3 + i % 4 }, (_, hop) => [[RIGHT_JUMP, 12 + (i * 7 + hop) % 25], [RIGHT, 30 + (i * 13 + hop * 5) % 41]]).flat()];
-    const runs = Array.from({ length: 1000 }, (_, i) => rerunAttempt(level, attempt(i), i, i));
-    const canvas = document.createElement('canvas'); canvas.width = 1920; canvas.height = 1080; document.body.replaceChildren(canvas);
-    const ctx = canvas.getContext('2d'), plan = planReplay(runs), ending = { layout: endingLayout(level, 960), stamp: 1, staple: 0, actions: [], tries: runs.length };
-    const nextFrame = () => new Promise(requestAnimationFrame), times = [];
-    for (let i = 0; i <= 60; i++) {
-      await nextFrame();
-      const time = plan.playDuration * i / 60, start = performance.now();
-      drawPage(ctx, level, { mode: 'play', recap: replayFrame(runs, time, plan), animationTime: time, ending });
-      times.push(performance.now() - start);
+    // A replay ends with the only attempt that made it.
+    const runs = [];
+    let won;
+    for (let i = 0; runs.length < 999; i++) { const run = rerunAttempt(level, attempt(i), i, i); if (run.outcome === 'won') won = run; else runs.push(run); }
+    runs.push(won);
+    const open = (width, height) => { const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height; return canvas.getContext('2d'); };
+    const ctx = open(1920, 1080), plan = planReplay(runs), ending = { layout: endingLayout(level, 960), stamp: 1, staple: 0, actions: [], tries: runs.length };
+    const replay = part => { const time = plan.playDuration * part; drawPage(ctx, level, { mode: 'play', recap: replayFrame(runs, time, plan), animationTime: time, ending }); };
+    const beside = open(1920, 1080), layer = open(1920, 1080), piece = open(96, 84);
+    for (const on of [layer, piece]) on.fillRect(8, 8, on.canvas.width / 2, on.canvas.height / 2);
+    // Tilted pictures, straight ones, shapes and whole layers, each about as much as a replay has.
+    const fixed = () => {
+      const at = (i, tilt = 0) => beside.setTransform(1, 0, tilt, 1, i * 37 % 1800, i * 53 % 980);
+      beside.globalAlpha = .8;
+      for (let i = 0; i < 500; i++) { at(i, .1); beside.drawImage(piece.canvas, 0, 0); }
+      for (let i = 0; i < 1500; i++) { at(i); beside.drawImage(piece.canvas, 0, 0); }
+      for (let i = 0; i < 1000; i++) { at(i); beside.beginPath(); for (let corner = 0; corner < 36; corner++) beside.lineTo(12 * Math.cos(corner / 6), 12 * Math.sin(corner / 6)); beside.fill(); }
+      beside.setTransform(1, 0, 0, 1, 0, 0); for (let i = 0; i < 4; i++) beside.drawImage(layer.canvas, 0, 0);
+    };
+    // Reading a pixel waits until everything is drawn.
+    const time = (on, draw) => { const start = performance.now(); draw(); on.getImageData(0, 0, 1, 1); return performance.now() - start; };
+    // The pictures that are kept get made in the first frame.
+    time(ctx, () => replay(0)); time(beside, fixed);
+    let ours = 0, theirs = 0;
+    for (let i = 0; i <= 15; i++) {
+      await new Promise(requestAnimationFrame);
+      theirs += time(beside, fixed); ours += time(ctx, () => replay(i / 15));
     }
-    return times.sort((a, b) => a - b);
+    return ours / theirs;
   });
-  const median = times[Math.floor(times.length / 2)];
-  expect(median).toBeLessThan(FRAME_LIMIT);
+  expect(ratio).toBeLessThan(LIMIT);
 });
