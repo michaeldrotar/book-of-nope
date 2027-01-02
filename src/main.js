@@ -2372,9 +2372,12 @@ function input() {
   return result;
 }
 // The game and its sound wait behind whatever covers them.
-const dialogOpen = () => !!document.querySelector('dialog[open], .cl-modalBackdrop, #site-nav:popover-open, .menu:popover-open:not(.sound-panel)');
+// This is asked in every frame, and the browser keeps these lists up to date itself. A search would go through every button in the editor.
+const dialogs = document.getElementsByTagName('dialog'), accountDialogs = document.getElementsByClassName('cl-modalBackdrop'), menus = document.getElementsByClassName('menu');
+const isShown = popover => popover.matches(':popover-open'), isSound = menu => menu.classList.contains('sound-panel');
+const dialogOpen = () => accountDialogs.length > 0 || Array.from(dialogs).some(dialog => dialog.open) || isShown($('site-nav')) || Array.from(menus).some(menu => isShown(menu) && !isSound(menu));
 // The sound's own panel holds the game but not the sound, so that a change can be heard.
-const held = () => dialogOpen() || accountMenuOpen() || !!document.querySelector('.sound-panel:popover-open');
+const held = () => dialogOpen() || accountMenuOpen() || Array.from(document.getElementsByClassName('sound-panel')).some(isShown);
 const followSound = () => sound.during(mode === 'play' && !dialogOpen(), recap?.level ?? level);
 const pads = openPads();
 let pad = null;
@@ -2428,7 +2431,7 @@ const GLANCE = 100, FRAME = 1 / 60;
 function pause() {
   if (mode !== 'play') return preview || dirty ? 0 : Infinity;
   if (pads.connected) return 0;
-  if (waiting && !recap) return accountMenuOpen() || document.querySelector('.cl-modalBackdrop') ? 0 : GLANCE;
+  if (waiting && !recap) return accountMenuOpen() || accountDialogs.length ? 0 : GLANCE;
   return recap && recap.time >= recap.total && !dirty && !(recap.focused && recap.circle < 1) ? GLANCE : 0;
 }
 function frame(now, due) {
