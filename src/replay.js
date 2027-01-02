@@ -109,11 +109,8 @@ function playOut(attempt, game) {
   const objects = new Map(game.objects), { ink } = attempt;
   for (const track of attempt.tracks) { const { id, motion } = track.object; objects.set(id, track.object = { ...track.object, ...(motion && { motion: { ...motion } }) }); }
   for (const thing of ink.moving) thing.object = objects.get(thing.object.id);
-  return () => {
-    let tick = attempt.ticks;
-    drainInk(ink, { ...game, objects }, () => trackMovers(attempt, ++tick));
-    return { drops: ink.drops, stains: ink.stains, fixed: ink.fixed, body: ink.body, tracks: framesOf(attempt) };
-  };
+  const left = { ...game, objects }; let tick = attempt.ticks;
+  return until => drainInk(ink, left, () => trackMovers(attempt, ++tick), until) && { drops: ink.drops, stains: ink.stains, fixed: ink.fixed, body: ink.body, tracks: framesOf(attempt) };
 }
 
 // `splat` picks the shape of the spill a death leaves.
@@ -152,17 +149,23 @@ export function rerunAttempt(level, inputs, index, splat) {
   }
   return finishAttempt(attempt, game, game.status === 'playing' ? 'aborted' : game.status, index, splat);
 }
-// The ink of an attempt, or null when it isn't worked out yet. That takes a moment, so `may` tells whether there is time.
+// The ink of an attempt, or null when it isn't worked out yet. That takes a moment, so it stops at `until` and goes on from there next time.
 const DRY = { drops: [], stains: [] };
-export function inkOf(run, level, may = true) {
+export function inkOf(run, level, until = Infinity) {
   if (!spilled.has(run)) {
     if (!run.inputs) spilled.set(run, run.stain ? spill(startGame(level), run.stain, run.duration, run.ending?.cause) : DRY);
-    else if (may) spilled.set(run, spilled.get(rerunAttempt(level, run.inputs, 0)));
+    else if (performance.now() < until) spilled.set(run, spilled.get(rerunAttempt(level, run.inputs, 0)));
   }
   const ink = spilled.get(run);
   if (typeof ink !== 'function') return ink ?? null;
-  if (may) spilled.set(run, ink());
-  return may ? spilled.get(run) : null;
+  const done = ink(until) || null;
+  if (done) spilled.set(run, done);
+  return done;
+}
+// Gets ahead with the ink of attempts that are over, for as many milliseconds.
+export function prepareInk(runs, level, time = 2) {
+  const until = performance.now() + time;
+  for (const run of runs) if (typeof spilled.get(run) === 'function' && !inkOf(run, level, until)) return;
 }
 
 function sample(frames, fields, tick) {

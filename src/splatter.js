@@ -546,12 +546,14 @@ const LANDS = 3;
 const settled = ({ air, due, body }) => !air.length && !due.length && (!body || body.done);
 // When an attempt is over, the rest of its ink comes down right away, with the times it will take. After a death the page plays on until then,
 // and `each` is called for every tick of that.
-export function drainInk(ink, game, each) {
-  const dead = game.status === 'dead';
-  for (const end = ink.ticks + LANDS / STEP; ink.ticks < end && !(settled(ink) && !(dead && ink.moving.some(({ object }) => object.motion)));) {
+export function drainInk(ink, game, each, until = Infinity) {
+  const dead = game.status === 'dead'; ink.end ??= ink.ticks + LANDS / STEP;
+  while (ink.ticks < ink.end && !(settled(ink) && !(dead && ink.moving.some(({ object }) => object.motion)))) {
+    if (until < Infinity && performance.now() >= until) return false;
     if (dead) { playOn(game); each?.(); }
     ink.ticks++; follow(ink); advance(ink, game.coinsRemaining);
   }
+  return true;
 }
 // The ink of a death that nothing else is known about. `time` is when it was.
 export function spill(game, { x, y }, time, deathCause) {

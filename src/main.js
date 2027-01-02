@@ -21,8 +21,9 @@ import { openSound, replayCues } from './sound.js';
 import { MUSIC } from './soundtrack.js';
 import { beforeStep, openStage, trip, waking, watchStep } from './stage.js';
 import { CELL, drawPage, drawBrushIcon, drawLayerThumbnail, endingLayout, sheetTint, themeOf } from './draw.js';
+import { mostDistinct } from './distinct.js';
 import { drawEnding, planEnding, progress } from './ending.js';
-import { MAX_SPLAT, beginAttempt, recordAttempt, finishAttempt } from './replay.js';
+import { MAX_SPLAT, beginAttempt, recordAttempt, finishAttempt, prepareInk } from './replay.js';
 import { encodeReplay, REPLAY_EXTENSION, replayLink } from './replay-format.js';
 import { inEditor, listAround, mapAt, pageAt, starterAt } from './routes.js';
 import { cloudReady, errorText, listLink, loadMap, mapLink, openMap, showLink, showMapPeople, viewLink } from './cloud.js';
@@ -52,6 +53,7 @@ import { olderRules, showOlderRules } from './older-rules.js';
 import { loadMainLevel } from './main-game.js';
 import { addSettings, rate } from './frame-rate.js';
 import { showSite } from './site.js';
+import { FEWEST, attemptsToShow, learnPace } from './pace.js';
 import { openPad } from './pad.js';
 import { sampleLevel } from './starters.js';
 import { DEFAULT_THEME, THEMES } from './themes.js';
@@ -2151,11 +2153,11 @@ function refreshRecap() {
   const finished = time >= total;
   const playbackTime = time - intro;
   paper.dataset.view = playbackTime < 0 ? 'stack' : 'light';
-  const runs = recap.runs.length, deaths = recap.runs.filter(run => run.stain).length;
+  const runs = recap.runs.length, shown = recap.shown.length, some = shown < runs ? `${shown} of ${runs}` : runs, deaths = recap.shown.filter(run => run.stain).length;
   paper.dataset.ending = runs > 1 && time >= contact ? 'bound' : 'loose';
   const splats = `${deaths} ink splat${deaths === 1 ? '' : 's'}`;
-  const result = recap.winner !== undefined ? 'Winning try replayed' : runs === 1 ? 'First try! 1 run replayed' : `${runs} runs layered together`;
-  const playing = runs === 1 ? 'Replaying your run.' : `Playing ${runs} runs together on transparent sheets.`;
+  const result = recap.winner !== undefined ? 'Winning try replayed' : runs === 1 ? 'First try! 1 run replayed' : `${some} runs layered together`;
+  const playing = runs === 1 ? 'Replaying your run.' : `Playing ${some} runs together on transparent sheets.`;
   const ending = time < replayEnd ? ' Finishing the handwriting…' : finished ? '' : ' Finishing the page…';
   $('replay-status').textContent = playbackTime < 0 ? `Page complete in ${runs === 1 ? 'one try' : `${runs} tries`}.`
     : playbackTime < recap.playDuration ? playing : `${result}${recap.winner === undefined ? ` · ${splats} revealed` : ''}.${ending}`;
@@ -2205,9 +2207,14 @@ function startRecap() {
   if (boardPage()) placing.add(boardPage(), level, attempts.at(-1));
   sound.play('stamp', { delay: recap.stampLands });
 }
+// A replay with more attempts than this device keeps up with shows the ones that differ the most.
+function planRecap(runs) {
+  const quiet = reducedMotion.matches, plan = planEnding(runs, { quiet, stamped: !quiet && !replayReturn, shown: runs.length > FEWEST ? mostDistinct(runs, attemptsToShow()) : runs });
+  return { ...plan, cues: replayCues(plan), frames: [] };
+}
 function showRecap(page, runs, source) {
-  const quiet = reducedMotion.matches, plan = planEnding(runs, { quiet, stamped: !quiet && !replayReturn });
-  recap = { ...plan, ...source, cues: replayCues(plan), level: page, time: quiet && !replayReturn ? plan.total : 0, circle: 0, holdStartFrame: !!replayReturn };
+  const quiet = reducedMotion.matches, plan = planRecap(runs);
+  recap = { ...plan, ...source, level: page, time: quiet && !replayReturn ? plan.total : 0, circle: 0, holdStartFrame: !!replayReturn };
   refresh(); placeEndingButtons();
 }
 function openSharedReplay({ level: page, runs, page: id, link, entry, fromLibrary, winner, run }) {
@@ -2257,6 +2264,7 @@ function drawRecap() {
 watchEnding.addEventListener('click', () => {
   if (!recap) return;
   const transferFocus = watchEnding.matches(':focus-visible');
+  if (recap.runs.length > FEWEST) learnPace(recap.frames, recap.shown.length); Object.assign(recap, planRecap(recap.runs));
   recap.holdStartFrame = true;
   recap.time = recap.intro; refreshRecap(); invalidate();
   if (transferFocus) skipEnding.focus({ preventScroll: true });
@@ -2434,7 +2442,7 @@ function pause() {
 }
 function frame(now, due) {
   // The time a page spent resting doesn't count.
-  const elapsed = Math.min(rested ? FRAME : .08, Math.max(0, (now - last) / 1000)); last = now;
+  const since = now - last, elapsed = Math.min(rested ? FRAME : .08, Math.max(0, since / 1000)); last = now;
   pad = pads.read(now);
   playWithPad();
   waiting = mode === 'play' && held();
@@ -2448,6 +2456,8 @@ function frame(now, due) {
         const next = recap.holdStartFrame ? previous : Math.min(recap.total, previous + elapsed);
         recap.holdStartFrame = false;
         recap.time = previous < recap.intro && next >= recap.intro ? recap.intro : next;
+        // Behind another window the page may draw less on purpose.
+        if (previous > recap.intro && previous < recap.intro + recap.playDuration && document.hasFocus()) recap.frames.push(since);
         sound.replay(recap.cues, previous, recap.time);
         if (recap.beats.some(boundary => previous < boundary && recap.time >= boundary)) refreshRecap();
         if (circling) recap.circle = Math.min(1, recap.circle + elapsed / CIRCLE_TIME);
@@ -2477,6 +2487,7 @@ function frame(now, due) {
       if (recap) { if (draws) drawRecap(); } else drawPlaytest();
       dirty = !draws;
     }
+    if (!recap) prepareInk(attempts, level);
   } else {
     accumulator = 0;
     const shown = preview ? previewLevel(now) : level;

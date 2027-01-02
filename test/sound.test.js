@@ -46,7 +46,7 @@ test('many attempts at once replay as a few spaced sounds', () => {
   const level = hallway(), LEFT = 0, WAIT = 1;
   const deaths = Array.from({ length: 200 }, (_, i) => rerunAttempt(level, [[RIGHT, 1 + i % 20], [WAIT, 10], [LEFT, 200]], i, i));
   const finish = index => rerunAttempt(level, [[RIGHT, 240]], index, index), runs = [...deaths, finish(200), finish(201)];
-  const plan = { ...planReplay(runs), runs, intro: .4 }, cues = replayCues(plan);
+  const plan = { ...planReplay(runs), shown: runs, intro: .4 }, cues = replayCues(plan);
   assert.deepEqual(new Set(cues.map(cue => cue.sound)), new Set(['coin', 'spike', 'trigger']));
   assert.equal(cues.filter(cue => cue.sound === 'trigger').length, 1, 'a trigger sounds only the first time');
   assert.ok(cues.length < 6, `${cues.length} sounds`);

@@ -20,6 +20,7 @@ export const UPDATES = [
     ] },
     { id: 'replays', title: 'When you watch a replay', changes: [
       { title: 'Big messes run smoother', text: 'A replay with lots of tries in it stutters a lot less when they all burst at once. Go ahead, fail more.' },
+      { title: 'Only the best of the worst', text: 'If you took more tries than your device can keep up with, the replay picks the ones that went wrong in the most different ways. The stamp still counts every single one.' },
     ] },
   ] },
   { id: 'construction-paper', date: '2027-01-01', title: 'Construction paper', line: 'The whole game is cut out of paper now. The blob has already made a mess of it.', picture: 'tour', parts: [
