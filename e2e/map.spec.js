@@ -89,6 +89,33 @@ test('presses made on the way are kept, and End and Home cross the whole map', a
   await expect(page).toHaveURL('/play/solid-ground');
 });
 
+test('the map stays as big as it is while the blob travels, whatever there is to say about a level', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await finished(page, ['baby-steps', LEVEL_TWO, 'sharp-pencils', 'thin-lines', 'loose-change'], 'baby-steps');
+  await page.goto('/play');
+  for (const width of [340, 390, 660, 1000]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.keyboard.press('Home'); await expect(here(page)).toHaveText(/^1\. /);
+    const size = () => page.locator('#stage').evaluate(stage => stage.clientHeight), before = await size();
+    for (const text of [/^2\. /, /^3\. /, /^4\. /, /^5\. /, /^6\. /, /to open this door/]) {
+      await page.keyboard.press('ArrowRight'); await expect(here(page)).toHaveText(text);
+      expect(await size(), `${width} ${text}`).toBe(before);
+    }
+  }
+});
+
+test('the map is never blank when its size changes', async ({ page }) => {
+  await page.goto('/play');
+  await expect(here(page)).toHaveText(/^1\. /);
+  // Looks at what is on the screen right after a frame is done.
+  const drawn = await page.evaluate(() => new Promise(resolve => {
+    const canvas = document.querySelector('#world'), stage = document.querySelector('#stage'), { port1, port2 } = new MessageChannel(), before = canvas.height;
+    port1.onmessage = () => resolve({ resized: canvas.height !== before, alpha: canvas.getContext('2d').getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1).data[3] });
+    requestAnimationFrame(() => { stage.style.height = `${stage.clientHeight - 30}px`; port2.postMessage(0); });
+  }));
+  expect(drawn).toEqual({ resized: true, alpha: 255 });
+});
+
 test('Escape holds a level or the map behind the settings, and a level can be left from there', async ({ page }) => {
   const settings = page.getByRole('group', { name: 'Settings' }), picture = () => page.locator('#page').evaluate(canvas => canvas.toDataURL());
   await finished(page, ['baby-steps'], 'baby-steps');
